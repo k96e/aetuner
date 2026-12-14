@@ -10,7 +10,25 @@ aetuner 是一个常驻进程。它通过设备上的海思 MPI 库，从 robcat
 
 1.4.0 改版了内置网页（每项显示设定值和设备上的实际值，只提交改动过的项，参数联动提示），并新增 `GET /api/effective`（见第 0c 节）。
 
+1.5.0 新增 IR-CUT 滤光片的手动开关：写 GPIO7_7 切换白天 / 夜间，网页多了“IR-CUT 滤光片”一栏（见第 0d 节和 [IRCUT.md](IRCUT.md)）。
+
 **交付内容**：`bin/` 下 3 个 ARM uClibc 二进制、现场测试包 `onsite/`、离线 ABI 校验 `ABI_CHECK.md`、robcat 分析 `ROBCAT_ANALYSIS.md`、源码、测试和工具链脚本。
+
+## 0d. 1.5.0 相对 1.4.0 的改动（IR-CUT 手动开关）
+
+IR-CUT 由 GPIO7_7 单脚电平控制：1 = 白天（滤光片挡上），0 = 夜间（滤光片移开）。robcat 开机切到白天一次之后不再写这个引脚，App / 云端的日夜设置也不会执行（IRCUT.md §2）。所以这里只做手动开关：切换写一次，不回读、不轮询，状态在读状态时顺便读。曝光、ISP、HCG 的逻辑没有改动，1.4.0 的配置可以直接用（没有 `ircut` 键即 `keep`）。
+
+| 项目 | 1.5.0 |
+|---|---|
+| 配置 | `ircut` = `keep`（默认，不切换）/ `day` / `night`。和其他键一样走 `POST /api/config`、配置文件、`--set`；`enable=0` 时不生效 |
+| 写入 | 与 robcat 相同：mmap `/dev/mem` 的 GPIO7 页，写 PL061 掩码数据地址 `0x12147200`（只影响 bit7，不读改写，同组其他引脚不受影响）。值没变就不写。**写后不回读**，也没有定期检查 |
+| 读取 | 只在被问到时读一次 GPIO7 数据 `0x121473fc` 和方向 `0x12147400`：`GET /api/status`（网页每秒一次）、`GET /api/effective`、`GET /api/ircut`。第一次访问时检查方向寄存器 bit7 = 1（输出），不是输出就认为不是这块板子，停用开关、不写 |
+| 恢复 | 与 HCG 相同：`ircut=keep`、`enable=0`、`POST /api/restore`、`POST /api/enable?on=0`、SIGTERM（`restore_on_exit=1`）会把 aetuner 切到的夜间切回白天。是否由 aetuner 切换记录在 tmpfs 状态文件（`gpio.ircut_night=1`），kill -9 后在同一次开机内重启也能切回；`--once --restore` 同样会切回。`--once --set ircut=night` 退出后保持夜间 |
+| 故障隔离 | `/dev/mem` 打不开或引脚不是输出只停用 IR-CUT 开关，曝光接管照常；`/api/status` 的 `ircut.avail=0`、`ircut.error` 说明原因，`POST /api/enable?on=1` 会重新尝试。`--once` 时没生效为 `RESULT: PARTIAL`、退出码 1 |
+| API | `/api/status` 新增 `ircut` 对象：`mode`、`wanted`（1 夜 / 0 日 / -1 不管）、`avail`、`night`（1 / 0 / -1 未知）、`data_hex`、`dir_hex`、`set_by_aetuner`、`sets`、`reads`、`read_ts`、`io`、`error`。`/api/effective` 的 `ircut` 为 `day` / `night`。`GET /api/ircut` 读一次引脚（只读，切换用 `POST /api/config`，停用时 503）。`POST /api/config` 的回复多了 `ircut_applied` 和 `ircut` |
+| 网页 | 新增“IR-CUT 滤光片”一栏，与 HCG 一栏相同：保持 / 白天 / 夜间三选一，右侧显示实际状态，下方状态行显示 GPIO7_7 的电平、切换次数和读取时间；通过底部“应用 / 应用并保存”生效；“日常默认”预设把它设回保持；停止接管时一并切回白天 |
+| 限制 | **只动滤光片**：ISP 仍是白天参数，饱和度仍是自动，夜间画面会偏红紫（近红外进入 R 通道）。本机没有受控的红外补光灯 |
+| 后端 | mpi / vreg 后端用真实的 `/dev/mem`；mock 后端用模拟的 GPIO7（存进共享状态文件），`AETUNER_MOCK_IRCUT_DIR=<值>` 设方向寄存器，`AETUNER_MOCK_IRCUT_FAIL=1` 模拟 `/dev/mem` 打不开 |
 
 ## 0c. 1.4.0 相对 1.3.0 的改动（网页改版和 `GET /api/effective`）
 
@@ -171,6 +189,7 @@ node4: exp_max_eff,  again_max, dgain_max, ispdgain_max
 | `POST /api/restore` | 写回快照，并设置 `enable=0`；`persist=1` 时同时保存配置。之后在后台守护 `hold_ms`，`guard_active` 变成 0 表示稳定 |
 | `POST /api/enable?on=1` | 重新开始接管（`on=0` 等同于 restore）；同时重新尝试被停用的 ISP 模块 |
 | `GET /api/hcg` | 1.3.0：单字节读一次传感器 0x3009，返回 `hcg` 对象（字段见第 0b 节）。只读；切换用 `POST /api/config` 的 `hcg=0|1|keep`。HCG 开关被停用时返回 503 |
+| `GET /api/ircut` | 1.5.0：读一次 GPIO7（IR-CUT 引脚），返回 `ircut` 对象（字段见第 0d 节）。只读；切换用 `POST /api/config` 的 `ircut=day|night|keep`。开关被停用时返回 503 |
 | `GET /api/isp` | 1.2.0：NR / DP / YUV 锐化 / Bayer 锐化的完整结构体（带保护区的 Get，只读）。`/api/status` 里另有 `op_type`、`manual`（当前 stManual）、`manual_ok`、`manual_msg`、`sensor_max_exp_us`、`isp`（每个模块的 `avail` 1 可用 / 0 停用 / -1 未用、`sets`、`overwrites`、`error`、`live`，以及 `baseline`） |
 
 ```sh
@@ -186,7 +205,7 @@ curl -X POST http://192.168.1.138:8899/api/restore
 |---|---|---|
 | `mpi`（默认） | 只调用 7 个允许的函数（`src/be_mpi.c`）。离线证明了它们在别的进程里可用，调用闭包里没有任何 Init/Exit（ABI_CHECK §3、§4） | 主方案 |
 | `vreg` | 用和 libisp 相同的 `ioctl(VREG_DRV_GETADDR)` 查 VirtReg 物理地址，并与 `/proc/media-mem` 中的 `VirtReg0/1` **交叉核对，必须一致**；然后 mmap `/dev/mem`（`O_SYNC`、`MAP_SHARED`）。**只写值有变化的受控字段**，编码方式和写入顺序与 MPI 相同（路线：清更新标志 → 写入 → 置标志）。不碰 ISP 硬件寄存器（权重表） | MPI 不可用时的备选。aeprobe 的只读模式也用它交叉校验 MPI |
-| `mock` | 内存模拟，初始值取自设备快照。`tick()` 模拟 robcat：每 `mock_revert_s` 秒执行一次 SetDayParam；每 3 秒改一次 comp 和 EVBias，模拟 ISO 线程；`mock_race=N` 时模拟 N 次 stale-struct Set。Query 按设备的取整规则（L500=16890，先取整行再取整半周期，fixfps 最多 VMAX−2 行）模拟 AE 结果，能复现 1.0.0 现场的 19982µs。环境变量 `AETUNER_MOCK_STATE=<文件>` 可让多个进程共享同一个模拟 ISP（仅测试用）。1.2.0：Query 按手动值给出结果（固定帧率限一帧，慢快门可到 65533 行并降帧）；模拟 4 个 ISP 模块，SetDayParam 会把锐化和动态坏点改回；`AETUNER_MOCK_ISP_ABI=<模块>` 模拟结构体比头文件大，`AETUNER_MOCK_ISP_NOSYS=<模块>` 模拟缺符号。1.3.0：模拟传感器寄存器 0x3009（存进共享状态文件），`AETUNER_MOCK_SNS_REG` 初始值、`AETUNER_MOCK_SNS_FAIL=read|write|all` I2C 出错、`AETUNER_MOCK_SNS_STUCK=1` 写入无效、`AETUNER_MOCK_SNS_REINIT_S=n` 每 n 秒模拟传感器重新初始化 | qemu 测试和现场演练 |
+| `mock` | 内存模拟，初始值取自设备快照。`tick()` 模拟 robcat：每 `mock_revert_s` 秒执行一次 SetDayParam；每 3 秒改一次 comp 和 EVBias，模拟 ISO 线程；`mock_race=N` 时模拟 N 次 stale-struct Set。Query 按设备的取整规则（L500=16890，先取整行再取整半周期，fixfps 最多 VMAX−2 行）模拟 AE 结果，能复现 1.0.0 现场的 19982µs。环境变量 `AETUNER_MOCK_STATE=<文件>` 可让多个进程共享同一个模拟 ISP（仅测试用）。1.2.0：Query 按手动值给出结果（固定帧率限一帧，慢快门可到 65533 行并降帧）；模拟 4 个 ISP 模块，SetDayParam 会把锐化和动态坏点改回；`AETUNER_MOCK_ISP_ABI=<模块>` 模拟结构体比头文件大，`AETUNER_MOCK_ISP_NOSYS=<模块>` 模拟缺符号。1.3.0：模拟传感器寄存器 0x3009（存进共享状态文件），`AETUNER_MOCK_SNS_REG` 初始值、`AETUNER_MOCK_SNS_FAIL=read|write|all` I2C 出错、`AETUNER_MOCK_SNS_STUCK=1` 写入无效、`AETUNER_MOCK_SNS_REINIT_S=n` 每 n 秒模拟传感器重新初始化。1.5.0：模拟 GPIO7（IR-CUT，存进共享状态文件），`AETUNER_MOCK_IRCUT_DIR`、`AETUNER_MOCK_IRCUT_FAIL=1` 见第 0d 节 | qemu 测试和现场演练 |
 
 ## 6. 已知事实与限制（务必阅读）
 
@@ -229,6 +248,18 @@ sh tests/onsite_flow.sh . devroot 3  # 02/03 现场脚本的离线全流程（�
 编译和测试用到的设备文件（uClibc 运行库、7 个海思库、`app_start.sh`）已放在 `devroot/`，清单和 md5 见 `devroot/README.md`。用一份新的设备导出时，先用 `toolchain/prep_rootfs.sh` 解包。zip 包会把 `libc.so.0` 等符号链接变成空文件，这个脚本会把它们还原。
 
 工具链：Ubuntu 的 `gcc-arm-linux-gnueabi`（gcc 13），`-mcpu=cortex-a7 -mfloat-abi=softfp`。头文件取自 uClibc 0.9.33.2 源码，`bits/uClibc_config.h` 和启动代码 `crt1.S` 是手写的。链接时只用设备上的原件（uClibc、海思 MPI/ISP/AE 库），不碰宿主机的 glibc；libgcc 静态链入。设备的 `ld-uClibc` 不认 RUNPATH，所以链接用的海思库副本把 SONAME 改成了 `/app/lib/` 下的绝对路径（`patchelf`）。用这套脚本重新编译 1.1.0 的源码，结果与 1.1.0 发布包的 `bin/` 逐字节相同。
+
+## 8d. 离线测试结果（1.5.0）
+
+| 测试 | 结果 |
+|---|---|
+| `ae_unittest` | **212/212 通过**（新增 10 项：`ircut` 只接受 keep/day/night、文本形式、掩码地址 0x12147200 / 数据地址 0x121473fc、状态文件 `gpio.ircut_night` 往返） |
+| `tests/qemu_integration.py`（qemu） | **199/199 通过**（`--native` 为 192/192）。新增第 9 节 26 项：默认 keep 只读不写、每次状态请求读一次；`ircut=night` 只写一次、不回读；重复设置不重写；`GET /api/ircut`、POST 返回 405；`/api/effective` 读出 night；`ircut=keep` / `enable=0` / `/api/restore` / SIGTERM 都切回白天；kill -9 后重启按状态文件切回；`--once`、`--dry-run`、`--once --restore`；引脚不是输出时不写、`/dev/mem` 打不开只停用 IR-CUT 而曝光照常接管；网页含 IR-CUT 一栏 |
+| 编译 | 无警告，重复编译结果逐字节相同；同一环境重编 1.4.0 的源码，三个文件与 1.4.0 的 md5 逐字节相同。md5：aetuner `e614d0ee37b8e22bb0369d4b13f5406d`、aeprobe `2a29b1a8c642622ee8d41351dba2e917`、aetuner-mock `627c157164a4ed7b9623948e512160cf`（也写在 `MD5SUMS.device` 里） |
+| 网页 | headless Chromium：IR-CUT 一栏点“夜间”→ 底部显示 1 项未应用 →“应用”后实际值和状态行变为夜间（GPIO7_7 = 0），改回“保持”并应用后切回白天；无脚本错误 |
+| 其他 | `onsite_selftest.sh` 通过 |
+
+**上机前先做一次只读确认**：`devmem 0x12147400` 的 bit7 应为 1（输出），`devmem 0x121473fc` 的 bit7 为 1（白天）。然后用 `aetuner --once --set ircut=night` 试一次，应能听到切换声，输出里有 `IR-CUT: night, GPIO7_7 = 0`；`aetuner --once --restore` 切回白天。
 
 ## 8c. 离线测试结果（1.4.0）
 

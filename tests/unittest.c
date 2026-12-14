@@ -5,6 +5,7 @@
 #include "isp_mod.h"
 #include "util.h"
 #include "sns.h"
+#include "ircut.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -596,6 +597,37 @@ static void test_v13_hcg(void)
     unlink(path);
 }
 
+/* ---------------- 1.5.0: IR-CUT ---------------- */
+static void test_v15_ircut(void)
+{
+    ae_cfg_t c;
+    char e[200], v[32];
+    cfg_defaults(&c);
+    T(c.ircut == CFG_KEEP, "1.5.0 default ircut=keep");
+    T(cfg_set(&c, "ircut", "night", e, sizeof e) == 0 && c.ircut == 1, "ircut=night");
+    cfg_get_text(&c, "ircut", v, sizeof v);
+    T(!strcmp(v, "night"), "ircut text night");
+    T(cfg_set(&c, "ircut", "day", e, sizeof e) == 0 && c.ircut == 0, "ircut=day");
+    T(cfg_set(&c, "ircut", "auto", e, sizeof e) < 0, "ircut=auto rejected (manual switch only)");
+    T(cfg_set(&c, "ircut", "2", e, sizeof e) < 0, "ircut=2 rejected");
+    T(cfg_set(&c, "ircut", "keep", e, sizeof e) == 0 && c.ircut == CFG_KEEP, "ircut=keep");
+    T(IRCUT_GPIO_BASE + IRCUT_MASK_OFS == 0x12147200u && IRCUT_GPIO_BASE + IRCUT_DATA_OFS == 0x121473fcu &&
+      IRCUT_MASK_OFS == IRCUT_BIT << 2, "masked data address of GPIO7_7 = 0x12147200 (IRCUT.md)");
+
+    ae_snapshot_t s, bl;
+    ae_history_t h, h2;
+    char path[64];
+    memset(&s, 0, sizeof s);
+    memset(&h, 0, sizeof h);
+    h.ircut_night = 1;
+    snprintf(path, sizeof path, "/tmp/ae_ut_ircut.%d", (int)getpid());
+    T(ae_state_save(path, &s, &h) == 0 && ae_state_load(path, &bl, &h2, e, sizeof e) == 0 && h2.ircut_night == 1 && !h2.hcg_on,
+      "ircut_night round trip");
+    h.ircut_night = 0;
+    T(ae_state_save(path, &s, &h) == 0 && ae_state_load(path, &bl, &h2, e, sizeof e) == 0 && h2.ircut_night == 0, "ircut_night cleared");
+    unlink(path);
+}
+
 int main(int argc, char **argv)
 {
     log_init(NULL, 0, 0);
@@ -612,6 +644,7 @@ int main(int argc, char **argv)
     test_v12_guard();
     test_v12_state();
     test_v13_hcg();
+    test_v15_ircut();
     printf("unittest: %d checks, %d failed\n", g_n, g_f);
     return g_f ? 1 : 0;
 }

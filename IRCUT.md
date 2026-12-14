@@ -124,4 +124,12 @@ devmem 0x12147200 32 0x80   # 白天：放回滤光片
 ## 5. 未做的事
 
 - `SET_IR_SWITCH` 的 exipc 报文格式没有逆向，所以还不能用它做“完整切换”（滤光片 + ISP 夜间参数 + 黑白）。
-- 可以把 IR-CUT 做进 aetuner：配置项 `ircut=keep|day|night` 加 `/api/ircut`，像 robcat 一样 mmap `/dev/mem` 写掩码地址后回读，可选同时把饱和度设为手动 0。
+- 黑白夜视（夜间同时把饱和度设为手动 0）没有做。
+
+## 6. aetuner 中的开关（1.5.0）
+
+已做进 aetuner：配置项 `ircut=keep|day|night`，网页“IR-CUT 滤光片”一栏，`GET /api/ircut`（详见 `README.md` 第 0d 节）。
+
+- 和 robcat 一样 mmap `/dev/mem` 写掩码地址 `0x12147200`；因为 robcat 开机后不再写这个引脚，写后**不回读、不轮询**，只在读状态（`/api/status`、`/api/effective`、`/api/ircut`）时读一次 `0x121473fc`。
+- 第一次访问先检查方向寄存器 `0x12147400` 的 bit7 是 1（输出），否则停用开关、不写。
+- 与 HCG 一样：`ircut=keep`、停止接管、退出时把 aetuner 切到的夜间切回白天；状态文件记录 `gpio.ircut_night=1`，kill -9 后重启也能切回。

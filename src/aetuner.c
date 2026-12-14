@@ -14,6 +14,7 @@
 #include "util.h"
 #include "webui.h"
 #include "sns.h"
+#include "ircut.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -109,6 +110,13 @@ typedef struct {
     long long hcg_next;            /* next re-read (hcg_check_s > 0) */
     int  hcg_bus, hcg_addr;        /* fixed at start (restart_required keys) */
     char hcg_err[200];
+    /* 1.5.0: IR-CUT filter (GPIO7_7) */
+    const ircut_io_t *iio;
+    int  ircut_avail;              /* -1 not accessed yet, 0 disabled (no /dev/mem, pin not an output), 1 ok */
+    int  ircut_night;              /* -1 unknown, 0 day, 1 night: last read, or aetuner's last write */
+    int  ircut_data, ircut_dir;    /* GPIO7 DATA / DIR of the last read, -1 = none */
+    long ircut_sets, ircut_reads, ircut_read_ts;
+    char ircut_err[200];
 } app_t;
 
 /* keys read only at start: a change through the API is saved but takes effect after a restart */
@@ -434,6 +442,113 @@ static void hcg_to_json(const app_t *a, sbuf_t *b)
     sb_puts(b, "\"}");
 }
 
+/* ---------------- IR-CUT filter (GPIO7_7, IRCUT.md) ----------------
+ * A manual switch.  robcat drives the pin once at boot (day) and never again, so a switch is
+ * one masked write with no read-back and no re-read loop; the pin is read only when its state
+ * is asked for (GET /api/status, /api/effective, /api/ircut).  The first access reads it once:
+ * GPIO7 DIR bit 7 must be 1 (output), otherwise this is not the board of IRCUT.md and the
+ * switch is disabled.  The state file records "aetuner switched to night" so that a restart
+ * in the same boot (kill -9) can still switch back to day. */
+static void ircut_disable(app_t *a, const char *msg)
+{
+    a->ircut_avail = 0;
+    a->ircut_night = -1;
+    strlcpy_s(a->ircut_err, msg, sizeof a->ircut_err);
+    LOGE("IR-CUT switch disabled: %s", msg);
+}
+
+/* read GPIO7 DATA / DIR.  0 ok */
+static int ircut_read(app_t *a)
+{
+    if (a->ircut_avail == 0) return -1;
+    unsigned d, dir;
+    int r = a->iio->read(&d, &dir);
+    if (r) {
+        char m[200];
+        snprintf(m, sizeof m, "cannot map GPIO7 (0x%08x) through /dev/mem (%s): %s", IRCUT_GPIO_BASE, a->iio->name,
+                 strerror(r < 0 ? -r : r));
+        ircut_disable(a, m);
+        return -1;
+    }
+    a->ircut_reads++;
+    a->ircut_read_ts = wall_s();
+    a->ircut_data = (int)d;
+    a->ircut_dir = (int)dir;
+    if (!(dir & IRCUT_BIT)) {
+        char m[200];
+        snprintf(m, sizeof m, "GPIO7_7 is not an output (GPIO7 DIR 0x%02x) - not the IR-CUT pin of this board, not touched", dir);
+        ircut_disable(a, m);
+        return -1;
+    }
+    a->ircut_night = !(d & IRCUT_BIT);
+    if (a->ircut_avail < 0) {
+        a->ircut_avail = 1;
+        LOGI("IR-CUT: GPIO7_7 = %d (%s), %s%s", !a->ircut_night, a->ircut_night ? "night, filter out" : "day, filter in", a->iio->name,
+             a->ircut_night && a->hist.ircut_night ? " - still night from an earlier aetuner run" :
+             a->ircut_night ? " - already night (not by aetuner)" : "");
+    }
+    return 0;
+}
+
+/* switch to night / day: one masked write, no read-back.  0 ok (also when already there) */
+static int ircut_set(app_t *a, int night, const char *why)
+{
+    if (a->ircut_avail < 0 && ircut_read(a)) return -1;      /* first access: direction check */
+    if (a->ircut_avail == 0) return -1;
+    if (a->ircut_night == night) {
+        a->ircut_err[0] = 0;
+        if (night != a->hist.ircut_night && !a->dry_run) { a->hist.ircut_night = night; save_state(a); }   /* night found: ours now */
+        return 0;
+    }
+    if (a->dry_run) {
+        printf("DRY-RUN IR-CUT GPIO7_7: %d -> %d (%s)\n", !a->ircut_night, !night, night ? "night" : "day");
+        return 0;
+    }
+    if (night && !a->hist.ircut_night) { a->hist.ircut_night = 1; save_state(a); }    /* state first, then write */
+    int r = a->iio->write(night);
+    if (r) {
+        snprintf(a->ircut_err, sizeof a->ircut_err, "write of GPIO7_7 failed (%s): %s", a->iio->name, strerror(r < 0 ? -r : r));
+        LOGE("IR-CUT: %s", a->ircut_err);
+        return -1;
+    }
+    a->ircut_sets++;
+    a->ircut_night = night;
+    a->ircut_err[0] = 0;
+    LOGI("IR-CUT %s (%s): GPIO7_7 = %d", night ? "night, filter out" : "day, filter in", why, !night);
+    if (!night && a->hist.ircut_night) { a->hist.ircut_night = 0; save_state(a); }
+    return 0;
+}
+
+/* 1 night / 0 day, or -1 = leave it alone.  ircut=keep and enable=0 mean "robcat's value"
+ * (day), so a night that aetuner switched to is switched back. */
+static int ircut_wanted(const app_t *a)
+{
+    if (a->cfg.enable && a->cfg.ircut != CFG_KEEP) return a->cfg.ircut ? 1 : 0;
+    return a->hist.ircut_night ? 0 : -1;
+}
+
+static int ircut_sync(app_t *a, const char *why)
+{
+    int w = ircut_wanted(a);
+    if (w < 0) return 0;
+    if (a->ircut_avail == 0) return -1;
+    return ircut_set(a, w, why);
+}
+
+static void ircut_to_json(const app_t *a, sbuf_t *b)
+{
+    char mode[16];
+    cfg_get_text(&a->cfg, "ircut", mode, sizeof mode);
+    sb_printf(b, "{\"mode\":\"%s\",\"wanted\":%d,\"avail\":%d,\"night\":%d,\"data_hex\":\"", mode, ircut_wanted(a), a->ircut_avail, a->ircut_night);
+    if (a->ircut_data >= 0) sb_printf(b, "0x%02x", (unsigned)a->ircut_data);
+    sb_puts(b, "\",\"dir_hex\":\"");
+    if (a->ircut_dir >= 0) sb_printf(b, "0x%02x", (unsigned)a->ircut_dir);
+    sb_printf(b, "\",\"set_by_aetuner\":%d,\"sets\":%ld,\"reads\":%ld,\"read_ts\":%ld,\"io\":\"%s\",\"error\":\"",
+              a->hist.ircut_night, a->ircut_sets, a->ircut_reads, a->ircut_read_ts, a->iio ? a->iio->name : "");
+    for (const char *p = a->ircut_err; *p; p++) if (*p != '"' && *p != '\\' && (unsigned char)*p >= 0x20) sb_put(b, p, 1);
+    sb_puts(b, "\"}");
+}
+
 /* ---------------- ISP modules (NR / DPC / sharpen) ----------------
  * Same pattern as the AE: guarded Get -> change only the controlled fields -> the Set
  * MPI's own checks -> Set -> read back.  A module whose MPI is missing, whose layout
@@ -747,13 +862,14 @@ static int hold(app_t *a, const char *why)
 static int do_restore(app_t *a, const char *why, int sync)
 {
     int hr = a->hist.hcg_on || a->hcg_state == 1 ? hcg_set(a, 0, why) : 0;   /* the sensor first: independent of the ISP */
+    if (a->hist.ircut_night && ircut_set(a, 0, why) && !hr) hr = -1;          /* IR-CUT back to day */
     if (!a->orig.valid) { LOGE("restore: no snapshot"); return -1; }
     ae_target_t saved = a->target;
     int saved_ok = a->target_ok;
     unsigned mask = a->touched_mask | (a->cfg.enable ? a->target.mask : 0);
     int route = a->touched_route || (a->cfg.enable && a->target.route_ctl);
     unsigned imask = (a->touched_isp | (a->cfg.enable ? a->target.isp.mask : 0)) & a->orig.isp.valid;
-    if (!mask && !route && !imask) { LOGI("restore (%s): nothing was changed%s", why, hr ? " (but HCG could not be switched off)" : ""); return hr; }
+    if (!mask && !route && !imask) { LOGI("restore (%s): nothing was changed%s", why, hr ? " (but HCG / IR-CUT could not be switched back)" : ""); return hr; }
     ae_target_restore(&a->orig, mask, route, imask, &a->target);
     a->target_ok = 1;
     a->isp_force = 1;
@@ -947,6 +1063,9 @@ static void api_status(app_t *a, http_resp_t *rs)
     sb_puts(b, "}");
     sb_puts(b, ",\"hcg\":");
     hcg_to_json(a, b);
+    if (a->ircut_avail != 0) ircut_read(a);           /* the only periodic read: when the state is asked for */
+    sb_puts(b, ",\"ircut\":");
+    ircut_to_json(a, b);
     sb_printf(b, ",\"guard_active\":%d,\"hold_rewrites\":%ld,\"l500\":%u", a->guard_active, a->hold_rewrites, a->l500);
     sb_printf(b, ",\"enforcing\":%d,\"enable\":%ld,\"overwrite_count\":%ld,\"last_overwrite_ts\":%ld,\"last_overwrite\":\"",
               a->enforcing && a->cfg.enable && !a->abi_tripped, a->cfg.enable, a->overwrite_count, a->last_overwrite_ts);
@@ -1000,11 +1119,14 @@ static void api_config_post(app_t *a, const http_req_t *rq, http_resp_t *rs)
         ar = nc.enable ? enforce(a, "api config") : 0;
     }
     int hr = hcg_sync(a, "api config");
+    int ir = ircut_sync(a, "api config");
     int saved = 0;
     if (persist && !a->dry_run) saved = cfg_save(&a->cfg, a->cfg_path) == 0;
     sb_printf(&rs->body, "{\"ok\":true,\"applied\":%s,\"hcg_applied\":%s,\"saved\":%s,\"restart_required\":[%s],\"hcg\":",
               ar == 0 ? "true" : "false", hr == 0 ? "true" : "false", saved ? "true" : "false", restart.p ? restart.p : "");
     hcg_to_json(a, &rs->body);
+    sb_printf(&rs->body, ",\"ircut_applied\":%s,\"ircut\":", ir == 0 ? "true" : "false");
+    ircut_to_json(a, &rs->body);
     sb_puts(&rs->body, ",\"target\":");
     ae_target_to_json(&a->target, &rs->body);
     sb_puts(&rs->body, ",\"config\":");
@@ -1020,6 +1142,7 @@ static void api_config_post(app_t *a, const http_req_t *rq, http_resp_t *rs)
  *   ISP keys     fresh guarded Get of each module that is not disabled (same as GET /api/isp)
  *   hcg          0x3009 bit 4; read over I2C only when aetuner already uses the switch (hcg != keep),
  *                otherwise the last value read (hcg=keep promises not to touch I2C)
+ *   ircut        GPIO7_7, a fresh read (day | night)
  *   enable       1 while aetuner is enforcing
  *   other keys   the running value: the start value for RESTART_KEYS, else the current config
  * null = not readable now (reason in "source") or not in use in the current ae_mode
@@ -1063,7 +1186,7 @@ static const char *const EFF_HW_KEYS[] = {
     "slow_gain_threshold", "slow_exp_max_us", "antiflicker_en", "antiflicker_freq", "antiflicker_mode", "compensation",
     "ev_bias", "speed", "tolerance", "strategy", "hist_ratio_slope", "max_hist_offset", "route_mode", "route", "exp_op",
     "me_exp_us", "me_again", "me_dgain", "me_ispdgain", "nr_enable", "nr_thresh", "dpc_dynamic", "sharpen_enable",
-    "sharpen_texture", "sharpen_edge", "bayer_sharpen_enable", "hcg", "http_token", NULL };
+    "sharpen_texture", "sharpen_edge", "bayer_sharpen_enable", "hcg", "ircut", "http_token", NULL };
 
 static void api_effective(app_t *a, http_resp_t *rs)
 {
@@ -1183,6 +1306,15 @@ static void api_effective(app_t *a, http_resp_t *rs)
         }
     }
 
+    /* IR-CUT */
+    if (ircut_read(a) == 0) {
+        jw_val(&w, "ircut", a->ircut_night);
+        jw_str(&src, "ircut", "ok");
+    } else {
+        jw_null(&w, "ircut");
+        jw_str(&src, "ircut", a->ircut_err[0] ? a->ircut_err : "read failed");
+    }
+
     /* everything else: the values the daemon runs with */
     for (int i = 0; cfg_key_at(i); i++) {
         const char *k = cfg_key_at(i);
@@ -1277,6 +1409,15 @@ static void http_handler(const http_req_t *rq, http_resp_t *rs, void *ctx)
         if (r) rs->status = 503;
         return;
     }
+    if (!strcmp(p, "ircut")) {       /* read-only: one read of GPIO7 */
+        if (post) { json_err(rs, 405, "GET only - switch with POST /api/config ircut=day|night|keep"); return; }
+        int r = ircut_read(a);
+        sb_printf(&rs->body, "{\"ok\":%s,\"ircut\":", r == 0 ? "true" : "false");
+        ircut_to_json(a, &rs->body);
+        sb_puts(&rs->body, "}\n");
+        if (r) rs->status = 503;
+        return;
+    }
     if (!strcmp(p, "orig")) {
         sb_printf(&rs->body, "{\"ok\":%s,\"source\":\"%s\",\"taken_at\":%ld,\"file\":\"%s\",\"file_valid\":%d,\"exp\":",
                   a->orig.valid ? "true" : "false", a->orig.source, a->orig.taken_at, a->cfg.orig_file, a->file_snap.valid);
@@ -1313,11 +1454,13 @@ static void http_handler(const http_req_t *rq, http_resp_t *rs, void *ctx)
             a->consecutive_fail = 0;
             for (int m = 0; m < ISPM_N; m++) if (a->ispm[m].avail == 0) { a->ispm[m].avail = -1; a->ispm[m].fails = 0; a->ispm[m].err[0] = 0; }
             if (a->hcg_avail == 0) { a->hcg_avail = -1; a->hcg_fails = 0; a->hcg_err[0] = 0; }
+            if (a->ircut_avail == 0) { a->ircut_avail = -1; a->ircut_err[0] = 0; }
             if (rebuild_target(a)) { json_err(rs, 400, a->target_err); return; }
             a->enforcing = 1;
             a->guard_active = 0;
             r = enforce(a, "api enable");
             if (hcg_sync(a, "api enable") && !r) r = -1;
+            if (ircut_sync(a, "api enable") && !r) r = -1;
         } else {
             r = do_restore(a, "api enable=0", 0);
             a->cfg.enable = 0;
@@ -1352,6 +1495,8 @@ static void usage(void)
            "  --nolock       test only: do not take the single-instance lock\n"
            "HCG: --set hcg=1 switches the IMX385 to high conversion gain (0x3009 bit 4 over I2C, read back);\n"
            "     hcg=keep / enable=0 / exit switch back what aetuner switched on.  GET /api/hcg reads 0x3009.\n"
+           "IR-CUT: --set ircut=night|day switches the filter (GPIO7_7 via /dev/mem, one write);\n"
+           "     ircut=keep / enable=0 / exit switch a night set by aetuner back to day.  GET /api/ircut reads the pin.\n"
            "exit codes: 0 ok, 1 runtime error, 2 backend/ISP unavailable, 3 config error, 4 ABI tripwire, 5 already running\n",
            AE_VERSION, backend_list());
 }
@@ -1365,6 +1510,9 @@ int main(int argc, char **argv)
     a->hcg_avail = -1;
     a->hcg_reg = -1;
     a->hcg_state = -1;
+    a->ircut_avail = -1;
+    a->ircut_night = -1;
+    a->ircut_data = a->ircut_dir = -1;
     a->start_ms = now_ms();
     strcpy(a->cfg_path, "/app/config/aetuner.conf");
     strcpy(a->lock_path, access("/mnt/ram", W_OK) == 0 ? "/mnt/ram/aetuner.lock" : "/tmp/aetuner.lock");
@@ -1440,8 +1588,9 @@ int main(int argc, char **argv)
     a->hcg_addr = (int)a->cfg.hcg_i2c_addr;
     sns_i2c_setup(a->hcg_bus, a->hcg_addr);
     a->sio = &sns_io_i2c;
+    a->iio = &ircut_io_devmem;
 #ifndef AE_NO_MOCK
-    if (!strcmp(a->be->name, "mock")) a->sio = &sns_io_mock;     /* emulated sensor register */
+    if (!strcmp(a->be->name, "mock")) { a->sio = &sns_io_mock; a->iio = &ircut_io_mock; }   /* emulated registers */
 #endif
 
     struct sigaction sa;
@@ -1485,6 +1634,11 @@ int main(int argc, char **argv)
         int was_on = a->hist.hcg_on;                                     /* state file: aetuner had switched HCG on */
         int hr = was_on ? hcg_set(a, 0, "restore") : 0;
         if (was_on) printf("HCG: %s\n", hr ? a->hcg_err : a->dry_run ? "dry-run" : "switched back to LCG (0x3009 read back ok)");
+        if (a->hist.ircut_night) {                                       /* state file: aetuner had switched IR-CUT to night */
+            int ir = ircut_set(a, 0, "restore");
+            printf("IR-CUT: %s\n", ir ? a->ircut_err : a->dry_run ? "dry-run" : "switched back to day (GPIO7_7 = 1)");
+            if (ir) hr = -1;
+        }
         if (!ref) { LOGE("--restore: no baseline (state %s / snapshot %s)", a->cfg.state_file, a->cfg.orig_file); return EXIT_RUNTIME; }
         a->orig = *ref;
         ae_target_restore(&a->orig, RESTORE_STATIC, 1, IF_ALL, &a->target);
@@ -1492,7 +1646,7 @@ int main(int argc, char **argv)
         a->cfg.enable = 0;
         int r = hold(a, "restore");
         printf("RESULT: %s restore from %s%s%s\n", r == 0 && !hr ? "OK" : "FAIL", ref == &a->state_bl ? a->cfg.state_file : a->cfg.orig_file,
-               a->hold_rewrites ? " (robcat reverted it, re-written)" : "", hr ? " HCG not restored" : "");
+               a->hold_rewrites ? " (robcat reverted it, re-written)" : "", hr ? " HCG / IR-CUT not restored" : "");
         return r == 0 && !hr ? 0 : EXIT_RUNTIME;
     }
     {
@@ -1548,12 +1702,13 @@ int main(int argc, char **argv)
         if (!a->cfg.enable) { printf("RESULT: OK enable=0, nothing to do\n"); return 0; }
         int r = hold(a, "once");
         int hr = hcg_sync(a, "once");
+        int ir = ircut_sync(a, "once");
         if (r == 0 && !a->dry_run) { check_effective(a, 1); check_manual(a, 1); }
         char rs[600];
         ae_route_to_str(&a->target.route, rs, sizeof rs);
         int isp_bad = 0;
         for (int m = 0; m < ISPM_N; m++) if ((a->target.isp.mask & isp_mod_fields(m)) && a->ispm[m].avail == 0) isp_bad++;
-        printf("RESULT: %s exp_max=%u (AE limit %u, measured %u) route=%s%s%s%s\n", r ? "FAIL" : isp_bad || hr ? "PARTIAL" : "OK", a->target.exp_max,
+        printf("RESULT: %s exp_max=%u (AE limit %u, measured %u) route=%s%s%s%s\n", r ? "FAIL" : isp_bad || hr || ir ? "PARTIAL" : "OK", a->target.exp_max,
                a->target.exp_eff, a->eff_actual, a->target.route_ctl ? rs : "-", a->target.note[0] ? " note: " : "", a->target.note,
                a->eff_state == 2 ? " WARNING: shutter limit not reached" : "");
         if (a->man_state) printf("MANUAL: %s\n", a->man_msg);
@@ -1564,7 +1719,12 @@ int main(int argc, char **argv)
             else if (a->dry_run) printf("HCG: dry-run, 0x3009 = 0x%02x now\n", (unsigned)a->hcg_reg);
             else printf("HCG: %s, 0x3009 = 0x%02x (read back)\n", hcg_wanted(a) ? "on" : "off", (unsigned)a->hcg_reg);
         }
-        if ((isp_bad || hr) && !r) r = 1;
+        if (ircut_wanted(a) >= 0) {
+            if (ir) printf("IR-CUT: not applied: %s\n", a->ircut_err);
+            else if (a->dry_run) printf("IR-CUT: dry-run, GPIO7_7 = %d now\n", !a->ircut_night);
+            else printf("IR-CUT: %s, GPIO7_7 = %d\n", ircut_wanted(a) ? "night" : "day", !ircut_wanted(a));
+        }
+        if ((isp_bad || hr || ir) && !r) r = 1;
         return r == 0 ? 0 : EXIT_RUNTIME;
     }
 
@@ -1582,6 +1742,7 @@ int main(int argc, char **argv)
     }
     if (a->cfg.enable) enforce(a, "initial apply");
     hcg_sync(a, "initial apply");
+    ircut_sync(a, "initial apply");
     long long next = now_ms() + a->cfg.watch_interval_ms;
     while (!g_quit) {
         if (g_reload) {
@@ -1602,6 +1763,7 @@ int main(int argc, char **argv)
                 rebuild_target(a);
                 a->enforcing = a->cfg.enable != 0;
                 hcg_sync(a, "reload");
+                ircut_sync(a, "reload");
             }
         }
         fd_set rf;
@@ -1648,11 +1810,13 @@ int main(int argc, char **argv)
             hold(a, "exit (restore guard)");
             a->cfg.enable = en;
             if (a->hist.hcg_on || a->hcg_state == 1) hcg_set(a, 0, "exit");
+            if (a->hist.ircut_night) ircut_set(a, 0, "exit");
         } else do_restore(a, "exit", 1);
     }
     http_close_all(lfd, 2);
     if (lfd[1] >= 0) unlink(a->cfg.ctl_socket);
-    LOGI("bye (overwrites seen: %ld, sets: %ld, set failures: %ld, hold rewrites: %ld, HCG writes: %ld%s)", a->overwrite_count, a->set_count,
-         a->set_fail, a->hold_rewrites, a->hcg_sets, a->hist.hcg_on ? ", HCG left ON" : "");
+    LOGI("bye (overwrites seen: %ld, sets: %ld, set failures: %ld, hold rewrites: %ld, HCG writes: %ld%s, IR-CUT writes: %ld%s)", a->overwrite_count,
+         a->set_count, a->set_fail, a->hold_rewrites, a->hcg_sets, a->hist.hcg_on ? ", HCG left ON" : "", a->ircut_sets,
+         a->hist.ircut_night ? ", IR-CUT left at night" : "");
     return 0;
 }
