@@ -12,7 +12,7 @@ aetuner 是一个常驻进程。它通过设备上的海思 MPI 库，从 robcat
 
 ## 0c. 未发布：网页改版和 `GET /api/effective`
 
-源码已改，**`bin/` 下的二进制还没有重新编译**（仍是 1.3.0 的网页）。用 BUILD.md 的工具链 `make` 之后设备上才有新网页。
+`bin/` 下的二进制已按 BUILD.md 重新编译（`aeprobe` 不含网页，与 1.3.0 逐字节相同），md5 见 `MD5SUMS.device`。版本号仍是 1.3.0。
 
 | 项目 | 改动 |
 |---|---|
@@ -21,7 +21,7 @@ aetuner 是一个常驻进程。它通过设备上的海思 MPI 库，从 robcat
 | 网页：参数联动 | 按曝光模式淡化不用的上限；抗闪取整和“固定帧率下不超过一帧”的就地提示；`exp_op` 不是手动时提示 `me_*` 不生效；手动快门超过一帧 / 传感器极限 / 慢快门上限时提示；锐化强度“自动”和数值混用、自定义路线未填时拦下，不发请求 |
 | 网页：其他 | 访问令牌在遇到 401 时弹窗输入，保存在浏览器；顶部状态标签（接管中 / 未接管 / 正在恢复 / 接管暂停 / ABI 熔断 / 离线）；“星空起点”“日常默认”预设（只填表单）；“停止接管并恢复 robcat 原值”需确认，可选同时保存；高级设置（AE 细项、守护进程参数、需重启的参数）；页面在后台时暂停轮询，断线自动退避；手机布局；深色模式 |
 | 源码 | 网页源文件改为 `src/webui.html`，`make webui` 生成 `src/webui.h`（两者都提交，编译不需要 python）。`make native-test` / `make test` 先检查 `webui.h` 是否与 html 一致。网页约 36 KB（原 9 KB），二进制相应变大 |
-| 测试 | `tests/qemu_integration.py` 新增第 8 节 14 项（`--native` 共 166/166 通过） |
+| 测试 | `tests/qemu_integration.py` 新增第 8 节 14 项：qemu 173/173，`--native` 166/166。`make abicheck`、`onsite_selftest.sh`、`onsite_flow.sh` 均通过；用 qemu 运行 ARM 版 `aetuner-mock`，在 headless Chromium 里测了网页的 23 个场景（只提交改动项、keep 保留、令牌、联动提示、预设、停止 / 重新接管、手机宽度），无脚本错误 |
 
 ## 0b. 1.3.0 相对 1.2.0 的改动（传感器 HCG）
 

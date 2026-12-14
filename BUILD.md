@@ -69,7 +69,8 @@ sh tests/onsite_flow.sh . devroot 1
 | 重现 1.1.0 | 用同一套脚本编译 1.1.0 的源码（commit `55af2f4`），`bin/` 三个文件与 1.1.0 发布包**逐字节相同**（md5 与当时的 `MD5SUMS.device` 一致：aetuner `85d42173…`、aeprobe `3e5e6a20…`、aetuner-mock `4a1323de…`） |
 | 1.2.0 编译 | 无警告。sysroot 放在不同路径下编出来的结果也逐字节相同。md5：aetuner `48f8197b39a322ffc6f7470d33429f0a`、aeprobe `71f29059c6632c92ba1a1a2105ae3369`、aetuner-mock `fbd7a75bb3d02a02c495dae5ea8a74d1`（也写在 `MD5SUMS.device` 里） |
 | 1.3.0 编译 | 无警告。md5：aetuner `598d44951ea0645edcafb90ad48dba4d`、aeprobe `edec4b6e70f82b5e28516bc761d1d019`、aetuner-mock `af0f419e9ae58394c3817a0f7d0a0eac`（也写在 `MD5SUMS.device` 里） |
-| `make test` | 单元测试 202/202，qemu 集成测试 159/159（含第 5 节；1.2.0 时为 187/187、130/130） |
+| 网页改版 + `/api/effective` 编译（版本号仍为 1.3.0） | 无警告。同一环境先重编 1.3.0 的源码，三个文件与上一行的 md5 逐字节相同，再编本版。md5：aetuner `40022f2cd905a91e5abaa6ed0a63e29e`、aeprobe `edec4b6e70f82b5e28516bc761d1d019`（未变）、aetuner-mock `ea017c9857d4824bf704cea71e672ea1`（也写在 `MD5SUMS.device` 里） |
+| `make test` | 单元测试 202/202，qemu 集成测试 173/173（含第 5 节；1.3.0 时为 159/159，1.2.0 时为 187/187、130/130） |
 | `make abicheck` | 通过：HIVIEW 头文件与设备库反汇编得到的 65 项 AE 偏移、44 项 ISP 偏移全部一致 |
 | `onsite_selftest.sh` / `onsite_flow.sh` | 0 失败 |
 
