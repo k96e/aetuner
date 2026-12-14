@@ -54,6 +54,8 @@ IMX385 有两档像素转换增益：LCG（低）和 HCG（高），由寄存器
 
 ## 5. 准备文件
 
+单独发给现场的精简包可以用 `sh tools/mk_hcg_pack.sh` 生成（`dist/hcg_check.zip`，只含本流程需要的文件，附简短说明 `onsite/hcg_pack_README.md`）。也可以用完整发布包，做法如下。
+
 需要的文件：`bin/snspeek`、`onsite/hcg_probe.sh`、`onsite/common.sh`。它们已经列在 `MD5SUMS.device` 里，用现有的 fetch 流程下载即可。
 
 在操作员电脑上，进入发布包的根目录（能看到 `bin/`、`onsite/`、`MD5SUMS.device`），执行：
