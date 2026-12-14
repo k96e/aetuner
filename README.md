@@ -10,6 +10,19 @@ aetuner 是一个常驻进程。它通过设备上的海思 MPI 库，从 robcat
 
 **交付内容**：`bin/` 下 3 个 ARM uClibc 二进制、现场测试包 `onsite/`、离线 ABI 校验 `ABI_CHECK.md`、robcat 分析 `ROBCAT_ANALYSIS.md`、源码、测试和工具链脚本。
 
+## 0c. 未发布：网页改版和 `GET /api/effective`
+
+源码已改，**`bin/` 下的二进制还没有重新编译**（仍是 1.3.0 的网页）。用 BUILD.md 的工具链 `make` 之后设备上才有新网页。
+
+| 项目 | 改动 |
+|---|---|
+| 新接口 | `GET /api/effective`：按配置键给出设备上**实际生效**的值，单位与配置一致（µs、1024 = 1×、枚举名、`auto`）。AE 键现读 `GetExposureAttr` / `GetAERouteAttrEx`；ISP 键对每个未停用的模块做一次带保护的 Get（与 `/api/isp` 相同）；`hcg` 只在 `hcg≠keep` 时现读 0x3009，`keep` 时不访问 I2C，给最近一次读到的值或 null；`enable` = 是否正在接管；其余键给守护进程正在用的值，其中需重启才生效的键给启动时的值，改过而未重启的键列在 `restart_pending`。null 表示当前读不到（原因在 `source`），或在当前 `ae_mode` 下不使用（`exp_max_us` 与 `slow_exp_max_us` / `slow_gain_threshold` 只有一边有值）。`route_mode` 无法读回，`route` 给出生效的 RouteEx（`t:ag:dg:idg;...`，无效时为空串）。`http_token` 不输出 |
+| 网页 | 每项旁边显示“实际”值，与设定不同时标橙；保持 / 自动 / 设定三态切换，快门按 ms、增益按倍数输入，快门和增益用对数滑块；**只提交改动过的键**，`keep` 不会再被滑块默认值覆盖；底部操作栏显示未应用的项，可撤销；应用结果显示 `applied` / `saved` / `hcg_applied` / `restart_required` 和 `note`；临时应用后提示未保存 |
+| 网页：参数联动 | 按曝光模式淡化不用的上限；抗闪取整和“固定帧率下不超过一帧”的就地提示；`exp_op` 不是手动时提示 `me_*` 不生效；手动快门超过一帧 / 传感器极限 / 慢快门上限时提示；锐化强度“自动”和数值混用、自定义路线未填时拦下，不发请求 |
+| 网页：其他 | 访问令牌在遇到 401 时弹窗输入，保存在浏览器；顶部状态标签（接管中 / 未接管 / 正在恢复 / 接管暂停 / ABI 熔断 / 离线）；“星空起点”“日常默认”预设（只填表单）；“停止接管并恢复 robcat 原值”需确认，可选同时保存；高级设置（AE 细项、守护进程参数、需重启的参数）；页面在后台时暂停轮询，断线自动退避；手机布局；深色模式 |
+| 源码 | 网页源文件改为 `src/webui.html`，`make webui` 生成 `src/webui.h`（两者都提交，编译不需要 python）。`make native-test` / `make test` 先检查 `webui.h` 是否与 html 一致。网页约 36 KB（原 9 KB），二进制相应变大 |
+| 测试 | `tests/qemu_integration.py` 新增第 8 节 14 项（`--native` 共 166/166 通过） |
+
 ## 0b. 1.3.0 相对 1.2.0 的改动（传感器 HCG）
 
 IMX385 的 0x3009 = FRSEL[1:0] | FDG_SEL（bit4，1 = HCG）。libsns_imx385.so 只在传感器初始化序列里写一次 0x02（LCG），每帧同步列表只有 SHS1 / GAIN / VMAX，没有 0x3009（`re/evidence/libsns_imx385_hcg.txt`）。现场已验证 `i2c_write 0 0x34 0x3009 0x12 2 1` 能让画面产生可见变化。
@@ -146,7 +159,8 @@ node4: exp_max_eff,  again_max, dgain_max, ispdgain_max
 
 | 方法与路径 | 作用 |
 |---|---|
-| `GET /` | 内嵌单页：实时状态每秒刷新，滑块调参，有“应用 / 应用并保存 / 恢复出厂 / 重新接管”按钮 |
+| `GET /` | 内嵌单页：实时状态每秒刷新；每项显示设定值和实际值，只提交改动过的键；“应用 / 应用并保存 / 撤销”、预设、停止接管 / 重新接管 |
+| `GET /api/effective` | 按配置键给出实际生效的值（配置单位），以及 `source`（各部分的读取结果）、`restart_pending`、`route_ex_valid`。会现读 AE 和 ISP 模块，不适合每秒轮询（网页 10 秒一次）。详见第 0c 节 |
 | `GET /api/status` | 调用 Query：`exp_time_us`、`lines`、`again`、`dgain`、`ispdgain`、`sysgain`（1024 表示 1 倍）、`sysgain_x`、`iso`、`ave_lum`、`hist_error`、`exposure_is_max`、`fps`、`lines_per_500ms`；另外有 `range_max_us`（写入的上限）、`exp_eff_us`（按 AE 取整规则算出的实际上限）、`effective_exp_max_us`（Query 实际路线里的最大快门）、`exp_limit_ok`（1 一致，0 不一致，-1 尚未核对）、`exp_limit_msg`、`guard_active`、`hold_rewrites`、`enforcing`、`overwrite_count`、`last_overwrite_ts`、`last_overwrite`、`uptime_s`、`backend`、`set_count`、`set_fail`、`target`（含 `note`，例如抗闪取整的说明） |
 | `GET /api/config` | 当前配置、目标、目标错误信息 |
 | `POST /api/config` | 部分更新：先校验（包括目标生成和 MPI 等效校验）再立即应用；`persist=0` 表示只应用不保存。非法参数返回 400，不做任何改动 |
@@ -205,6 +219,7 @@ sh toolchain/bootstrap.sh --hiview   # 拉 uClibc v0.9.33.2 头文件（和 HIVI
 make                                 # → build/ 和 bin/（已 strip）
 make test                            # qemu-arm -L devroot：单元测试 + 集成测试
 make abicheck SDK_INC=$PWD/ext/HIVIEW/mod/mpp/3519/inc/hisisdk
+make webui                           # 改了 src/webui.html 之后重新生成 src/webui.h
 busybox sh tests/onsite_selftest.sh .
 sh tests/onsite_flow.sh . devroot 3  # 02/03 现场脚本的离线全流程（约 5 分钟）
 ```
@@ -252,12 +267,12 @@ ARM 二进制按 BUILD.md 编译，在 qemu-arm 里用 `devroot` 中设备自己
 bin/        aetuner aeprobe aetuner-mock（ARM，uClibc，已 strip）
 conf/       aetuner.conf
 onsite/     ONSITE_TEST.md fetch.sh common.sh 01_probe.sh 02_once.sh 03_daemon.sh 04_install.sh 99_rollback.sh collect.sh
-src/        ae_abi.h abi_expect.h isp_abi.h isp_abi_expect.h isp_mod.[ch] sns.[ch] aetuner.c aeprobe.c ae_logic.[ch] be_mpi.c be_vreg.c be_mock.c vreg_map.[ch] config.[ch] http.[ch] isp_proc.[ch] util.[ch] webui.h backends.c backend.h
+src/        ae_abi.h abi_expect.h isp_abi.h isp_abi_expect.h isp_mod.[ch] sns.[ch] aetuner.c aeprobe.c ae_logic.[ch] be_mpi.c be_vreg.c be_mock.c vreg_map.[ch] config.[ch] http.[ch] isp_proc.[ch] util.[ch] webui.html webui.h（由 webui.html 生成） backends.c backend.h
 tests/      unittest.c qemu_integration.py onsite_selftest.sh onsite_flow.sh abi_sdkcheck.c proc_umap_isp.txt
 toolchain/  bootstrap.sh prep_rootfs.sh mksysroot.sh armuc-gcc crt1.S uClibc_config.h（见 BUILD.md）
 devroot/    编译和 qemu 测试用的设备文件：uClibc 运行库、7 个海思库、app_start.sh（清单见 devroot/README.md）
 BUILD.md    编译指南
 re/         逆向脚本 + evidence/（反汇编片段、字段映射、调用图、robcat 比对、robcat ISO 查找表）
-tools/      交接包里的现场工具（tn.py recv.py vreg_dump.sh snap.sh onvif.py），未改动
+tools/      交接包里的现场工具（tn.py recv.py vreg_dump.sh snap.sh onvif.py），未改动；mkwebui.py 生成 src/webui.h
 MD5SUMS.device  fetch.sh 使用的下载清单；SHA256SUMS 是发布包的校验和
 ```

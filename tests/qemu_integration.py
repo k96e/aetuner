@@ -520,6 +520,8 @@ check(s == 200 and r["restart_required"] == ["http_port"] and e2["restart_pendin
       "http_port change: still running on %d, listed in restart_pending" % args.port)
 s, r, _ = http("POST", "/api/effective", "x=1")
 check(s == 405, "POST /api/effective refused")
+s, h, _ = http("GET", "/")
+check(s == 200 and "/api/effective" in h and "应用并保存" in h, "web page uses /api/effective")
 stop(p)
 
 if args.native:

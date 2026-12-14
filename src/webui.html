@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>aetuner</title>
+<style>
+:root{--bg:#f3f4f6;--fg:#1b2130;--mut:#667085;--card:#fff;--line:#e2e5ea;--soft:#eef0f3;--acc:#2458d8;--acc2:#e8eefc;--ok:#1d7f4e;--warn:#a85a06;--bad:#c4321f;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#111317;--fg:#e6e9ee;--mut:#98a2b3;--card:#1a1e25;--line:#2b313b;--soft:#222730;--acc:#6f9bff;--acc2:#1d2840;--ok:#4cc38a;--warn:#f0a44b;--bad:#ff7a66}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:6px 12px}
+button:hover{border-color:var(--mut)}
+button:disabled{opacity:.5;cursor:default}
+button.p{background:var(--acc);border-color:var(--acc);color:#fff}
+button.d{color:var(--bad)}
+button.l{border:0;background:none;color:var(--acc);padding:2px 4px}
+input[type=text],input[type=password]{border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:6px 8px;width:100%}
+code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
+.mut{color:var(--mut)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line)}
+header .in,main{max-width:960px;margin:0 auto;padding:0 16px}
+header .in{display:flex;align-items:center;gap:12px;height:52px}
+.brand{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand b{font-size:16px;margin-right:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;background:var(--soft);font-size:13px;white-space:nowrap}
+.chip::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--mut)}
+.chip.ok::before{background:var(--ok)}.chip.warn::before{background:var(--warn)}.chip.bad::before{background:var(--bad)}
+main{padding-top:16px;padding-bottom:24px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:0 0 14px}
+.hd{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+.hd h2{font-size:15px;margin:0;flex:1}
+.desc{font-size:12px;color:var(--mut);margin:0 0 6px}
+.big{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:6px 0 10px}
+.big div{background:var(--soft);border-radius:10px;padding:8px 12px}
+.big b,.small b{display:block;font-variant-numeric:tabular-nums}
+.big b{font-size:22px;line-height:1.25}
+.big span,.small span{font-size:12px;color:var(--mut)}
+.small{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px 12px}
+.small b{font-size:14px;font-weight:600}
+.small .hl b{color:var(--warn)}
+ul.al{list-style:none;margin:10px 0 0;padding:0}
+ul.al:empty{display:none}
+ul.al li{border-left:3px solid var(--mut);background:var(--soft);border-radius:0 8px 8px 0;padding:6px 10px;margin-top:6px;font-size:13px;overflow-wrap:anywhere}
+ul.al li.ok{border-color:var(--ok)}ul.al li.warn{border-color:var(--warn)}ul.al li.bad{border-color:var(--bad)}
+ul.al li{color:var(--fg)}
+.pre{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.row{display:grid;grid-template-columns:minmax(160px,220px) 1fr minmax(110px,170px);grid-template-areas:"lab ctl act" "note note note";gap:4px 16px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.rows>.row:first-child{border-top:0}
+.lab{grid-area:lab;min-width:0}.ctl{grid-area:ctl;display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0}
+.act{grid-area:act;text-align:right;font-size:12px;color:var(--mut);overflow-wrap:anywhere}
+.act b{font-weight:600;color:var(--fg);font-variant-numeric:tabular-nums}
+.act.df b{color:var(--warn)}
+.note{grid-area:note;font-size:12px}.note:empty{display:none}
+.lab label{font-weight:600}
+.lab code{color:var(--mut);margin-left:6px;font-size:11px}
+.hint{font-size:12px;color:var(--mut)}
+.row.dirty .lab label::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--acc);margin:0 6px 2px 0}
+.row.dim .lab,.row.dim .ctl{opacity:.5}
+.row.hide{display:none}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--soft)}
+.seg button{border:0;border-radius:0;background:none;padding:5px 11px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--acc);color:#fff}
+.num{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.num input{width:104px;border:0;background:none;padding:5px 8px;text-align:right;outline:none}
+.num span{padding-right:8px;font-size:12px;color:var(--mut)}
+.num:focus-within{border-color:var(--acc)}
+.row.err .num,.row.err input[type=text]{border-color:var(--bad)}
+.ctl input[type=range]{flex:1;min-width:120px;accent-color:var(--acc)}
+.ctl input[type=text]{flex:1;min-width:180px}
+details.adv>summary{cursor:pointer;font-weight:600;font-size:15px;list-style-position:inside}
+details.adv h3{font-size:13px;color:var(--mut);margin:16px 0 0;font-weight:600}
+.mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-top:10px}
+.mods div{background:var(--soft);border-radius:8px;padding:6px 10px;font-size:12px;overflow-wrap:anywhere}
+.mods b{font-size:13px}
+.ctlrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#bar{position:sticky;bottom:0;z-index:5;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -4px 16px rgba(0,0,0,.06)}
+#bar .in{max-width:960px;margin:0 auto;padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+#bar .msg{flex:1;min-width:200px;font-size:13px}
+#res{max-width:960px;margin:0 auto;padding:0 16px 10px;font-size:13px}
+#res:empty{display:none}
+#res li{margin-top:4px}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);padding:18px;width:min(420px,92vw)}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+dialog h3{margin:0 0 8px;font-size:16px}
+dialog p{font-size:13px;color:var(--mut);margin:6px 0 12px}
+dialog .btns{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+label.ck{display:flex;gap:8px;align-items:center;font-size:13px}
+@media(max-width:720px){
+.row{grid-template-columns:1fr auto;grid-template-areas:"lab act" "ctl ctl" "note note"}
+.brand .mut{display:none}
+.big b{font-size:19px}
+}
+</style>
+</head>
+<body>
+<header><div class="in">
+<div class="brand"><b>aetuner</b><span class="mut" id="ver">IMX385 曝光覆盖</span></div>
+<span class="chip" id="chip">连接中…</span>
+<button type="button" id="tokbtn" title="访问令牌 http_token">令牌</button>
+</div></header>
+<main>
+<section class="card">
+<div class="hd"><h2>实时状态</h2><span class="mut" id="upd"></span></div>
+<div class="big" id="big"></div>
+<div class="small" id="small"></div>
+<ul class="al" id="alerts"></ul>
+</section>
+
+<section class="card">
+<div class="pre"><b>预设</b>
+<button type="button" data-pre="star">星空起点</button>
+<button type="button" data-pre="def">日常默认</button>
+<span class="mut" style="font-size:12px">只填入下面的表单，点“应用”后才生效。每项右侧是设备上的实际值。</span></div>
+</section>
+
+<section class="card"><div class="hd"><h2>自动曝光</h2></div>
+<p class="desc">限制 AE 能用的快门和增益范围。“保持”= 不管这一项，沿用 robcat 的值。</p>
+<div class="rows" id="g-ae"></div></section>
+
+<section class="card"><div class="hd"><h2>手动曝光</h2></div>
+<p class="desc">曝光方式为“手动”时，设了数值的分量固定为该值，“自动”的分量仍由 AE 决定。</p>
+<div class="rows" id="g-me"></div></section>
+
+<section class="card"><div class="hd"><h2>画质：降噪 / 坏点 / 锐化</h2></div>
+<p class="desc">robcat 白天模式会改写 YUV 锐化，aetuner 按轮询周期改回。</p>
+<div class="rows" id="g-isp"></div>
+<div class="mods" id="mods"></div></section>
+
+<section class="card"><div class="hd"><h2>传感器 HCG（高转换增益）</h2><button type="button" class="l" id="hcgread">现读寄存器</button></div>
+<p class="desc">IMX385 寄存器 0x3009 bit4，经 I2C 写入后回读确认。纯手动开关；改回“保持”、停止接管或退出时，aetuner 打开的 HCG 会被关回。首次使用前请先按 README 第 0b 节做只读确认。</p>
+<div class="rows" id="g-hcg"></div>
+<div class="desc" id="hcgst" style="margin-top:6px"></div></section>
+
+<section class="card"><details class="adv" id="adv"><summary>高级设置</summary>
+<p class="desc">robcat 会动态调整亮度补偿和 EV 偏置，一般不建议控制。</p>
+<div class="rows" id="g-adv"></div>
+<h3>守护进程</h3><div class="rows" id="g-run"></div>
+<h3>需重启 aetuner 才生效</h3><div class="rows" id="g-rst"></div>
+</details></section>
+
+<section class="card"><div class="hd"><h2>接管控制</h2></div>
+<p class="desc" id="ctlst"></p>
+<div class="ctlrow">
+<button type="button" class="d" id="bstop">停止接管并恢复 robcat 原值…</button>
+<button type="button" id="bstart">重新接管</button>
+<button type="button" class="l" id="bsave" hidden>把当前运行配置保存到配置文件</button>
+</div></section>
+</main>
+
+<div id="bar"><div class="in">
+<span class="msg" id="msg"></span>
+<button type="button" id="bundo">撤销改动</button>
+<button type="button" id="bapply" title="立即生效，不写配置文件，重启后失效">应用</button>
+<button type="button" class="p" id="bpersist">应用并保存</button>
+</div><ul id="res"></ul></div>
+
+<dialog id="dtok"><form method="dialog">
+<h3>访问令牌</h3><p>设备配置了 http_token 时需要填写。只保存在本浏览器。</p>
+<input type="password" id="tok" autocomplete="off" placeholder="http_token">
+<div class="btns"><button value="clear">清除</button><button value="cancel">取消</button><button class="p" value="ok">保存</button></div>
+</form></dialog>
+
+<dialog id="dstop"><form method="dialog">
+<h3>停止接管？</h3><p>把 robcat 的原始曝光、ISP 和 HCG 设置写回，并停止接管（enable=0）。写回后会在后台校验几秒，确认没有被改回。</p>
+<label class="ck"><input type="checkbox" id="stoppersist"> 同时保存到配置文件（重启后也不再接管）</label>
+<div class="btns"><button value="cancel">取消</button><button class="p" value="ok" style="background:var(--bad);border-color:var(--bad)">停止接管</button></div>
+</form></dialog>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
+const B=[["1","开"],["0","关"]];
+/* field table: k key, g group, l label, t type (us | gain | int | enum | str), keep / auto allowed,
+   o options, min/max in config units, sl log slider [lo, hi], u unit, h hint */
+const F=[
+{k:"ae_mode",g:"ae",l:"曝光模式",t:"enum",keep:1,o:[["fixfps","固定帧率"],["slowshutter","慢快门"]],h:"慢快门：画面暗时降低帧率，换更长的曝光"},
+{k:"exp_max_us",g:"ae",l:"快门上限",t:"us",keep:1,min:1,max:2e6,sl:[1000,2e6],h:"固定帧率模式使用"},
+{k:"slow_exp_max_us",g:"ae",l:"慢快门上限",t:"us",min:1,max:2e6,sl:[10000,2e6],h:"慢快门模式使用，传感器极限约 1.94 s"},
+{k:"slow_gain_threshold",g:"ae",l:"降帧增益阈值",t:"gain",min:1024,max:2147483647,sl:[1024,4194304],h:"慢快门模式：总增益超过它才开始降帧"},
+{k:"antiflicker_en",g:"ae",l:"抗闪",t:"enum",keep:1,o:B,h:"开启时快门按灯光闪烁周期取整"},
+{k:"antiflicker_freq",g:"ae",l:"电网频率",t:"int",keep:1,min:1,max:255,u:"Hz",h:"中国大陆为 50 Hz"},
+{k:"again_max",g:"ae",l:"模拟增益上限",t:"gain",keep:1,min:1024,max:4194303,sl:[1024,31744],h:"传感器上限 31744（约 31×）"},
+{k:"dgain_max",g:"ae",l:"数字增益上限",t:"gain",keep:1,min:1024,max:4194303,sl:[1024,131072]},
+{k:"ispdgain_max",g:"ae",l:"ISP 数字增益上限",t:"gain",keep:1,min:1024,max:262144,sl:[1024,262144]},
+{k:"route_mode",g:"ae",l:"曝光路线",t:"enum",o:[["auto","快门优先"],["sdk","SDK 默认"],["custom","自定义"],["keep","保持"]],h:"快门优先：先把快门拉满，再加增益"},
+{k:"route",g:"ae",l:"自定义路线",t:"str",h:"快门µs:Again:Dgain:IspDgain，节点用 ; 分隔，最多 16 个"},
+{k:"exp_op",g:"me",l:"曝光方式",t:"enum",keep:1,o:[["auto","自动"],["manual","手动"]]},
+{k:"me_exp_us",g:"me",l:"手动快门",t:"us",keep:1,auto:1,min:1,max:2e6,sl:[100,2e6]},
+{k:"me_again",g:"me",l:"手动模拟增益",t:"gain",keep:1,auto:1,min:1024,max:4194303,sl:[1024,31744],h:"传感器上限约 31×"},
+{k:"me_dgain",g:"me",l:"手动数字增益",t:"gain",keep:1,auto:1,min:1024,max:4194303,sl:[1024,131072]},
+{k:"me_ispdgain",g:"me",l:"手动 ISP 数字增益",t:"gain",keep:1,auto:1,min:1024,max:262144,sl:[1024,262144]},
+{k:"nr_enable",g:"isp",l:"2D 降噪",t:"enum",keep:1,o:B},
+{k:"nr_thresh",g:"isp",l:"降噪强度",t:"int",keep:1,auto:1,min:0,max:255,h:"0–255；自动 = 按 ISO 查表。星空建议调弱"},
+{k:"dpc_dynamic",g:"isp",l:"动态坏点校正",t:"enum",keep:1,o:B,h:"会把单像素的暗星当坏点去掉，星空建议关"},
+{k:"sharpen_enable",g:"isp",l:"YUV 锐化",t:"enum",keep:1,o:B},
+{k:"sharpen_texture",g:"isp",l:"细节锐化强度",t:"int",keep:1,auto:1,min:0,max:255,h:"和边缘锐化要么都自动，要么都填数值"},
+{k:"sharpen_edge",g:"isp",l:"边缘锐化强度",t:"int",keep:1,auto:1,min:0,max:255},
+{k:"bayer_sharpen_enable",g:"isp",l:"Bayer 锐化",t:"enum",keep:1,o:B},
+{k:"hcg",g:"hcg",l:"转换增益",t:"enum",keep:1,o:[["1","HCG（高）"],["0","LCG（低）"]],h:"保持 = 不访问 I2C，沿用驱动默认（LCG）"},
+{k:"exp_min_us",g:"adv",l:"快门下限",t:"us",keep:1,min:1,max:2e6},
+{k:"sysgain_max",g:"adv",l:"总增益上限",t:"gain",keep:1,auto:1,min:1024,max:2147483647,h:"自动 = 三项增益上限的乘积"},
+{k:"antiflicker_mode",g:"adv",l:"抗闪模式",t:"enum",keep:1,o:[["normal","普通"],["auto","自动"]],h:"robcat 用的是自动"},
+{k:"strategy",g:"adv",l:"AE 策略",t:"enum",keep:1,o:[["highlight","高光优先"],["lowlight","暗部优先"]]},
+{k:"speed",g:"adv",l:"AE 调节速度",t:"int",keep:1,min:0,max:255},
+{k:"tolerance",g:"adv",l:"AE 容差",t:"int",keep:1,min:0,max:255},
+{k:"compensation",g:"adv",l:"亮度补偿",t:"int",keep:1,min:0,max:255,h:"robcat 动态调整"},
+{k:"ev_bias",g:"adv",l:"EV 偏置",t:"int",keep:1,min:0,max:65535,h:"robcat 动态调整"},
+{k:"hist_ratio_slope",g:"adv",l:"直方图斜率",t:"int",keep:1,min:0,max:65535,h:"robcat 按 ISO 档位修改"},
+{k:"max_hist_offset",g:"adv",l:"直方图最大偏移",t:"int",keep:1,min:0,max:255,h:"robcat 按 ISO 档位修改"},
+{k:"fps_cap",g:"run",l:"固定帧率时上限不超一帧",t:"enum",o:B,h:"仅抗闪开启时起作用"},
+{k:"watch_interval_ms",g:"run",l:"曝光轮询周期",t:"int",min:100,max:60000,u:"ms"},
+{k:"isp_watch_interval_ms",g:"run",l:"ISP 轮询周期",t:"int",min:500,max:60000,u:"ms"},
+{k:"hold_ms",g:"run",l:"写后校验时长",t:"int",min:0,max:60000,u:"ms"},
+{k:"hold_max_ms",g:"run",l:"写后校验上限",t:"int",min:0,max:120000,u:"ms"},
+{k:"hcg_check_s",g:"run",l:"HCG 定期回读",t:"int",min:0,max:3600,u:"s",h:"0 = 只在自己写入后回读"},
+{k:"restore_on_exit",g:"run",l:"退出时恢复",t:"enum",o:B},
+{k:"settle_delay_s",g:"run",l:"启动等待",t:"int",min:0,max:600,u:"s"},
+{k:"isp_ready_timeout_s",g:"run",l:"ISP 就绪超时",t:"int",min:1,max:3600,u:"s"},
+{k:"http_port",g:"rst",l:"HTTP 端口",t:"int",min:0,max:65535,h:"0 = 关闭 HTTP"},
+{k:"http_bind",g:"rst",l:"监听地址",t:"str"},
+{k:"log_file",g:"rst",l:"日志文件",t:"str",h:"留空 = 输出到 stderr"},
+{k:"orig_file",g:"rst",l:"robcat 快照文件",t:"str"},
+{k:"state_file",g:"rst",l:"运行状态文件",t:"str"},
+{k:"ctl_socket",g:"rst",l:"本机控制套接字",t:"str"},
+{k:"hcg_i2c_bus",g:"rst",l:"传感器 I2C 总线",t:"int",min:0,max:15},
+{k:"hcg_i2c_addr",g:"rst",l:"传感器 I2C 地址",t:"int",hex:1,min:3,max:119}];
+const FK={};F.forEach(f=>FK[f.k]=f);
+const PRE={
+star:{ae_mode:"slowshutter",antiflicker_en:"0",slow_exp_max_us:"1940000",exp_op:"manual",me_exp_us:"1500000",me_again:"31744",
+me_dgain:"1024",me_ispdgain:"1024",dpc_dynamic:"0",nr_thresh:"8",sharpen_texture:"0",sharpen_edge:"0"},
+def:{exp_min_us:"keep",exp_max_us:"40000",again_max:"31744",dgain_max:"4096",ispdgain_max:"2048",sysgain_max:"auto",ae_mode:"fixfps",
+slow_gain_threshold:"32768",slow_exp_max_us:"80000",antiflicker_en:"1",antiflicker_freq:"50",route_mode:"auto",exp_op:"keep",
+me_exp_us:"keep",me_again:"keep",me_dgain:"keep",me_ispdgain:"keep",nr_enable:"keep",nr_thresh:"keep",dpc_dynamic:"keep",
+sharpen_enable:"keep",sharpen_texture:"keep",sharpen_edge:"keep",bayer_sharpen_enable:"keep",hcg:"keep"}};
+const S={cfg:null,eff:null,src:{},st:null,form:{},bad:{},online:null,busy:false,tok:localStorage.getItem("aetuner.token")||"",
+unsaved:sessionStorage.getItem("aetuner.unsaved")==="1",pend:[]};
+
+/* ---------- formatting ---------- */
+const tr=(n,d)=>String(+(+n).toFixed(d));
+function fUs(v){v=+v;if(v<1000)return v+" µs";if(v<1e5)return tr(v/1000,2)+" ms";if(v<1e6)return tr(v/1000,1)+" ms";return tr(v/1e6,3)+" s"}
+function fX(v){v=+v/1024;return tr(v,v<10?2:1)+"×"}
+function fDur(s){s=+s;const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return d?d+" 天 "+h+" 时":h?h+" 时 "+m+" 分":m?m+" 分 "+s%60+" 秒":s+" 秒"}
+function fTime(ts){const d=new Date(ts*1000);return d.toLocaleString("zh-CN",{hour12:false})}
+function fVal(f,v){
+if(v===null||v===undefined||v==="")return "—";
+v=String(v);if(v==="keep")return "保持";if(v==="auto")return "自动";
+if(f.o){const o=f.o.find(x=>x[0]===v);return o?o[1]:v}
+if(!/^-?\d+$/.test(v))return v;
+if(f.t==="us")return fUs(v);if(f.t==="gain")return fX(v);
+if(f.hex)return "0x"+(+v).toString(16);
+return v+(f.u?" "+f.u:"")}
+/* number input <-> config units */
+function toIn(f,v){if(f.t==="us")return tr(v/1000,3);if(f.t==="gain")return tr(v/1024,3);if(f.hex)return "0x"+(+v).toString(16);return String(v)}
+function fromIn(f,s){s=s.trim();if(s==="")return null;const n=Number(s);if(!isFinite(n))return null;
+const v=Math.round(f.t==="us"?n*1000:f.t==="gain"?n*1024:n);return f.t==="int"&&n!==Math.floor(n)?null:v}
+const unit=f=>f.t==="us"?"ms":f.t==="gain"?"×":f.u||"";
+function sig3(v){if(v<=0)return v;const p=Math.pow(10,Math.floor(Math.log10(v))-2);return Math.round(v/p)*p}
+function slTo(f,p){const[lo,hi]=f.sl;let v=lo*Math.pow(hi/lo,p/1000);v=f.t==="gain"?Math.round(sig3(v/1024)*1024):Math.round(sig3(v));return Math.min(hi,Math.max(lo,v))}
+const slFrom=(f,v)=>{const[lo,hi]=f.sl;return Math.round(1000*Math.log(Math.min(hi,Math.max(lo,v))/lo)/Math.log(hi/lo))};
+
+/* ---------- rows ---------- */
+function rowHtml(f){
+const id="i-"+f.k;let c="";
+const modes=[];if(f.keep)modes.push(["keep","保持"]);if(f.auto)modes.push(["auto","自动"]);
+if(f.o){c='<div class="seg" role="group">'+modes.concat(f.o).map(o=>'<button type="button" data-v="'+o[0]+'">'+esc(o[1])+"</button>").join("")+"</div>"}
+else if(f.t==="str"){c='<input type="text" id="'+id+'" spellcheck="false">'}
+else{
+if(modes.length)c+='<div class="seg" role="group">'+modes.map(o=>'<button type="button" data-v="'+o[0]+'">'+o[1]+"</button>").join("")+'<button type="button" data-v="#">设定</button></div>';
+c+='<span class="num"><input id="'+id+'" inputmode="decimal" autocomplete="off"><span>'+unit(f)+"</span></span>";
+if(f.sl)c+='<input type="range" min="0" max="1000" aria-label="'+esc(f.l)+'">'}
+return '<div class="row" id="r-'+f.k+'"><div class="lab"><label'+(f.o?"":' for="'+id+'"')+">"+esc(f.l)+"</label><code>"+f.k+"</code>"+(f.h?'<div class="hint">'+esc(f.h)+"</div>":"")+
+'</div><div class="ctl">'+c+'</div><div class="act" id="a-'+f.k+'"></div><div class="note" id="n-'+f.k+'"></div></div>'}
+F.forEach(f=>$("#g-"+f.g).insertAdjacentHTML("beforeend",rowHtml(f)));
+
+const isNum=v=>/^-?\d+$/.test(String(v));
+const cfgv=k=>S.cfg?String(S.cfg[k]):undefined;
+const dirty=k=>S.cfg&&S.form[k]!==undefined&&S.form[k]!==cfgv(k);
+function lastNum(f){const e=S.eff&&S.eff[f.k];if(isNum(e))return String(e);if(isNum(cfgv(f.k)))return cfgv(f.k);
+return String(f.sl?f.sl[0]:Math.max(f.min||0,f.t==="gain"?1024:0))}
+function setF(k,v){S.form[k]=v;delete S.bad[k];paint(k);update()}
+
+function paint(k){
+const f=FK[k],r=$("#r-"+k),v=S.form[k];if(v===undefined)return;
+const mode=v==="keep"||v==="auto"?v:"#";
+r.querySelectorAll(".seg button").forEach(b=>b.setAttribute("aria-pressed",String(f.o?b.dataset.v===v:b.dataset.v===mode)));
+const inp=$("#i-"+k),rg=r.querySelector("input[type=range]");
+if(f.t==="str"){if(document.activeElement!==inp)inp.value=v;}
+else if(!f.o){
+const show=mode==="#";inp.parentNode.hidden=!show;if(rg)rg.hidden=!show;
+if(show&&document.activeElement!==inp&&!S.bad[k])inp.value=toIn(f,v);
+if(show&&rg)rg.value=slFrom(f,+v)}
+r.classList.toggle("dirty",dirty(k));r.classList.toggle("err",!!S.bad[k])}
+
+document.querySelectorAll(".row").forEach(r=>{
+const k=r.id.slice(2),f=FK[k];
+r.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>setF(k,b.dataset.v==="#"?lastNum(f):b.dataset.v));
+const inp=$("#i-"+k);
+if(inp)inp.addEventListener("input",()=>{
+if(f.t==="str"){S.form[k]=inp.value.trim();paint(k);update();return}
+const v=fromIn(f,inp.value);
+if(v===null||v<f.min||v>f.max){S.bad[k]=v===null?"不是有效数字":"超出范围 "+fVal(f,f.min)+" – "+fVal(f,f.max)}
+else{delete S.bad[k];S.form[k]=String(v)}paint(k);update()});
+if(inp)inp.addEventListener("blur",()=>{if(!S.bad[k])paint(k)});
+const rg=r.querySelector("input[type=range]");
+if(rg)rg.addEventListener("input",()=>{const v=slTo(f,+rg.value);S.form[k]=String(v);delete S.bad[k];inp.value=toIn(f,v);paint(k);update()})});
+
+/* actual value next to each field */
+function act(k){
+const f=FK[k],el=$("#a-"+k);if(!S.eff){el.textContent="";return}
+const e=S.eff[k],c=cfgv(k);let t,df=false;
+if(k==="route_mode"){t=S.eff.route?"RouteEx 生效":"SDK 路线";}
+else if(e===null||e===undefined){t="—"}
+else if(f.t==="str"&&c===String(e)){t="与设定相同"}
+else{t=fVal(f,e);if(c!=="keep"&&c!=="auto"&&c!==undefined&&c!==String(e))df=true}
+const rp=(S.pend||[]).includes(k);
+if(rp){t+="（运行中，重启后生效新值）";df=true}
+el.className="act"+(df?" df":"");
+let tip="设备上的实际值";if(df&&!rp)tip+="与设定不同：可能被取整/截断，或尚未生效";
+if((e===null||e===undefined)&&S.src){const s=srcOf(k);if(s&&s!=="ok")tip=s}
+el.title=tip;el.innerHTML='<span>实际 </span><b>'+esc(t)+"</b>"}
+function srcOf(k){const f=FK[k];if(!f)return "";const m={nr_enable:"nr",nr_thresh:"nr",dpc_dynamic:"dp",sharpen_enable:"yuv_sharpen",sharpen_texture:"yuv_sharpen",sharpen_edge:"yuv_sharpen",bayer_sharpen_enable:"bayer_sharpen",hcg:"hcg",route:"route"}[k];
+if(m)return S.src[m];if(f.g==="ae"||f.g==="me"||f.g==="adv")return k==="exp_max_us"||k==="slow_exp_max_us"||k==="slow_gain_threshold"?"当前模式下不使用":S.src.ae;return ""}
+
+/* resolved value: the form value, or the actual one where the form says keep */
+function R(k){const v=S.form[k];return v===undefined||v==="keep"?(S.eff&&S.eff[k]!=null?String(S.eff[k]):undefined):v}
+function note(k,cls,t){const n=$("#n-"+k);n.className="note "+cls;n.textContent=t}
+function derive(){
+const errs=[];
+F.forEach(f=>{note(f.k,"","");$("#r-"+f.k).classList.remove("dim")});
+for(const k in S.bad){note(k,"bad",S.bad[k]);errs.push(FK[k].l+"："+S.bad[k])}
+const slow=R("ae_mode")==="slowshutter",st=S.st||{},fps=st.fps>0?st.fps:25;
+const frame=1e6/fps,af=R("antiflicker_en")==="1",freq=+R("antiflicker_freq")||50,per=1e6/(2*freq);
+const dim=(k,t)=>{$("#r-"+k).classList.add("dim");if(!S.bad[k])note(k,"mut",t)};
+if(slow)dim("exp_max_us","慢快门模式下不使用，上限看“慢快门上限”");
+else{dim("slow_exp_max_us","仅慢快门模式使用");dim("slow_gain_threshold","仅慢快门模式使用")}
+const em=slow?"slow_exp_max_us":"exp_max_us",emv=R(em);
+if(af&&isNum(emv)&&!S.bad[em]){
+const q=Math.max(1,Math.floor(+emv/per))*per;
+if(!slow&&+emv>frame&&+R("fps_cap")!==0){const fq=Math.max(1,Math.floor(frame/per))*per;
+note(em,"warn","抗闪 + 固定帧率：上限会被收到一帧以内，约 "+fUs(fq)+"。要更长需关闭抗闪或改用慢快门。")}
+else if(Math.abs(q-+emv)>per*0.02)note(em,"mut","抗闪开启：会取整到闪烁周期（"+fUs(per)+"）的整数倍，约 "+fUs(q))}
+const man=R("exp_op")==="manual";
+["me_exp_us","me_again","me_dgain","me_ispdgain"].forEach(k=>{if(!man&&S.form[k]!=="keep")dim(k,"曝光方式不是“手动”，此项不生效")});
+const me=S.form.me_exp_us;
+if(man&&isNum(me)&&!S.bad.me_exp_us){
+const smax=st.sensor_max_exp_us||1939994;
+if(+me>smax)note("me_exp_us","warn","超过传感器极限，会被截到 "+fUs(smax));
+else if(!slow&&+me>frame)note("me_exp_us","warn","超过一帧（约 "+fUs(frame)+"），固定帧率下做不到，请把曝光模式改成慢快门");
+else if(slow&&isNum(R("slow_exp_max_us"))&&+me>+R("slow_exp_max_us"))note("me_exp_us","warn","高于慢快门上限 "+fUs(R("slow_exp_max_us"))+"，可能被限制，需要时调高慢快门上限")}
+const tx=S.form.sharpen_texture,ed=S.form.sharpen_edge;
+if((tx==="auto"&&isNum(ed))||(ed==="auto"&&isNum(tx))){const t="细节和边缘锐化强度不能一个“自动”一个填数值";note("sharpen_texture","bad",t);note("sharpen_edge","bad",t);errs.push(t)}
+const custom=S.form.route_mode==="custom";$("#r-route").classList.toggle("hide",!custom&&!dirty("route"));
+if(custom&&!S.form.route){note("route","bad","自定义路线需要填写节点");errs.push("自定义路线需要填写节点")}
+const rk=F.filter(f=>f.g==="rst"&&dirty(f.k));
+rk.forEach(f=>note(f.k,"warn","保存后需重启 aetuner 才生效"));
+return errs}
+
+/* ---------- bottom bar ---------- */
+function update(){
+const ch=F.filter(f=>dirty(f.k)),errs=derive();
+F.forEach(f=>{act(f.k);$("#r-"+f.k).classList.toggle("dirty",dirty(f.k))});
+const msg=$("#msg");
+if(errs.length){msg.className="msg bad";msg.textContent=errs.length+" 处输入有误："+errs[0]}
+else if(ch.length){msg.className="msg";msg.innerHTML="<b>"+ch.length+" 项未应用：</b>"+esc(ch.map(f=>f.l).join("、"))}
+else if(S.unsaved){msg.className="msg warn";msg.textContent="运行中的配置有本页面临时应用的改动，尚未保存到配置文件"}
+else{msg.className="msg mut";msg.textContent=S.cfg?"没有未应用的改动":"正在读取配置…"}
+$("#bundo").disabled=!ch.length||S.busy;
+$("#bapply").disabled=!ch.length||errs.length>0||S.busy;
+$("#bpersist").disabled=(!ch.length&&!S.unsaved)||errs.length>0||S.busy;
+$("#bpersist").textContent=ch.length||!S.unsaved?"应用并保存":"保存到配置文件";
+$("#bsave").hidden=!S.unsaved;
+$("#bar").hidden=!(ch.length||errs.length||S.unsaved||S.busy||$("#res").children.length)}
+
+/* ---------- API ---------- */
+async function api(path,body){
+const h={};if(S.tok)h["X-Token"]=S.tok;if(body!==undefined)h["Content-Type"]="application/x-www-form-urlencoded";
+let r;
+try{r=await fetch(path,{method:body!==undefined?"POST":"GET",headers:h,body,cache:"no-store"})}catch(e){online(false);throw new Error("无法连接设备")}
+online(true);
+if(r.status===401){S.auth=false;chip();if(!$("#dtok").open)openTok("设备要求访问令牌");throw new Error("需要访问令牌")}
+S.auth=true;
+let j;try{j=await r.json()}catch(e){throw new Error("HTTP "+r.status)}
+if(r.status===404&&body===undefined)return null;
+return j}
+function online(o){if(S.online!==o){S.online=o;chip()}}
+
+async function refresh(){
+try{
+const[c,e]=await Promise.all([api("/api/config"),api("/api/effective").catch(()=>null)]);
+if(!c||!c.config)return;
+const old=S.cfg;S.cfg=c.config;S.target=c.target;
+F.forEach(f=>{const k=f.k;if(S.cfg[k]===undefined)return;
+if(S.form[k]===undefined||(old&&S.form[k]===String(old[k])&&!S.bad[k]))S.form[k]=String(S.cfg[k])});
+if(e&&e.ok){S.eff=e.effective;S.src=e.source||{};S.pend=e.restart_pending||[]}
+F.forEach(f=>paint(f.k));update();ctlState()}catch(e){}}
+
+let stBusy=false,stFail=0,stNext=0;
+async function poll(){
+if(stBusy||document.hidden||Date.now()<stNext)return;stBusy=true;
+try{const j=await api("/api/status");if(j){S.st=j;stFail=0;status(j)}}
+catch(e){stFail++;stNext=Date.now()+Math.min(10000,1000*stFail);$("#upd").textContent=e.message}
+stBusy=false}
+
+/* ---------- status ---------- */
+function chip(){
+const c=$("#chip"),st=S.st;let t,k;
+if(S.online===false){t="离线";k="bad"}
+else if(S.auth===false){t="需要令牌";k="warn"}
+else if(!st){t="连接中…";k=""}
+else if(st.abi_tripped){t="ABI 熔断，已停写";k="bad"}
+else if(st.guard_active){t="正在恢复 robcat 原值…";k="warn"}
+else if(st.enforcing){t="接管中";k="ok"}
+else if(+st.enable){t="接管暂停";k="warn"}
+else{t="未接管";k=""}
+c.textContent=t;c.className="chip "+k}
+function cell(l,v,hl){return '<div'+(hl?' class="hl"':"")+"><span>"+l+"</span><b>"+esc(v)+"</b></div>"}
+function status(j){
+S.st=j;chip();
+$("#ver").textContent="v"+j.version+" · "+j.backend+(j.dry_run?" · dry-run":"");
+$("#upd").textContent="运行 "+fDur(j.uptime_s);
+const has=j.exp_time_us!==undefined;
+$("#big").innerHTML=has?[["曝光",fUs(j.exp_time_us)],["总增益",tr(j.sysgain_x,1)+"×"],["ISO",j.iso],["平均亮度",j.ave_lum+" / 255"],["帧率",tr(j.fps,2)+" fps"]].map(x=>'<div><span>'+x[0]+"</span><b>"+esc(x[1])+"</b></div>").join(""):"";
+$("#small").innerHTML=has?[
+cell("模拟增益",fX(j.again)),cell("数字增益",fX(j.dgain)),cell("ISP 数字增益",fX(j.ispdgain)),cell("曝光行数",j.lines),
+cell("写入的快门上限",j.range_max_us!==undefined?fUs(j.range_max_us):"—"),cell("AE 可达上限",j.exp_eff_us?fUs(j.exp_eff_us):"—"),
+cell("传感器极限",fUs(j.sensor_max_exp_us)),cell("曝光到顶",+j.exposure_is_max?"是":"否",+j.exposure_is_max),
+cell("曝光方式",j.op_type==="manual"?"手动":"自动"),cell("被 robcat 改回",j.overwrite_count+" 次",j.overwrite_count>0)].join(""):"";
+const al=[],A=(c,t)=>al.push('<li class="'+c+'">'+t+"</li>");
+if(j.query_error)A("bad","读取曝光状态失败："+esc(j.query_error));
+if(j.abi_tripped)A("bad","结构体校验触发（ABI 熔断），已停止写入。确认原因后可点“重新接管”。");
+if(+j.enable&&!j.enforcing&&!j.abi_tripped)A("warn","连续写入失败，接管已暂停。点“重新接管”重试。");
+if(j.guard_active)A("warn","正在写回 robcat 原值并校验，几秒后完成。");
+if(j.dry_run)A("warn","dry-run 模式：只计算，不写入设备，也不保存配置。");
+if(j.exp_limit_ok===0)A("warn","快门上限未完全生效："+esc(j.exp_limit_msg));
+if(j.manual_msg)A(j.manual_ok?"ok":"warn",(j.manual_ok?"手动曝光已生效：":"手动曝光未达到：")+esc(j.manual_msg.replace(/^manual exposure (running|not reached): /,"")));
+if(j.target&&j.target.note&&+j.enable)A("","说明："+esc(j.target.note));
+if(j.overwrite_count>0&&j.last_overwrite)A("","robcat 最近一次改回（"+fTime(j.last_overwrite_ts)+"）："+esc(j.last_overwrite)+"，已重写");
+if(j.set_fail>0||j.get_fail>0)A("warn","累计写入失败 "+j.set_fail+" 次、读取失败 "+j.get_fail+" 次");
+$("#alerts").innerHTML=al.join("");
+const MN={nr:"2D 降噪",dp:"坏点校正",yuv_sharpen:"YUV 锐化",bayer_sharpen:"Bayer 锐化"};
+if(j.isp)$("#mods").innerHTML=Object.keys(MN).map(k=>{const m=j.isp[k];if(!m)return "";
+const s=m.avail==1?'<span class="ok">正常</span>':m.avail==0?'<span class="bad">已停用</span>':'<span class="mut">未读取</span>';
+return "<div><b>"+MN[k]+"</b> · "+s+"<br>写入 "+m.sets+" 次 · 被改回 "+m.overwrites+" 次"+(m.error?'<br><span class="bad">'+esc(m.error)+"</span>":"")+"</div>"}).join("");
+const h=j.hcg;
+if(h){let t="0x3009 = "+(h.reg_hex||"未读")+(h.on==1?"（HCG）":h.on==0?"（LCG）":"")+" · 写入 "+h.sets+" 次 · 被改回 "+h.overwrites+" 次";
+if(h.read_ts)t+=" · 最近读取 "+fTime(h.read_ts);
+let e="";if(h.avail==0)e=' · <span class="bad">开关已停用：'+esc(h.error)+"</span>";else if(h.error)e=' · <span class="bad">'+esc(h.error)+"</span>";
+$("#hcgst").innerHTML=esc(t)+e}
+ctlState();update()}
+
+function ctlState(){
+const st=S.st;if(!st)return;
+const en=+st.enable;
+$("#ctlst").textContent=st.enforcing?"aetuner 正在接管曝光和 ISP 设置；robcat 改回时会自动重写。":en?"接管已暂停（写入失败或 ABI 熔断）。":"当前未接管：设备使用 robcat 原值。配置里的设定保留，点“重新接管”即按设定生效。";
+$("#bstop").disabled=!en||S.busy;$("#bstart").disabled=(!!st.enforcing)||S.busy}
+
+/* ---------- actions ---------- */
+function result(items){$("#res").innerHTML=items.map(x=>'<li class="'+x[0]+'">'+esc(x[1])+"</li>").join("");update()}
+function busy(b){S.busy=b;update();ctlState()}
+async function apply(persist){
+const ch=F.filter(f=>dirty(f.k));
+if(!ch.length&&!persist)return;
+const body=(ch.length?ch.map(f=>f.k+"="+encodeURIComponent(S.form[f.k])):["watch_interval_ms="+cfgv("watch_interval_ms")]).concat("persist="+(persist?1:0)).join("&");
+busy(true);result([["mut","正在写入…"]]);
+try{
+const j=await api("/api/config",body);
+if(!j.ok){result([["bad","未应用（设备拒绝）："+j.error]]);return}
+const out=[];
+if(j.applied)out.push(["ok",ch.length?"已应用 "+ch.length+" 项":"已保存"]);else out.push(["warn","配置已接受，但写入设备没有完全成功，见上方实时状态"]);
+if(persist){if(j.saved){S.unsaved=false;out.push(["ok","已保存到配置文件"])}else out.push(["warn",S.st&&S.st.dry_run?"dry-run 模式不保存配置文件":"保存配置文件失败，改动只在本次运行有效"])}
+else{S.unsaved=true;out.push(["mut","未保存：重启后失效。确认没问题后点“保存到配置文件”。"])}
+sessionStorage.setItem("aetuner.unsaved",S.unsaved?"1":"0");
+if(!j.hcg_applied)out.push(["warn","HCG 未生效："+(j.hcg&&j.hcg.error||"见 HCG 状态")]);
+if(j.restart_required&&j.restart_required.length)out.push(["warn","需重启 aetuner 才生效："+j.restart_required.join("、")]);
+if(j.target&&j.target.note)out.push(["mut","说明："+j.target.note]);
+S.cfg=j.config;F.forEach(f=>{if(S.cfg[f.k]!==undefined&&!S.bad[f.k])S.form[f.k]=String(S.cfg[f.k])});
+result(out)}
+catch(e){result([["bad",e.message]])}
+finally{busy(false);await refresh();poll()}}
+
+async function post(path,body,okText){
+busy(true);result([["mut","正在执行…"]]);
+try{const j=await api(path,body);
+result(j.ok?[["ok",okText+(j.saved?"，已保存到配置文件":"")]]:[["bad","失败："+(j.error||"设备返回失败，见实时状态")]])}
+catch(e){result([["bad",e.message]])}
+finally{busy(false);await refresh();poll()}}
+
+$("#bapply").onclick=()=>apply(false);
+$("#bpersist").onclick=()=>apply(true);
+$("#bsave").onclick=()=>apply(true);
+$("#bundo").onclick=()=>{F.forEach(f=>{if(S.cfg&&S.cfg[f.k]!==undefined)S.form[f.k]=String(S.cfg[f.k]);delete S.bad[f.k];paint(f.k)});result([]);update()};
+document.querySelectorAll("[data-pre]").forEach(b=>b.onclick=()=>{
+const p=PRE[b.dataset.pre];for(const k in p){if(S.cfg&&S.cfg[k]!==undefined){S.form[k]=p[k];delete S.bad[k];paint(k)}}
+update();result([["mut","已填入“"+b.textContent+"”预设，检查后点“应用”或“应用并保存”。"]])});
+$("#bstop").onclick=()=>{$("#stoppersist").checked=false;$("#dstop").showModal()};
+$("#dstop").addEventListener("close",()=>{if($("#dstop").returnValue==="ok")post("/api/restore","persist="+($("#stoppersist").checked?1:0),"已停止接管，正在写回 robcat 原值")});
+$("#bstart").onclick=()=>post("/api/enable","on=1","已重新接管");
+$("#hcgread").onclick=async()=>{try{const j=await api("/api/hcg");const h=j&&j.hcg;
+result([[j&&j.ok?"ok":"bad",j&&j.ok?"0x3009 = "+h.reg_hex+(h.on==1?"（HCG）":"（LCG）"):"读取失败："+(h&&h.error||j&&j.error||"")]]);poll()}catch(e){result([["bad",e.message]])}};
+function openTok(why){$("#tok").value=S.tok;if(why)$("#dtok p").textContent=why+"。只保存在本浏览器。";$("#dtok").showModal()}
+$("#tokbtn").onclick=()=>openTok("");
+$("#dtok").addEventListener("close",()=>{const v=$("#dtok").returnValue;if(v==="cancel")return;
+S.tok=v==="clear"?"":$("#tok").value.trim();localStorage.setItem("aetuner.token",S.tok);S.auth=null;refresh();poll()});
+window.addEventListener("beforeunload",e=>{if(F.some(f=>dirty(f.k))){e.preventDefault();e.returnValue=""}});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){poll();refresh()}});
+setInterval(poll,1000);setInterval(()=>{if(!document.hidden&&!S.busy)refresh()},10000);
+update();poll();refresh();
+</script>
+</body>
+</html>
