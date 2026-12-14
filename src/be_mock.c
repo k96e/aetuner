@@ -14,12 +14,20 @@
  * limited to VMAX 0xFFFF (65533 lines); ISP modules NR / DP / YUV sharpen / Bayer sharpen
  * with robcat's SetDayParam resetting sharpen + dynamic DPC.  Fault injection:
  *   AETUNER_MOCK_ISP_ABI=<module>    its Get writes 64 bytes past sizeof (layout mismatch)
- *   AETUNER_MOCK_ISP_NOSYS=<module>  its MPIs are missing (symbol not in libisp.so) */
+ *   AETUNER_MOCK_ISP_NOSYS=<module>  its MPIs are missing (symbol not in libisp.so)
+ * 1.3.0: sensor register 0x3009 (HCG switch, sns.h).  HCG on doubles the sensitivity seen by
+ * query() (the AE needs half the gain).  Fault injection:
+ *   AETUNER_MOCK_SNS_REG=<v>         value after "sensor init" (default 0x02)
+ *   AETUNER_MOCK_SNS_FAIL=read|write|all   I2C transfers fail with -EIO
+ *   AETUNER_MOCK_SNS_STUCK=1         writes are acknowledged but do not change the register
+ *   AETUNER_MOCK_SNS_REINIT_S=<n>    every n s the sensor is re-initialised (robcat restart) */
 #ifndef AE_NO_MOCK
 #include "backend.h"
 #include "ae_logic.h"
 #include "isp_mod.h"
 #include "util.h"
+#include "sns.h"
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -44,6 +52,9 @@ static ISP_DP_ATTR_S            m_dp;
 static ISP_YUV_SHARPEN_ATTR_S   m_ys;
 static ISP_BAYER_SHARPEN_ATTR_S m_bs;
 static unsigned m_isp_sets;
+static unsigned m_sns = SNS_LCG_VAL, m_sns_init = SNS_LCG_VAL;   /* IMX385 0x3009 */
+static int m_sns_reinit_s;
+static long long m_last_sns_reinit;
 static void *isp_ptr(int m)
 {
     switch (m) { case ISPM_NR: return &m_nr; case ISPM_DP: return &m_dp; case ISPM_YSHP: return &m_ys; case ISPM_BSHP: return &m_bs; }
@@ -67,6 +78,8 @@ static void state_load(void)
             if (fread(tmp, isp_mod_size(m), 1, f) != 1) break;
             memcpy(isp_ptr(m), tmp, isp_mod_size(m));
         }
+        unsigned v;
+        if (fread(&v, sizeof v, 1, f) == 1) m_sns = v & 0xff;
     }
     fclose(f);
 }
@@ -81,6 +94,7 @@ static void state_save(void)
     int ok = fwrite(&mg, sizeof mg, 1, f) == 1 && fwrite(&m_exp, sizeof m_exp, 1, f) == 1 &&
              fwrite(&m_rex, sizeof m_rex, 1, f) == 1 && fwrite(&m_route, sizeof m_route, 1, f) == 1;
     for (int m = 0; ok && m < ISPM_N; m++) ok = fwrite(isp_ptr(m), isp_mod_size(m), 1, f) == 1;
+    if (ok) ok = fwrite(&m_sns, sizeof m_sns, 1, f) == 1;
     if (fclose(f) || !ok) { unlink(tmp); return; }
     rename(tmp, m_state_path);
 }
@@ -181,7 +195,11 @@ static void mock_init(void)
     if (s && atoi(s) > 0 && !m_revert_s) m_revert_s = atoi(s);
     s = getenv("AETUNER_MOCK_RACE");
     if (s && atoi(s) > 0 && !m_race) m_race = atoi(s);
-    m_last_revert = m_last_jitter = now_ms();
+    s = getenv("AETUNER_MOCK_SNS_REG");
+    if (s && *s) m_sns = m_sns_init = (unsigned)strtoul(s, NULL, 0) & 0xff;
+    s = getenv("AETUNER_MOCK_SNS_REINIT_S");
+    if (s && atoi(s) > 0) m_sns_reinit_s = atoi(s);
+    m_last_revert = m_last_jitter = m_last_sns_reinit = now_ms();
     m_inited = 1;
     s = getenv("AETUNER_MOCK_STATE");
     if (s && *s) {
@@ -285,6 +303,7 @@ static int mk_query(ISP_EXP_INFO_S *q)
         if (nt > tmax) nt = tmax;
         r.astRouteExNode[i].u32IntTime = (HI_U32)nt;
     }
+    double need = m_sns & SNS_HCG_BIT ? m_need / 2 : m_need;   /* HCG: twice the sensitivity */
     double t = a->stExpTimeRange.u32Min, ag = 1, dg = 1, ig = 1;
     double agmax = a->stAGainRange.u32Max / 1024.0, dgmax = a->stDGainRange.u32Max / 1024.0, igmax = a->stISPDGainRange.u32Max / 1024.0;
     int sat = 1;
@@ -296,8 +315,8 @@ static int mk_query(ISP_EXP_INFO_S *q)
         if (nd > dgmax) nd = dgmax;
         if (ni > igmax) ni = igmax;
         double e0 = t * ag * dg * ig, e1 = nt * na * nd * ni;
-        if (m_need <= e1 && e1 > 0) {
-            double f = e1 > e0 ? (m_need - e0) / (e1 - e0) : 1.0;
+        if (need <= e1 && e1 > 0) {
+            double f = e1 > e0 ? (need - e0) / (e1 - e0) : 1.0;
             if (f < 0) f = 0;
             t = t + (nt - t) * f; ag = ag + (na - ag) * f; dg = dg + (nd - dg) * f; ig = ig + (ni - ig) * f;
             sat = 0;
@@ -371,6 +390,12 @@ static void mk_tick(long long now)
         state_save();
         LOGI("mock: robcat Sony385_SetDayParam emulated (#%u): exp_max=10000, factory route", m_reverts);
     }
+    if (m_sns_reinit_s > 0 && now - m_last_sns_reinit >= (long long)m_sns_reinit_s * 1000) {
+        m_last_sns_reinit = now;
+        m_sns = m_sns_init;
+        state_save();
+        LOGI("mock: sensor re-initialised: 0x3009=0x%02x", m_sns);
+    }
     if (m_jitter && now - m_last_jitter >= 3000) {
         m_last_jitter = now;
         ISP_AE_ATTR_S *a = &m_exp.stAuto;
@@ -415,6 +440,35 @@ static int mk_isp_set(int m, const void *p)
     state_save();
     return 0;
 }
+
+/* ---- emulated IMX385 on I2C (only 0x3009 exists) ---- */
+static int sns_fail(const char *op)
+{
+    const char *s = getenv("AETUNER_MOCK_SNS_FAIL");
+    return s && (!strcmp(s, "all") || strstr(s, op));
+}
+static int mk_sns_read(unsigned reg, unsigned *val)
+{
+    mock_init();
+    if (sns_fail("read")) return -EIO;
+    if (reg != SNS_HCG_REG) return -ENXIO;
+    state_load();
+    *val = m_sns;
+    return 0;
+}
+static int mk_sns_write(unsigned reg, unsigned val)
+{
+    mock_init();
+    if (sns_fail("write")) return -EIO;
+    if (reg != SNS_HCG_REG) return -ENXIO;
+    const char *s = getenv("AETUNER_MOCK_SNS_STUCK");
+    if (s && atoi(s) > 0) return 0;
+    state_load();
+    m_sns = val & 0xff;
+    state_save();
+    return 0;
+}
+const sns_io_t sns_io_mock = { "mock", mk_sns_read, mk_sns_write };
 
 const struct ae_backend be_mock = {
     "mock", mk_open, mk_get_exp, mk_set_exp, mk_get_rex, mk_set_rex,

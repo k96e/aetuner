@@ -393,6 +393,99 @@ check(rc == 1 and "RESULT: PARTIAL" in out and "yuv_sharpen not applied" in out 
       "dp not applied" in out and "nr not applied" not in out,
       "guarded Get: oversized struct and missing MPI disable only their module (exit 1, PARTIAL)")
 
+print("== 7. 1.3.0: sensor HCG (IMX385 0x3009 bit 4, emulated I2C register in the mock)")
+import struct
+def sns_reg(path):            # the mock appends the 0x3009 value (u32) to its shared state file
+    with open(path, "rb") as f:
+        return struct.unpack("<I", f.read()[-4:])[0]
+M7 = os.path.join(W, "mock7.state")
+E7 = {"AETUNER_MOCK_STATE": M7}
+conf = write_conf("hcg.conf", mock_revert_s=0)
+p, logf = start("aetuner-mock", conf, env=E7)
+st = http("GET", "/api/status")[1]
+h = st["hcg"]
+check(h["mode"] == "keep" and h["avail"] == -1 and h["reads"] == 0 and h["wanted"] == -1,
+      "hcg=keep (default): no I2C access at all (avail -1, reads 0)")
+sg0 = st["sysgain"]
+s, r, _ = http("POST", "/api/config", "hcg=1&persist=0")
+check(s == 200 and r["hcg_applied"] and r["hcg"]["reg"] == 0x12 and r["hcg"]["sets"] == 1 and r["hcg"]["set_by_aetuner"] == 1,
+      "POST hcg=1: 0x3009 0x02 -> 0x12, read back (sets 1, reads %d)" % r["hcg"]["reads"])
+check(sns_reg(M7) == 0x12, "mock sensor register is 0x12")
+check("sns.hcg_on=1" in open(os.path.join(W, "hcg.conf.state")).read(), "state file records that aetuner switched HCG on")
+st = wait_for(lambda: (lambda x: x if x["sysgain"] < sg0 * 0.75 else None)(http("GET", "/api/status")[1]), 5)
+check(st is not None, "mock AE: HCG halves the gain the scene needs (sysgain %d -> %s)" % (sg0, st and st["sysgain"]))
+s, r, _ = http("GET", "/api/hcg")
+check(s == 200 and r["ok"] and r["hcg"]["reg_hex"] == "0x12" and r["hcg"]["on"] == 1, "GET /api/hcg: fresh read 0x12")
+s, r, _ = http("POST", "/api/hcg", "on=1")
+check(s == 405, "POST /api/hcg refused (switch with /api/config)")
+s, r, _ = http("POST", "/api/config", "hcg=1&persist=0")
+check(s == 200 and r["hcg"]["sets"] == 1, "hcg=1 again: already 0x12, no second write")
+s, r, _ = http("POST", "/api/config", "hcg=keep&persist=0")
+check(s == 200 and r["hcg"]["reg"] == 0x02 and r["hcg"]["set_by_aetuner"] == 0 and sns_reg(M7) == 0x02,
+      "hcg=keep: what aetuner switched on is switched back to 0x02")
+http("POST", "/api/config", "hcg=1&persist=0")
+s, r, _ = http("POST", "/api/enable", "on=0")
+check(s == 200 and sns_reg(M7) == 0x02, "POST /api/enable on=0 restores LCG")
+s, r, _ = http("POST", "/api/enable", "on=1")
+check(s == 200 and r["ok"] and sns_reg(M7) == 0x12, "POST /api/enable on=1 switches HCG on again (hcg=1 in config)")
+s, r, _ = http("POST", "/api/restore", "")
+check(s == 200 and sns_reg(M7) == 0x02, "POST /api/restore restores LCG")
+http("POST", "/api/enable", "on=1")
+check(sns_reg(M7) == 0x12, "HCG on before SIGTERM")
+rc = stop(p)
+log = open(logf).read()
+check(rc == 0 and sns_reg(M7) == 0x02 and "HCG off (exit)" in log, "SIGTERM: restore_on_exit switches back to LCG")
+check("sns.hcg_on" not in open(os.path.join(W, "hcg.conf.state")).read(), "state file: HCG flag cleared after the restore")
+
+# kill -9 while on, restart with hcg=keep: the state file says it was aetuner's
+p, logf = start("aetuner-mock", conf, "--set", "hcg=1", env=E7)
+check(sns_reg(M7) == 0x12, "daemon started with hcg=1: register 0x12")
+stop(p, signal.SIGKILL)
+check(sns_reg(M7) == 0x12, "kill -9 leaves 0x12")
+p, logf = start("aetuner-mock", conf, env=E7)
+st = http("GET", "/api/status")[1]
+log = open(logf).read()
+check(sns_reg(M7) == 0x02 and "still on from an earlier aetuner run" in log and st["hcg"]["set_by_aetuner"] == 0,
+      "restart with hcg=keep: earlier HCG switched back from the state file")
+stop(p)
+
+# hcg_check_s: a sensor re-init (robcat restart) is found and re-written
+p, logf = start("aetuner-mock", conf, "--set", "hcg=1", "--set", "hcg_check_s=1", env=dict(E7, AETUNER_MOCK_SNS_REINIT_S="2"))
+st = wait_for(lambda: (lambda x: x if x["hcg"]["overwrites"] >= 1 and x["hcg"]["reg"] == 0x12 else None)(http("GET", "/api/status")[1]), 8)
+check(st is not None and "behind aetuner's back" in open(logf).read(),
+      "hcg_check_s=1: sensor re-init found and HCG written again (overwrites %s)" % (st and st["hcg"]["overwrites"]))
+stop(p)
+check(sns_reg(M7) == 0x02, "and restored on exit")
+
+# --once / --once --restore / --dry-run
+mk7 = lambda *a, env=None: run([os.path.join(BIN, "aetuner-mock"), "-c", conf, "--lock", os.path.join(W, "lock7"), "--once"] + list(a),
+                               env=dict(E7, **(env or {})))
+rc, out = mk7("--dry-run", "--set", "hcg=1")
+check(rc == 0 and "DRY-RUN sensor 0x3009: 0x02 -> 0x12" in out and sns_reg(M7) == 0x02, "--once --dry-run hcg=1: printed, not written")
+rc, out = mk7("--set", "hcg=1")
+check(rc == 0 and "HCG: on, 0x3009 = 0x12 (read back)" in out and sns_reg(M7) == 0x12, "--once hcg=1: on, left on after exit")
+rc, out = mk7("--restore")
+check(rc == 0 and "HCG: switched back to LCG" in out and sns_reg(M7) == 0x02, "--once --restore: HCG back to LCG from the state file")
+
+# faults only disable the HCG switch; the AE part is still applied
+E7b = {"AETUNER_MOCK_STATE": ""}
+rc, out = mk7("--set", "hcg=1", "--set", "state_file=" + os.path.join(W, "h1.state"), env=dict(E7b, AETUNER_MOCK_SNS_REG="0x01"))
+check(rc == 1 and "RESULT: PARTIAL" in out and "reads 0x01, expected 0x02 or 0x12" in out and "DRY-RUN" not in out,
+      "unexpected 0x3009 value (0x01): never written, PARTIAL, exit 1")
+rc, out = mk7("--set", "hcg=1", "--set", "state_file=" + os.path.join(W, "h2.state"), env=dict(E7b, AETUNER_MOCK_SNS_FAIL="write"))
+check(rc == 1 and "RESULT: PARTIAL" in out and "I2C write of 0x3009 failed" in out, "I2C write error: PARTIAL, exit 1")
+rc, out = mk7("--set", "hcg=1", "--set", "state_file=" + os.path.join(W, "h3.state"), env=dict(E7b, AETUNER_MOCK_SNS_STUCK="1"))
+check(rc == 1 and "reads 0x02 after writing 0x12" in out, "write not taken: read-back mismatch reported")
+p, logf = start("aetuner-mock", conf, "--set", "state_file=" + os.path.join(W, "h4.state"), env=dict(E7b, AETUNER_MOCK_SNS_FAIL="read"))
+for i in range(3):
+    s, r, _ = http("POST", "/api/config", "hcg=1&persist=0")
+st = http("GET", "/api/status")[1]
+check(st["hcg"]["avail"] == 0 and "I2C read" in st["hcg"]["error"] and st["enforcing"] == 1 and st["range_max_us"] == 30060,
+      "3 I2C errors disable only the HCG switch (AE still enforced)")
+s, r, _ = http("GET", "/api/hcg")
+check(s == 503 and not r["ok"], "GET /api/hcg while disabled: 503")
+stop(p)
+
 if args.native:
     print("== 5. skipped (--native: needs the ARM binaries)")
 else:
@@ -408,6 +501,9 @@ else:
   check(rc == 2, "aetuner daemon (mpi) exits 2, no hang")
   rc, out = run([os.path.join(BIN, "aeprobe"), "--samples", "0"], timeout=30)
   check(rc == 1 and "PROBE: FAIL" in out, "aeprobe in qemu: reports FAIL, exits 1, no crash")
+  rc, out = run([os.path.join(BIN, "aetuner"), "--backend", "mock", "-c", conf, "--lock", os.path.join(W, "lock3"), "--once",
+                 "--set", "hcg=1", "--set", "state_file=" + os.path.join(W, "h5.state")], env={"AETUNER_MOCK_STATE": ""})
+  check(rc == 0 and "HCG: on, 0x3009 = 0x12" in out, "aetuner --backend mock: HCG uses the emulated register")
   rc, out = run([os.path.join(BIN, "aetuner"), "--version"])
   check(rc == 0 and "mpi vreg mock" in out, "aetuner --version lists backends")
 

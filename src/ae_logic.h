@@ -111,6 +111,7 @@ typedef struct {
     ISP_AE_ROUTE_EX_S r[AE_HIST_ROUTES];
     unsigned in[IF_N];              /* ISP module fields */
     HI_U32   iv[IF_N][AE_HIST_VALS];
+    int      hcg_on;                /* 1.3.0: aetuner switched the sensor to HCG and has not switched it back */
 } ae_history_t;
 /* masked fields (+ route if route_ctl) whose value differs from robcat's (orig may be NULL) */
 void ae_hist_add(ae_history_t *h, const ae_target_t *t, const ae_snapshot_t *orig);

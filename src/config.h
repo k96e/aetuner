@@ -46,6 +46,10 @@ typedef struct {
     long sharpen_enable, sharpen_texture, sharpen_edge;
     long bayer_sharpen_enable;
     long isp_watch_interval_ms;
+    /* 1.3.0: IMX385 high conversion gain (sensor register 0x3009 bit 4, written over I2C) */
+    long hcg;                  /* keep | 0 | 1 */
+    long hcg_check_s;          /* 0 = read back only after own writes; n = also re-read every n s */
+    long hcg_i2c_bus, hcg_i2c_addr;
 } ae_cfg_t;
 
 /* longest exposure the sensor driver can produce: VMAX is clamped to 0xFFFF lines

@@ -6,7 +6,28 @@ aetuner 是一个常驻进程。它通过设备上的海思 MPI 库，从 robcat
 
 1.2.0 起还可以手动曝光（慢快门下最长约 1.94 s，即传感器的 65533 行），并控制 2D 降噪、动态坏点校正和锐化，用于星空监视（见第 0a 节）。
 
+1.3.0 新增传感器 HCG（高转换增益）的手动开关：经 I2C 直接写 IMX385 的 0x3009 bit4，写后回读确认（见第 0b 节）。
+
 **交付内容**：`bin/` 下 3 个 ARM uClibc 二进制、现场测试包 `onsite/`、离线 ABI 校验 `ABI_CHECK.md`、robcat 分析 `ROBCAT_ANALYSIS.md`、源码、测试和工具链脚本。
+
+## 0b. 1.3.0 相对 1.2.0 的改动（传感器 HCG）
+
+IMX385 的 0x3009 = FRSEL[1:0] | FDG_SEL（bit4，1 = HCG）。libsns_imx385.so 只在传感器初始化序列里写一次 0x02（LCG），每帧同步列表只有 SHS1 / GAIN / VMAX，没有 0x3009（`re/evidence/libsns_imx385_hcg.txt`）。现场已验证 `i2c_write 0 0x34 0x3009 0x12 2 1` 能让画面产生可见变化。
+
+| 项目 | 1.3.0 |
+|---|---|
+| 配置 | `hcg` = `keep`（默认，完全不访问 I2C）/ `1`（HCG）/ `0`（LCG）。纯手动，没有按增益自动切换。`hcg_check_s`（默认 0）、`hcg_i2c_bus`（0）、`hcg_i2c_addr`（0x1a，7 位地址，即 8 位的 0x34；后两项改了要重启） |
+| 写入方式 | 与厂商 `i2c_write` 和驱动 `imx385_write_register` 相同：打开 `/dev/i2c-0`，`ioctl(I2C_SLAVE_FORCE, 0x1a)`，`write` 3 字节 `{0x30, 0x09, 值}`。写入值 = 驱动值的其他位不变，只改 bit4（0x02 ↔ 0x12） |
+| 回读 | 与厂商 `i2c_read` 相同：一次 `ioctl(I2C_RDWR)`，先写 2 字节地址，重复起始后读 **1 字节**。从不做多字节读（snspeek 的 12～48 字节读曾导致设备重启）。每次写之后立刻回读；首次读到的值只接受 0x02 / 0x12，其他值（别的帧率模式、总线或地址不对、读出垃圾）直接停用该功能，**一次也不写** |
+| 周期检查 | 没有发现其他路径改写 0x3009，所以默认（`hcg_check_s=0`）只在自己写之后回读，平时不碰 I2C。设成 n 则每 n 秒读一次，发现被改回（例如 robcat 重启导致传感器重新初始化）就重写并计入 `overwrites` |
+| 恢复 | `hcg=keep`、`enable=0`、`POST /api/restore`、`POST /api/enable?on=0`、SIGTERM（`restore_on_exit=1`）都会把 aetuner 打开的 HCG 关回 0x02。是否由 aetuner 打开记录在 tmpfs 状态文件（`sns.hcg_on=1`），kill -9 后在同一次开机内重启也能关回；`--once --restore` 同样会关。`--once --set hcg=1` 与其他 `--once` 写入一样，退出后保持 |
+| 故障隔离 | I2C 连续 3 次失败、回读不一致或值不合法只停用 HCG 开关，曝光接管照常；`/api/status` 的 `hcg.avail=0`、`hcg.error` 说明原因，`POST /api/enable?on=1` 会重新尝试。`--once` 时 HCG 没生效为 `RESULT: PARTIAL`、退出码 1 |
+| API | `/api/status` 新增 `hcg` 对象：`mode`、`wanted`（1/0/-1 不管）、`avail`、`reg` / `reg_hex`（最近一次读到的值）、`on`、`set_by_aetuner`、`sets`、`overwrites`、`reads`、`read_ts`、`error`（不额外读 I2C）。`GET /api/hcg` 现读一次 0x3009。`POST /api/config` 的回复多了 `hcg_applied` 和 `hcg`。网页多了“传感器 HCG”一栏 |
+| 后端 | mpi / vreg 后端用真实的 `/dev/i2c-N`；mock 后端用模拟寄存器（HCG 打开时 Query 的场景所需增益减半，仅用于测试，不代表真实倍数） |
+
+**上机前先做一次只读确认**：`i2c_read 0 0x34 0x3009 0x3009 2 1` 应输出 `0x3009: 0x2`。aetuner 的回读和这条命令走同一条内核路径（单字节 I2C_RDWR）；这条命令能正常返回，才说明单字节读在这台设备上安全。然后用 `aetuner --once --set hcg=1` 试一次，日志里应有 `HCG on (once): 0x3009 0x02 -> 0x12, read back ok`。
+
+**总线占用**：ISP 在中断里经 `hi_sensor_i2c` 写每帧的曝光和增益，总线被占用时它重试 6 次后放弃这一帧的写入（不打印）。aetuner 每次切换只做 读、写、读 3 次很短的传输，`hcg_check_s` 默认关闭；最坏情况是某一帧的曝光更新推迟一帧。
 
 ## 0a. 1.2.0 相对 1.1.0 的改动（星空监视）
 
@@ -19,7 +40,7 @@ aetuner 是一个常驻进程。它通过设备上的海思 MPI 库，从 robcat
 | ISP 结构体的保护 | — | 这 4 个结构体的偏移已对照设备 `/app/lib/libisp.so` 的反汇编逐项核对（44 项，`src/isp_abi_expect.h`，ABI_CHECK §11）。运行时仍有保护，以防别的固件版本：函数用 `dlsym` 在运行时查找（缺符号只停用该模块）；每次 Get 都读进带 1024 字节保护区的缓冲区，**写过界、受控字段没被写到（首次两种填充探测）、或读回的值连它自己的 Set 都不接受**，就停用该模块并在 `/api/status` 的 `isp.<模块>.error` 里说明。模块故障不影响曝光接管，也不计入连续失败次数；`POST /api/enable?on=1` 会重新尝试 |
 | 其他 | | `GET /api/isp`（只读，各模块完整结构体）；`/api/orig` 含 ISP 基线；`--once` 的结果多了 `MANUAL:` / `ISP:` 行，有模块没生效时为 `RESULT: PARTIAL`、退出码 1；`make native-test`（宿主机 gcc，不需要 ARM 工具链和 rootfs） |
 
-`bin/` 下是用 [BUILD.md](BUILD.md) 的工具链编出的 1.2.0 二进制（编译所需的设备库在 `devroot/`）。传感器 HCG（0x3009 bit4）不在本版范围内。
+`bin/` 下是用 [BUILD.md](BUILD.md) 的工具链编出的二进制（编译所需的设备库在 `devroot/`）。传感器 HCG（0x3009 bit4）在 1.3.0 加入，见第 0b 节。
 
 星空推荐起点（`conf/aetuner.conf` 开头也有）：
 
@@ -133,6 +154,7 @@ node4: exp_max_eff,  again_max, dgain_max, ispdgain_max
 | `GET /api/orig` | robcat 快照（当前恢复基线） |
 | `POST /api/restore` | 写回快照，并设置 `enable=0`；`persist=1` 时同时保存配置。之后在后台守护 `hold_ms`，`guard_active` 变成 0 表示稳定 |
 | `POST /api/enable?on=1` | 重新开始接管（`on=0` 等同于 restore）；同时重新尝试被停用的 ISP 模块 |
+| `GET /api/hcg` | 1.3.0：单字节读一次传感器 0x3009，返回 `hcg` 对象（字段见第 0b 节）。只读；切换用 `POST /api/config` 的 `hcg=0|1|keep`。HCG 开关被停用时返回 503 |
 | `GET /api/isp` | 1.2.0：NR / DP / YUV 锐化 / Bayer 锐化的完整结构体（带保护区的 Get，只读）。`/api/status` 里另有 `op_type`、`manual`（当前 stManual）、`manual_ok`、`manual_msg`、`sensor_max_exp_us`、`isp`（每个模块的 `avail` 1 可用 / 0 停用 / -1 未用、`sets`、`overwrites`、`error`、`live`，以及 `baseline`） |
 
 ```sh
@@ -148,7 +170,7 @@ curl -X POST http://192.168.1.138:8899/api/restore
 |---|---|---|
 | `mpi`（默认） | 只调用 7 个允许的函数（`src/be_mpi.c`）。离线证明了它们在别的进程里可用，调用闭包里没有任何 Init/Exit（ABI_CHECK §3、§4） | 主方案 |
 | `vreg` | 用和 libisp 相同的 `ioctl(VREG_DRV_GETADDR)` 查 VirtReg 物理地址，并与 `/proc/media-mem` 中的 `VirtReg0/1` **交叉核对，必须一致**；然后 mmap `/dev/mem`（`O_SYNC`、`MAP_SHARED`）。**只写值有变化的受控字段**，编码方式和写入顺序与 MPI 相同（路线：清更新标志 → 写入 → 置标志）。不碰 ISP 硬件寄存器（权重表） | MPI 不可用时的备选。aeprobe 的只读模式也用它交叉校验 MPI |
-| `mock` | 内存模拟，初始值取自设备快照。`tick()` 模拟 robcat：每 `mock_revert_s` 秒执行一次 SetDayParam；每 3 秒改一次 comp 和 EVBias，模拟 ISO 线程；`mock_race=N` 时模拟 N 次 stale-struct Set。Query 按设备的取整规则（L500=16890，先取整行再取整半周期，fixfps 最多 VMAX−2 行）模拟 AE 结果，能复现 1.0.0 现场的 19982µs。环境变量 `AETUNER_MOCK_STATE=<文件>` 可让多个进程共享同一个模拟 ISP（仅测试用）。1.2.0：Query 按手动值给出结果（固定帧率限一帧，慢快门可到 65533 行并降帧）；模拟 4 个 ISP 模块，SetDayParam 会把锐化和动态坏点改回；`AETUNER_MOCK_ISP_ABI=<模块>` 模拟结构体比头文件大，`AETUNER_MOCK_ISP_NOSYS=<模块>` 模拟缺符号 | qemu 测试和现场演练 |
+| `mock` | 内存模拟，初始值取自设备快照。`tick()` 模拟 robcat：每 `mock_revert_s` 秒执行一次 SetDayParam；每 3 秒改一次 comp 和 EVBias，模拟 ISO 线程；`mock_race=N` 时模拟 N 次 stale-struct Set。Query 按设备的取整规则（L500=16890，先取整行再取整半周期，fixfps 最多 VMAX−2 行）模拟 AE 结果，能复现 1.0.0 现场的 19982µs。环境变量 `AETUNER_MOCK_STATE=<文件>` 可让多个进程共享同一个模拟 ISP（仅测试用）。1.2.0：Query 按手动值给出结果（固定帧率限一帧，慢快门可到 65533 行并降帧）；模拟 4 个 ISP 模块，SetDayParam 会把锐化和动态坏点改回；`AETUNER_MOCK_ISP_ABI=<模块>` 模拟结构体比头文件大，`AETUNER_MOCK_ISP_NOSYS=<模块>` 模拟缺符号。1.3.0：模拟传感器寄存器 0x3009（存进共享状态文件），`AETUNER_MOCK_SNS_REG` 初始值、`AETUNER_MOCK_SNS_FAIL=read|write|all` I2C 出错、`AETUNER_MOCK_SNS_STUCK=1` 写入无效、`AETUNER_MOCK_SNS_REINIT_S=n` 每 n 秒模拟传感器重新初始化 | qemu 测试和现场演练 |
 
 ## 6. 已知事实与限制（务必阅读）
 
@@ -161,6 +183,7 @@ curl -X POST http://192.168.1.138:8899/api/restore
 - **读-改-写的竞争（现场已证实，P0-2）**：robcat 的 ISO 线程每 40ms 检查一次，ISO 档位变化时执行 Get→改→Set。它 Get 之后、Set 之前 aetuner 写入的值，会被它的旧副本整体覆盖。1.0.0 的 diag2 里，restore 写入后就被这样改回，留下“曝光是 aetuner 的、路线是出厂的”混合状态。1.1.0 的应对是写入后保持校验（`hold_ms`）、常驻进程在 Set 后加密轮询，以及基于写入历史的基线纠正。反过来，robcat 被 aetuner 覆盖的字段（comp 等）不在受控范围内，它下一轮会自己写回；恢复时这些动态字段只写一次，不和 robcat 抢。
 - **夜间模式**：`Sony385_SetNightParam` 把 SysGain 上限设成 445888、ISPDGain 上限设成 1024。aetuner 默认会把这两项改成自己的值；如果希望夜间保留 robcat 的设置，把对应键设成 `keep`。
 - vreg 后端读不到权重表和直方图（它们在 ISP 硬件寄存器里），`ave_lum` 为 0。vreg 后端支持手动曝光，但**不支持 ISP 模块**（NR/DP/锐化不在 VirtReg 的 AE 区），这些键会被忽略并在状态里说明。
+- **1.3.0 待现场确认**：单字节读 0x3009 在设备上是否安全（先用厂商 `i2c_read` 试，见第 0b 节）；HCG 打开后 robcat 的日夜切换、重启 ISP 是否会把 0x3009 改回 0x02（可临时设 `hcg_check_s=10` 观察 `hcg.overwrites`）。
 - **1.2.0 待现场确认**：
   1. 手动曝光在慢快门模式下能否超过一帧（SDK 文档没有写明 AE 在手动模式下是否降帧）。看 `manual_ok`：如果快门停在一帧（约 39.9ms），说明需要另外降帧（例如 `HI_MPI_ISP_SetPubAttr` 的帧率，本版没有做）；
   2. 手动快门是否被 `ExpTimeRange` 限制（`note` 会提示，必要时把 `slow_exp_max_us` 也设到同样的值）；
@@ -189,6 +212,15 @@ sh tests/onsite_flow.sh . devroot 3  # 02/03 现场脚本的离线全流程（�
 编译和测试用到的设备文件（uClibc 运行库、7 个海思库、`app_start.sh`）已放在 `devroot/`，清单和 md5 见 `devroot/README.md`。用一份新的设备导出时，先用 `toolchain/prep_rootfs.sh` 解包。zip 包会把 `libc.so.0` 等符号链接变成空文件，这个脚本会把它们还原。
 
 工具链：Ubuntu 的 `gcc-arm-linux-gnueabi`（gcc 13），`-mcpu=cortex-a7 -mfloat-abi=softfp`。头文件取自 uClibc 0.9.33.2 源码，`bits/uClibc_config.h` 和启动代码 `crt1.S` 是手写的。链接时只用设备上的原件（uClibc、海思 MPI/ISP/AE 库），不碰宿主机的 glibc；libgcc 静态链入。设备的 `ld-uClibc` 不认 RUNPATH，所以链接用的海思库副本把 SONAME 改成了 `/app/lib/` 下的绝对路径（`patchelf`）。用这套脚本重新编译 1.1.0 的源码，结果与 1.1.0 发布包的 `bin/` 逐字节相同。
+
+## 8b. 离线测试结果（1.3.0）
+
+| 测试 | 结果 |
+|---|---|
+| `ae_unittest` | **202/202 通过**（新增 15 项：`hcg` 只接受 keep/0/1、地址和周期范围、0x3009 合法值、开关取值保留 FRSEL、状态文件 `sns.hcg_on` 往返） |
+| `tests/qemu_integration.py`（qemu） | **159/159 通过**（`--native` 为 152/152）。新增第 7 节 28 项：默认 keep 不访问 I2C；`hcg=1` 写入并回读、场景增益减半；`GET /api/hcg`；重复设置不重写；`hcg=keep` / `enable=0` / `/api/restore` / SIGTERM 都关回 0x02；kill -9 后重启按状态文件关回；`hcg_check_s` 发现传感器重新初始化后重写；`--once`、`--dry-run`、`--once --restore`；0x3009 值不合法时不写、I2C 写失败、写入无效（回读不一致）、连续 3 次读失败只停用 HCG 而曝光照常接管。第 5 节加了完整 aetuner 二进制的 mock HCG |
+| I2C 系统调用 | 用 qemu-arm `-strace` 跑 ARM 版 `src/sns.c`：读 = 一次 `ioctl(fd, 0x707, …)`；写 = `ioctl(fd, 0x706, 0x1a)` 后 `write` 3 字节，与厂商 `i2c_read` / `i2c_write` 一致 |
+| 网页 | headless Chromium：HCG 下拉框读出和提交配置，状态行显示 0x3009 的值，无脚本错误 |
 
 ## 8a. 离线测试结果（1.2.0）
 
@@ -220,7 +252,7 @@ ARM 二进制按 BUILD.md 编译，在 qemu-arm 里用 `devroot` 中设备自己
 bin/        aetuner aeprobe aetuner-mock（ARM，uClibc，已 strip）
 conf/       aetuner.conf
 onsite/     ONSITE_TEST.md fetch.sh common.sh 01_probe.sh 02_once.sh 03_daemon.sh 04_install.sh 99_rollback.sh collect.sh
-src/        ae_abi.h abi_expect.h isp_abi.h isp_abi_expect.h isp_mod.[ch] aetuner.c aeprobe.c ae_logic.[ch] be_mpi.c be_vreg.c be_mock.c vreg_map.[ch] config.[ch] http.[ch] isp_proc.[ch] util.[ch] webui.h backends.c backend.h
+src/        ae_abi.h abi_expect.h isp_abi.h isp_abi_expect.h isp_mod.[ch] sns.[ch] aetuner.c aeprobe.c ae_logic.[ch] be_mpi.c be_vreg.c be_mock.c vreg_map.[ch] config.[ch] http.[ch] isp_proc.[ch] util.[ch] webui.h backends.c backend.h
 tests/      unittest.c qemu_integration.py onsite_selftest.sh onsite_flow.sh abi_sdkcheck.c proc_umap_isp.txt
 toolchain/  bootstrap.sh prep_rootfs.sh mksysroot.sh armuc-gcc crt1.S uClibc_config.h（见 BUILD.md）
 devroot/    编译和 qemu 测试用的设备文件：uClibc 运行库、7 个海思库、app_start.sh（清单见 devroot/README.md）

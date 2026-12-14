@@ -1,0 +1,246 @@
+# libsns_imx385.so — evidence for the HCG (0x3009 bit4) analysis
+# file: libsns_imx385.so (uploaded device copy), md5 eabc7d5365b646836bcba7155c19b87c, 32280 bytes, not stripped
+# disassembler: llvm-objdump -d --triple=armv7a --no-show-raw-insn
+
+## 1. I2C parameters (.rodata / .data)
+imx385_addr_byte @0x47fc = 2, imx385_data_byte @0x4800 = 1, imx385_i2c_addr @0x4804 = 0x34 (8-bit)
+g_aunImx385BusInfo @0x158a4 = {0x00, 0x01}  -> pipe 0 uses I2C bus 0 (/dev/i2c-0), pipe 1 bus 1
+strings: "/dev/i2c-%d", "Open /dev/i2c-%d error!", "CMD_SET_DEV error!", "I2C_WRITE error!"
+imx385_i2c_init: open("/dev/i2c-<bus>", O_RDWR); ioctl(fd, 0x706 = I2C_SLAVE_FORCE, 26 = 0x1a)
+imx385_write_register: write(fd, {addr>>8, addr&0xff, data}, 3)
+imx385_read_register: stub, returns 0 (the driver never reads the sensor)
+
+00002e58 <imx385_i2c_init>:
+    2e58:      	strd	r4, r5, [sp, #-20]!
+    2e5c:      	ldr	r2, [pc, #0xe4]         @ 0x2f48 <imx385_i2c_init+0xf0>
+    2e60:      	mov	r5, r0
+    2f04:      	mov	r2, #26
+    2f08:      	movw	r1, #0x706
+
+00002fb8 <imx385_read_register>:
+    2fb8:      	mov	r0, #0
+    2fbc:      	bx	lr
+
+## 2. sensor_imx385_write_register_i2c_TO_spi: SPI chip-id style address -> I2C address
+0x02xx -> 0x30xx, 0x03xx -> 0x31xx, 0x04xx -> 0x32xx, 0x05xx -> 0x33xx, then imx385_write_register
+    3134:      	str	r4, [sp, #-0x8]!
+    3138:      	and	r3, r1, #3840
+    313c:      	str	lr, [sp, #0x4]
+    3140:      	cmp	r3, #512
+    3144:      	uxtbeq	r1, r1
+    3148:      	sub	sp, sp, #8
+    314c:      	mov	r4, r0
+    3150:      	addeq	r1, r1, #12288
+    3154:      	beq	0x31a0 <sensor_imx385_write_register_i2c_TO_spi+0x6c> @ imm = #0x44
+    3158:      	cmp	r3, #768
+    315c:      	uxtbeq	r1, r1
+    3160:      	addeq	r1, r1, #12544
+    3164:      	beq	0x31a0 <sensor_imx385_write_register_i2c_TO_spi+0x6c> @ imm = #0x34
+    3168:      	cmp	r3, #1024
+    316c:      	uxtbeq	r1, r1
+    3170:      	addeq	r1, r1, #12800
+    3174:      	beq	0x31a0 <sensor_imx385_write_register_i2c_TO_spi+0x6c> @ imm = #0x24
+    3178:      	cmp	r3, #1280
+    317c:      	uxtbeq	r1, r1
+    3180:      	addeq	r1, r1, #13056
+    3184:      	beq	0x31a0 <sensor_imx385_write_register_i2c_TO_spi+0x6c> @ imm = #0x14
+
+## 3. imx385_init: always runs imx385_linear_1080p30_init (PLT 0xd2c -> JUMP_SLOT 0x15060),
+##    then replays the sync-register list (u32RegNum entries, addr @+0x24, data @+0x2c, stride 24)
+00003560 <imx385_init>:
+    3560:      	ldr	r3, [pc, #0xa0]         @ 0x3608 <imx385_init+0xa8>
+    3564:      	ldr	r2, [pc, #0xa0]         @ 0x360c <imx385_init+0xac>
+    3568:      	add	r3, pc, r3
+    356c:      	strd	r4, r5, [sp, #-24]!
+    3570:      	strd	r6, r7, [sp, #8]
+    3574:      	str	lr, [sp, #0x14]
+    3578:      	movw	r4, #0x864
+    357c:      	str	r8, [sp, #0x10]
+    3580:      	mov	r6, r0
+    3584:      	ldr	r8, [r3, r2]
+    3588:      	mla	r4, r4, r0, r8
+    358c:      	ldrb	r5, [r4, #0x8]
+    3590:      	bl	0xcf0 <.plt+0xd4>       @ imm = #-0x28a8
+    3594:      	ldr	r0, [pc, #0x74]         @ 0x3610 <imx385_init+0xb0>
+    3598:      	mov	r1, r5
+    359c:      	add	r0, pc, r0
+    35a0:      	bl	0xc48 <.plt+0x2c>       @ imm = #-0x2960
+    35a4:      	mov	r0, r6
+    35a8:      	bl	0xd2c <.plt+0x110>      @ imm = #-0x2884
+    35ac:      	ldr	r3, [r4, #0x14]
+    35b0:      	cmp	r3, #0
+    35b4:      	movne	r5, #0
+    35b8:      	movne	r7, r4
+    35bc:      	beq	0x35e4 <imx385_init+0x84> @ imm = #0x20
+    35c0:      	ldr	r2, [r4, #0x2c]
+    35c4:      	mov	r0, r6
+    35c8:      	ldr	r1, [r4, #0x24]
+    35cc:      	add	r5, r5, #1
+    35d0:      	add	r4, r4, #24
+    35d4:      	bl	0xd14 <.plt+0xf8>       @ imm = #-0x28c8
+    35d8:      	ldr	r3, [r7, #0x14]
+    35dc:      	cmp	r3, r5
+    35e0:      	bhi	0x35c0 <imx385_init+0x60> @ imm = #-0x28
+    35e4:      	movw	r3, #0x864
+    35e8:      	mov	r2, #1
+    35ec:      	mul	r6, r3, r6
+    35f0:      	ldrd	r4, r5, [sp]
+    35f4:      	str	r2, [r8, r6]
+    35f8:      	ldrd	r6, r7, [sp, #8]
+
+## 4. imx385_linear_1080p30_init, decoded (56 writes, in order)
+ 31d0  spi 0x200 -> i2c 0x3000 = 0x01
+ 31e0  spi 0x205 -> i2c 0x3005 = 0x01
+ 31f0  spi 0x207 -> i2c 0x3007 = 0x00
+ 3200  spi 0x209 -> i2c 0x3009 = 0x02
+ 3210  spi 0x218 -> i2c 0x3018 = 0x65
+ 3220  spi 0x219 -> i2c 0x3019 = 0x04
+ 3230  spi 0x21a -> i2c 0x301a = 0x00
+ 3240  spi 0x21b -> i2c 0x301b = 0x30
+ 3250  spi 0x21c -> i2c 0x301c = 0x11
+ 3260  spi 0x244 -> i2c 0x3044 = 0xe1
+ 3270  spi 0x212 -> i2c 0x3012 = 0x2c
+ 3280  spi 0x213 -> i2c 0x3013 = 0x01
+ 3290  spi 0x254 -> i2c 0x3054 = 0x66
+ 32a0  spi 0x30b -> i2c 0x310b = 0x07
+ 32b0  spi 0x310 -> i2c 0x3110 = 0x12
+ 32c0  spi 0x544 -> i2c 0x3344 = 0x10
+ 32d0  spi 0x546 -> i2c 0x3346 = 0x03
+ 32e0  spi 0x553 -> i2c 0x3353 = 0x0e
+ 32f0  spi 0x557 -> i2c 0x3357 = 0x49
+ 3300  spi 0x558 -> i2c 0x3358 = 0x04
+ 3310  spi 0x56b -> i2c 0x336b = 0x3f
+ 3320  spi 0x56b -> i2c 0x336b = 0x1f
+ 3330  spi 0x57d -> i2c 0x337d = 0x0c
+ 3340  spi 0x57e -> i2c 0x337e = 0x0c
+ 3350  spi 0x57f -> i2c 0x337f = 0x03
+ 3360  spi 0x582 -> i2c 0x3382 = 0x67
+ 3370  spi 0x538 -> i2c 0x3338 = 0xd4
+ 3380  spi 0x539 -> i2c 0x3339 = 0x40
+ 3390  spi 0x53a -> i2c 0x333a = 0x10
+ 33a0  spi 0x53b -> i2c 0x333b = 0x00
+ 33b0  spi 0x53c -> i2c 0x333c = 0xd4
+ 33c0  spi 0x53d -> i2c 0x333d = 0x40
+ 33d0  spi 0x53e -> i2c 0x333e = 0x10
+ 33e0  spi 0x53f -> i2c 0x333f = 0x00
+ 33f0  spi 0x25c -> i2c 0x305c = 0x18
+ 3400  spi 0x25d -> i2c 0x305d = 0x00
+ 3410  spi 0x25e -> i2c 0x305e = 0x20
+ 3420  spi 0x25f -> i2c 0x305f = 0x00
+ 3430  spi 0x580 -> i2c 0x3380 = 0x20
+ 3440  spi 0x581 -> i2c 0x3381 = 0x25
+ 3450  spi 0x58d -> i2c 0x338d = 0xb4
+ 3460  spi 0x58e -> i2c 0x338e = 0x01
+ 3470  spi 0x56b -> i2c 0x336b = 0x2f
+ 3480  spi 0x582 -> i2c 0x3382 = 0x5f
+ 3490  spi 0x583 -> i2c 0x3383 = 0x17
+ 34a0  spi 0x584 -> i2c 0x3384 = 0x2f
+ 34b0  spi 0x585 -> i2c 0x3385 = 0x17
+ 34c0  spi 0x586 -> i2c 0x3386 = 0x17
+ 34d0  spi 0x587 -> i2c 0x3387 = 0x00
+ 34e0  spi 0x588 -> i2c 0x3388 = 0x4f
+ 34f0  spi 0x3ed -> i2c 0x31ed = 0x38
+ 3500  spi 0x20a -> i2c 0x300a = 0xf0
+ 3510  spi 0x20b -> i2c 0x300b = 0x00
+ 3520  spi 0x200 -> i2c 0x3000 = 0x00
+ 3530  spi 0x202 -> i2c 0x3002 = 0x00
+ 3540  spi 0x249 -> i2c 0x3049 = 0x0a
+-> 0x3009 = 0x02: FRSEL[1:0] = 2, FDG_SEL (bit4, HCG) = 0  => LCG
+   0x300a/0x300b = 0xf0/0x00 (black level), 0x3000 = 0 (standby off), 0x3002 = 0 (master start)
+
+## 5. Every writer of register 0x3009 (spi 0x209) in the library
+dis.txt:2513:    31fc:      	movw	r1, #0x209
+dis.txt:2799:    3664:      	movw	r1, #0x209
+   0x31fc is in imx385_linear_1080p30_init (value 0x02, the mode in use);
+   0x3664 is in imx385_linear_1080p60_init (value 0x01), which imx385_init never calls.
+
+## 6. cmos_get_sns_regs_info: per-frame sync list = 6 I2C registers, u8Cfg2ValidDelayMax = 2
+   0x3020 0x3021 (SHS1 L/M), 0x3014 0x3015 (GAIN), 0x3018 0x3019 (VMAX L/M). 0x3009 is NOT in it.
+   (u32RegNum = 6 @+0x14, u8Cfg2ValidDelayMax = 2 @+0x18; entry i: u32RegAddr @+0x24+24*i, u32Data @+0x2c+24*i)
+   Consistent with the writers: cmos_inttime_update -> +0x2c/+0x44 (entries 0,1 SHS1),
+   cmos_gains_update -> +0x5c/+0x74 (entries 2,3 GAIN), cmos_slow_framerate_set -> +0x8c/+0xa4 (entries 4,5 VMAX).
+    2078:      	mov	r2, #6
+    2080:      	mov	r12, #2
+    2084:      	str	r2, [r4, #0x14]
+    20a4:      	strb	r12, [r4, #0x18]
+    20f0:      	movw	lr, #0x3020
+    20f8:      	movw	r12, #0x3021
+    2100:      	movw	r0, #0x3014
+    2108:      	movw	r1, #0x3015
+    2110:      	movw	r2, #0x3018
+    2118:      	movw	r3, #0x3019
+    211c:      	str	lr, [r4, #0x24]
+    2120:      	str	r12, [r4, #0x3c]
+    2124:      	str	r0, [r4, #0x54]
+    2128:      	str	r1, [r4, #0x6c]
+    212c:      	str	r2, [r4, #0x84]
+    2130:      	str	r3, [r4, #0x9c]
+
+## 7. Gain path: cmos_again_calc_table (gain_table @0x3f30, 299 entries, 0..29.8 dB in 0.1 dB, max 31744),
+##    cmos_gains_update: GAIN = again_idx + dgain_idx, clamped to 720 (0x3014 low byte, 0x3015 high)
+00001384 <cmos_again_calc_table>:
+    1384:      	ldr	r12, [r1]
+    1388:      	cmp	r12, #31744
+    138c:      	bhs	0x13e0 <cmos_again_calc_table+0x5c> @ imm = #0x4c
+    1390:      	str	r4, [sp, #-0x8]!
+    1394:      	mov	r3, #1
+    1398:      	str	lr, [sp, #0x4]
+    139c:      	movw	r4, #0x12b
+    13a0:      	ldr	lr, [pc, #0x4c]         @ 0x13f4 <cmos_again_calc_table+0x70>
+    13a4:      	add	lr, pc, lr
+    13a8:      	b	0x13b8 <cmos_again_calc_table+0x34> @ imm = #0x8
+    13ac:      	add	r3, r3, #1
+    13b0:      	cmp	r3, r4
+    13b4:      	beq	0x13d4 <cmos_again_calc_table+0x50> @ imm = #0x18
+    13b8:      	ldr	r0, [lr, r3, lsl #2]
+    13bc:      	cmp	r12, r0
+    13c0:      	bhs	0x13ac <cmos_again_calc_table+0x28> @ imm = #-0x1c
+    13c4:      	sub	r3, r3, #1
+    13c8:      	ldr	r0, [lr, r3, lsl #2]
+    13cc:      	str	r0, [r1]
+    13d0:      	str	r3, [r2]
+    13d4:      	ldr	r4, [sp]
+    13d8:      	add	sp, sp, #4
+    13dc:      	ldr	pc, [sp], #4
+    13e0:      	mov	r0, #31744
+    13e4:      	movw	r3, #0x12a
+    13e8:      	str	r0, [r1]
+    13ec:      	str	r3, [r2]
+    13f0:      	bx	lr
+    13f4: 84 2b 00 00  	.word	0x00002b84
+
+000013f8 <cmos_gains_update>:
+    13f8:      	ldr	r3, [pc, #0x28]         @ 0x1428 <cmos_gains_update+0x30>
+    13fc:      	add	r2, r1, r2
+    1400:      	add	r3, pc, r3
+    1404:      	cmp	r2, #720
+    1408:      	uxtblo	r1, r2
+    140c:      	movhs	r2, #2
+    1410:      	ldr	r3, [r3, r0, lsl #2]
+    1414:      	movhs	r1, #208
+    1418:      	lsrlo	r2, r2, #8
+    141c:      	str	r1, [r3, #0x5c]
+    1420:      	str	r2, [r3, #0x74]
+    1424:      	bx	lr
+    1428: 18 3b 01 00  	.word	0x00013b18
+
+## 8. cmos_inttime_update, linear branch: SHS1 = VMAX(state+0x848) - 1 - lines
+    1040:      	cmp	r2, #5
+    1044:      	beq	0x10bc <cmos_inttime_update+0xa8> @ imm = #0x70
+    1048:      	ldr	r2, [r3, #0x848]
+    104c:      	mov	lr, #1
+    1050:      	ldr	r12, [pc, #0x2e0]       @ 0x1338 <cmos_inttime_update+0x324>
+    1054:      	sub	r2, r2, #1
+    1058:      	add	r12, pc, r12
+    105c:      	rsb	r1, r1, r2
+    1060:      	ubfx	r2, r1, #0x8, #0x8
+    1064:      	uxtb	r1, r1
+    1068:      	str	lr, [r12, r0, lsl #2]
+    106c:      	str	r1, [r3, #0x2c]
+
+## 9. cmos_get_ae_default: AGain max 31744, DGain max 128000 (= /proc MaxAgT / MaxDgT)
+    1e84:      	mov	lr, #31744
+    1e94:      	mov	r12, #128000
+
+## 10. Direct (non-sync) register writes outside the init tables
+cmos_set_pixel_detect (static DPC calibration only): 0x3018-0x301a, 0x3014, 0x3020-0x3022. No 0x3009.

@@ -4,6 +4,7 @@
 #include "isp_proc.h"
 #include "isp_mod.h"
 #include "util.h"
+#include "sns.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -560,6 +561,41 @@ static void test_v12_state(void)
     T(rt.isp.mask == s.isp.valid && rt.isp.v[IF_DP_DYN_EN] == 1, "restore only known ISP fields");
 }
 
+/* ---------------- 1.3.0: sensor HCG ---------------- */
+static void test_v13_hcg(void)
+{
+    ae_cfg_t c;
+    char e[200], v[32];
+    cfg_defaults(&c);
+    T(c.hcg == CFG_KEEP && c.hcg_check_s == 0 && c.hcg_i2c_bus == 0 && c.hcg_i2c_addr == 0x1a, "1.3.0 defaults (hcg keep, no re-read)");
+    T(cfg_set(&c, "hcg", "1", e, sizeof e) == 0 && c.hcg == 1, "hcg=1");
+    T(cfg_set(&c, "hcg", "2", e, sizeof e) < 0, "hcg=2 rejected");
+    T(cfg_set(&c, "hcg", "auto", e, sizeof e) < 0, "hcg=auto rejected (manual switch only)");
+    T(cfg_set(&c, "hcg", "keep", e, sizeof e) == 0 && c.hcg == CFG_KEEP, "hcg=keep");
+    T(cfg_set(&c, "hcg_i2c_addr", "0x34", e, sizeof e) == 0 && c.hcg_i2c_addr == 0x34, "hcg_i2c_addr hex");
+    T(cfg_set(&c, "hcg_i2c_addr", "0x80", e, sizeof e) < 0, "8-bit form 0x80+ rejected (7-bit address)");
+    T(cfg_set(&c, "hcg_check_s", "3601", e, sizeof e) < 0, "hcg_check_s range");
+    cfg_get_text(&c, "hcg", v, sizeof v);
+    T(!strcmp(v, "keep"), "hcg text keep");
+    T(sns_hcg_value_ok(0x02) && sns_hcg_value_ok(0x12), "0x02 / 0x12 accepted");
+    T(!sns_hcg_value_ok(0x01) && !sns_hcg_value_ok(0x11) && !sns_hcg_value_ok(0x00) && !sns_hcg_value_ok(0xff) && !sns_hcg_value_ok(0x32),
+      "other modes / garbage refused");
+    T(sns_hcg_value(0x02, 1) == 0x12 && sns_hcg_value(0x02, 0) == 0x02 && sns_hcg_value(0x12, 0) == 0x02, "on/off values keep FRSEL");
+
+    ae_snapshot_t s, bl;
+    ae_history_t h, h2;
+    char path[64];
+    memset(&s, 0, sizeof s);
+    memset(&h, 0, sizeof h);
+    h.hcg_on = 1;
+    snprintf(path, sizeof path, "/tmp/ae_ut_hcg.%d", (int)getpid());
+    T(ae_state_save(path, &s, &h) == 0, "state save");
+    T(ae_state_load(path, &bl, &h2, e, sizeof e) == 0 && h2.hcg_on == 1, "hcg_on round trip");
+    h.hcg_on = 0;
+    T(ae_state_save(path, &s, &h) == 0 && ae_state_load(path, &bl, &h2, e, sizeof e) == 0 && h2.hcg_on == 0, "hcg_on cleared");
+    unlink(path);
+}
+
 int main(int argc, char **argv)
 {
     log_init(NULL, 0, 0);
@@ -575,6 +611,7 @@ int main(int argc, char **argv)
     test_v12_isp();
     test_v12_guard();
     test_v12_state();
+    test_v13_hcg();
     printf("unittest: %d checks, %d failed\n", g_n, g_f);
     return g_f ? 1 : 0;
 }
