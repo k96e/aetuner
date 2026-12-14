@@ -4,6 +4,7 @@
 
 #include "ae_abi.h"
 #include "config.h"
+#include "isp_mod.h"
 
 /* controlled-field bits */
 enum {
@@ -17,9 +18,16 @@ enum {
     TF_TOL       = 1u << 14, TF_STRATEGY = 1u << 15,
     TF_REX_VALID = 1u << 16,
     TF_HIST_SLOPE = 1u << 17, TF_MAX_HIST_OFS = 1u << 18,
-    TF_NBITS     = 19,
-    TF_ALL       = (1u << 19) - 1
+    /* 1.2.0 manual exposure: enOpType + stManual (op type and value per component) */
+    TF_OP_TYPE   = 1u << 19,
+    TF_ME_EXP_OP = 1u << 20, TF_ME_EXP   = 1u << 21,
+    TF_ME_AG_OP  = 1u << 22, TF_ME_AG    = 1u << 23,
+    TF_ME_DG_OP  = 1u << 24, TF_ME_DG    = 1u << 25,
+    TF_ME_IDG_OP = 1u << 26, TF_ME_IDG   = 1u << 27,
+    TF_NBITS     = 28,
+    TF_ALL       = (1u << 28) - 1
 };
+#define TF_MANUAL_ALL (TF_OP_TYPE | TF_ME_EXP_OP | TF_ME_EXP | TF_ME_AG_OP | TF_ME_AG | TF_ME_DG_OP | TF_ME_DG | TF_ME_IDG_OP | TF_ME_IDG)
 
 /* generic per-field access (table in ae_logic.c) */
 const char *ae_field_name(unsigned bit);
@@ -33,6 +41,7 @@ typedef struct {
     long  taken_at;       /* wall clock */
     int   valid;
     char  source[16];     /* "live" | "file" */
+    isp_vals_t isp;       /* robcat's values of the controlled ISP-module fields (read lazily) */
 } ae_snapshot_t;
 
 typedef struct {
@@ -40,19 +49,24 @@ typedef struct {
     HI_U32 exp_max, exp_min, ag_max, dg_max, idg_max, sg_max, gain_th;
     HI_U32 ae_mode, af_en, af_freq, af_mode, comp, evbias, speed, tol, strategy, rex_valid;
     HI_U32 hist_slope, max_hist_ofs;
+    HI_U32 op_type, me_exp_op, me_exp, me_ag_op, me_ag, me_dg_op, me_dg, me_idg_op, me_idg;
     HI_U32 exp_eff;                 /* shutter limit (us) the AE can really reach with this target */
     int    route_ctl;               /* 1: route below is enforced */
     ISP_AE_ROUTE_EX_S route;
     HI_U32 exp_max_req;             /* what the config asked for (before antiflicker/fps adjust) */
     char   note[600];               /* human readable adjustments */
+    isp_target_t isp;               /* ISP modules (NR, DPC, sharpen) */
 } ae_target_t;
 
 /* Build the target from config + robcat snapshot + nominal fps (x100) and Lines500ms
  * (both from Query in fixfps mode; 0 = unknown -> 2500 / AE_DEFAULT_LINES500). */
 int  ae_build_target(const ae_cfg_t *cfg, const ae_snapshot_t *orig, HI_U32 fps_x100, HI_U32 lines500,
                      ae_target_t *t, char *err, size_t n);
-/* Target that puts `mask` fields (and the route if route_ctl) back to the snapshot values. */
-void ae_target_restore(const ae_snapshot_t *orig, unsigned mask, int route_ctl, ae_target_t *t);
+/* Target that puts `mask` fields (and the route if route_ctl, and the ISP fields in isp_mask
+ * that the snapshot knows) back to the snapshot values. */
+void ae_target_restore(const ae_snapshot_t *orig, unsigned mask, int route_ctl, unsigned isp_mask, ae_target_t *t);
+/* longest exposure (us) the sensor can integrate (65533 lines) for a Lines500ms value */
+HI_U32 ae_sensor_max_exp_us(HI_U32 lines500);
 /* Copy the controlled fields of t into e (Get -> modify -> Set). */
 void ae_apply_exp(ISP_EXPOSURE_ATTR_S *e, const ae_target_t *t);
 /* Number of controlled fields where cur differs from t; desc gets "name old->new, ..." */
@@ -95,11 +109,14 @@ typedef struct {
     HI_U32   v[TF_NBITS][AE_HIST_VALS];
     unsigned nr;
     ISP_AE_ROUTE_EX_S r[AE_HIST_ROUTES];
+    unsigned in[IF_N];              /* ISP module fields */
+    HI_U32   iv[IF_N][AE_HIST_VALS];
 } ae_history_t;
 /* masked fields (+ route if route_ctl) whose value differs from robcat's (orig may be NULL) */
 void ae_hist_add(ae_history_t *h, const ae_target_t *t, const ae_snapshot_t *orig);
 int  ae_hist_has(const ae_history_t *h, unsigned bit, HI_U32 v);
 int  ae_hist_has_route(const ae_history_t *h, const ISP_AE_ROUTE_EX_S *r);
+int  ae_hist_has_isp(const ae_history_t *h, int f, HI_U32 v);
 /* Start-up baseline: a live value that aetuner itself wrote earlier in this boot (it is
  * in the history) and that differs from ref is pollution -> take ref's value.
  * Returns the number of corrected items; desc lists them. */

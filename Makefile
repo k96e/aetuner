@@ -2,6 +2,7 @@
 #
 #   make            -> build/aetuner build/aeprobe build/aetuner-mock (+ stripped copies in bin/)
 #   make test       -> unit tests + qemu integration tests (needs qemu-arm, curl, python3)
+#   make native-test -> the same with the host gcc (no ARM toolchain / rootfs / qemu)
 #   make abicheck   -> compile-time check of SDK headers vs device-derived offsets (needs SDK_INC)
 #
 # CC must produce uClibc 0.9.33.2 binaries.  The reference build uses the
@@ -24,7 +25,7 @@ LDFLAGS += -Wl,--gc-sections -Wl,-rpath,/app/lib -Wl,--enable-new-dtags
 # the others, so the executable must carry all of them (no --as-needed).
 MPILIBS  = -L$(CURDIR)/toolchain/sysroot/linkabs -Wl,--no-as-needed -l_hiae -lisp -lmpi -l_hidefog -lVoiceEngine -lupvqe -ldnvqe -lm -lpthread -ldl
 
-COMMON   = src/util.c src/config.c src/ae_logic.c src/isp_proc.c
+COMMON   = src/util.c src/config.c src/ae_logic.c src/isp_proc.c src/isp_mod.c
 TUNER    = src/aetuner.c src/http.c src/backends.c src/be_mock.c $(COMMON)
 HDRS     = $(wildcard src/*.h)
 
@@ -42,8 +43,8 @@ build/aeprobe: src/aeprobe.c src/be_mpi.c src/vreg_map.c $(COMMON) $(HDRS) | bui
 build/aetuner-mock: $(TUNER) $(HDRS) | build
 	$(CC) $(CFLAGS) -DAE_NO_MPI -DAE_NO_VREG -o $@ $(TUNER) $(LDFLAGS)
 
-build/ae_unittest: tests/unittest.c src/ae_logic.c src/config.c src/util.c src/isp_proc.c $(HDRS) | build
-	$(CC) $(CFLAGS) -DAE_NO_MPI -DAE_NO_VREG -o $@ tests/unittest.c src/ae_logic.c src/config.c src/util.c src/isp_proc.c $(LDFLAGS)
+build/ae_unittest: tests/unittest.c $(COMMON) $(HDRS) | build
+	$(CC) $(CFLAGS) -DAE_NO_MPI -DAE_NO_VREG -o $@ tests/unittest.c $(COMMON) $(LDFLAGS)
 
 bin: build/aetuner build/aeprobe build/aetuner-mock
 	mkdir -p bin
@@ -60,7 +61,19 @@ test: all build/ae_unittest
 	qemu-arm -L $(ROOTFS) build/ae_unittest tests/proc_umap_isp.txt
 	python3 -I tests/qemu_integration.py --rootfs $(ROOTFS) --bin bin
 
+# host build (gcc of the build machine, no rootfs / qemu needed): unit tests + mock daemon
+# + the integration tests that do not need the ARM binaries
+HOSTCC     ?= gcc
+HOSTCFLAGS  = -O2 -std=gnu99 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
+              -fno-strict-aliasing -fno-short-enums -Isrc -DAE_NO_MPI -DAE_NO_VREG
+native-test:
+	mkdir -p build/host/bin
+	$(HOSTCC) $(HOSTCFLAGS) -o build/host/ae_unittest tests/unittest.c $(COMMON)
+	$(HOSTCC) $(HOSTCFLAGS) -o build/host/bin/aetuner-mock $(TUNER)
+	build/host/ae_unittest tests/proc_umap_isp.txt
+	python3 -I tests/qemu_integration.py --native --bin build/host/bin
+
 clean:
 	rm -rf build bin
 
-.PHONY: all bin test clean abicheck
+.PHONY: all bin test clean abicheck native-test

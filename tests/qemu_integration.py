@@ -2,15 +2,20 @@
 """qemu-arm integration tests for aetuner / aetuner-mock / aeprobe (handoff 6.2).
 
 python3 -I tests/qemu_integration.py --rootfs <qemu root with lib/ app/> --bin bin
+python3 -I tests/qemu_integration.py --native --bin build/host/bin   (host-built aetuner-mock, no qemu;
+                                                                       section 5 needs the ARM binaries and is skipped)
 """
 import argparse, json, os, signal, subprocess, sys, tempfile, time, urllib.request, urllib.error
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--rootfs", required=True)
+ap.add_argument("--rootfs")
+ap.add_argument("--native", action="store_true", help="run host binaries directly (no qemu-arm)")
 ap.add_argument("--bin", default="bin")
 ap.add_argument("--port", type=int, default=18899)
 args = ap.parse_args()
-QEMU = ["qemu-arm", "-L", args.rootfs]
+if not args.native and not args.rootfs:
+    ap.error("--rootfs is required (or --native)")
+QEMU = [] if args.native else ["qemu-arm", "-L", args.rootfs]
 BIN = os.path.abspath(args.bin)
 W = tempfile.mkdtemp(prefix="aetuner_it_")
 PASS = FAIL = 0
@@ -312,20 +317,99 @@ check("baseline corrected from state" in log and "antiflicker_en 0->1" in log, "
 check(os.path.exists(os.path.join(W, "race.conf.orig")), "orig_file re-written from the resolved baseline")
 stop(p)
 
-print("== 5. full aetuner binary: mock backend works, mpi/vreg fail gracefully in qemu")
-rc, out = run([os.path.join(BIN, "aetuner"), "--backend", "mock", "-c", conf, "--lock", os.path.join(W, "lock3"), "--once", "--dry-run"])
-check(rc == 0 and "DRY-RUN" in out, "aetuner --backend mock --dry-run --once (MPI libs loaded fine)")
-t0 = time.time()
-rc, out = run([os.path.join(BIN, "aetuner"), "-c", conf, "--lock", os.path.join(W, "lock3"), "--once"], timeout=30)
-check(rc == 2 and "/dev/isp_dev not accessible" in out and time.time() - t0 < 10, "aetuner (mpi) without /dev/isp_dev -> exit 2 quickly")
-rc, out = run([os.path.join(BIN, "aetuner"), "-c", conf, "--lock", os.path.join(W, "lock3"), "--backend", "vreg", "--once"], timeout=30)
-check(rc == 2 and "cannot locate" in out, "aetuner --backend vreg -> exit 2")
-rc, out = run([os.path.join(BIN, "aetuner"), "-c", conf, "--lock", os.path.join(W, "lock3"), "-p", "18897"], timeout=30)
-check(rc == 2, "aetuner daemon (mpi) exits 2, no hang")
-rc, out = run([os.path.join(BIN, "aeprobe"), "--samples", "0"], timeout=30)
-check(rc == 1 and "PROBE: FAIL" in out, "aeprobe in qemu: reports FAIL, exits 1, no crash")
-rc, out = run([os.path.join(BIN, "aetuner"), "--version"])
-check(rc == 0 and "mpi vreg mock" in out, "aetuner --version lists backends")
+print("== 6. 1.2.0: long exposure, manual exposure, ISP modules (NR / DPC / sharpen)")
+M6 = os.path.join(W, "mock6.state")
+E6 = {"AETUNER_MOCK_STATE": M6}
+conf = write_conf("v12.conf", ae_mode="slowshutter", slow_exp_max_us=2000000, antiflicker_en=0, mock_revert_s=2,
+                  isp_watch_interval_ms=500)
+p, logf = start("aetuner-mock", conf, env=E6)
+st = http("GET", "/api/status")[1]
+check(st["range_max_us"] == 1939994 and "clamped to 1939994 us (65533 lines" in st["target"]["note"],
+      "slow_exp_max_us 2000000 clamped to the sensor limit 65533 lines = %d us" % st["range_max_us"])
+check(st.get("sensor_max_exp_us") == 1939994, "status: sensor_max_exp_us")
+check(http("POST", "/api/config", "slow_exp_max_us=2000001&persist=0")[0] == 400, "slow_exp_max_us above 2000000 rejected")
+check(http("POST", "/api/config", "me_again=500&persist=0")[0] == 400, "me_again below 1024 rejected")
+s_, r_ = http("POST", "/api/config", "sharpen_texture=auto&sharpen_edge=10&persist=0")[:2]
+check(s_ == 400 and "sharpen" in r_["error"], "sharpen_texture=auto mixed with a number rejected")
+
+s_, r_ = http("POST", "/api/config", "exp_op=manual&me_exp_us=1500000&me_again=31744&persist=0")[:2]
+check(s_ == 200 and r_["applied"], "manual exposure 1.5 s / again 31744 applied")
+st = wait_for(lambda: (lambda d: d if d.get("manual_ok") == 1 else None)(http("GET", "/api/status")[1]), 10)
+check(st is not None and abs(st["exp_time_us"] - 1500000) < 100 and st["again"] == 31744 and st["op_type"] == "manual",
+      "manual_ok=1: Query %s us, again %s" % (st and st["exp_time_us"], st and st["again"]))
+check(st is not None and st["fps"] < 1.0, "slow shutter frame extended (%.2f fps)" % (st["fps"] if st else 0))
+time.sleep(2.5)    # robcat revert (SetDayParam) in between: manual fields untouched by robcat, route re-applied
+st = http("GET", "/api/status")[1]
+check(st["op_type"] == "manual" and st["manual"]["exp_us"] == 1500000, "manual still active after a robcat revert")
+s_, r_ = http("POST", "/api/config", "ae_mode=fixfps&me_exp_us=100000&persist=0")[:2]
+check(s_ == 200 and "fixfps: the sensor cannot expose longer than one frame" in r_["target"]["note"], "fixfps + 100 ms manual: note")
+st = wait_for(lambda: (lambda d: d if d.get("manual_ok") == 0 else None)(http("GET", "/api/status")[1]), 10)
+check(st is not None and "fixfps" in st["manual_msg"] and st["exp_time_us"] < 40000,
+      "manual_ok=0 in fixfps: %s" % (st and st["manual_msg"]))
+s_, r_ = http("POST", "/api/config", "exp_op=auto&ae_mode=slowshutter&me_exp_us=keep&me_again=keep&persist=0")[:2]
+st = http("GET", "/api/status")[1]
+check(s_ == 200 and st["op_type"] == "auto", "exp_op=auto: back to AE")
+
+s_, r_ = http("POST", "/api/config", "nr_thresh=8&dpc_dynamic=0&sharpen_texture=20&sharpen_edge=30&bayer_sharpen_enable=0&persist=0")[:2]
+check(s_ == 200 and r_["target"]["isp"]["mask"] != 0, "ISP targets accepted: " + json.dumps(r_["target"]["isp"]))
+isp = http("GET", "/api/isp")[1]
+check(isp["nr"]["enOpType"] == 1 and isp["nr"]["stManual"]["u8Thresh"] == 8, "NR manual, thresh 8")
+check(isp["dp"]["stDynamicAttr"]["bEnable"] == 0 and isp["dp"]["stStaticAttr"]["u16BrightCount"] == 3,
+      "dynamic DPC off, static DPC table untouched")
+check(isp["yuv_sharpen"]["enOpType"] == 1 and isp["yuv_sharpen"]["stManual"]["u8TextureSt"] == 20 and
+      isp["yuv_sharpen"]["stManual"]["u8EdgeSt"] == 30, "YUV sharpen manual 20/30")
+check(isp["bayer_sharpen"]["bEnable"] == 0, "Bayer sharpen off")
+st = wait_for(lambda: (lambda d: d if d["isp"]["dp"]["overwrites"] >= 1 else None)(http("GET", "/api/status")[1]), 8)
+check(st is not None and st["isp"]["dp"]["live"]["dpc_dynamic"] == 0 or
+      wait_for(lambda: http("GET", "/api/status")[1]["isp"]["dp"]["live"]["dpc_dynamic"] == 0, 3),
+      "robcat's SetDayParam re-enabled dynamic DPC -> re-applied")
+check(st is not None and st["isp"]["baseline"].get("dpc_dynamic") == 1 and st["isp"]["baseline"].get("nr_thresh") == 40,
+      "ISP restore baseline = robcat's values")
+stop(p)
+log = open(logf).read()
+check("restored robcat values (exit)" in log and "isp=0x" in log, "exit: ISP modules restored")
+rc, out = run([os.path.join(BIN, "aetuner-mock"), "-c", conf, "--lock", os.path.join(W, "lock6"), "--once", "--dry-run",
+               "--set", "nr_thresh=auto", "--set", "dpc_dynamic=1", "--set", "sharpen_texture=keep", "--set", "sharpen_edge=keep",
+               "--set", "bayer_sharpen_enable=1"], env=E6)
+check(rc == 0 and "DRY-RUN HI_MPI_ISP_Set" not in out,
+      "after exit the shared mock ISP has robcat's NR / DPC / Bayer sharpen values again")
+
+# P0-3 for the ISP: an earlier run left dpc_dynamic=0 in the ISP; the state file knows robcat's 1
+rc, out = run([os.path.join(BIN, "aetuner-mock"), "-c", conf, "--lock", os.path.join(W, "lock6"), "--once",
+               "--set", "dpc_dynamic=0", "--set", "mock_revert_s=0"], env=E6)
+check(rc == 0 and "RESULT: OK" in out, "--once dpc_dynamic=0")
+p, logf = start("aetuner-mock", conf, "--set", "dpc_dynamic=0", "--set", "mock_revert_s=0", env=E6)
+st = http("GET", "/api/status")[1]
+log = open(logf).read()
+check(st["isp"]["baseline"].get("dpc_dynamic") == 1 and "baseline corrected from state: dpc_dynamic 0->1" in log,
+      "polluted live dpc_dynamic=0 corrected to robcat's 1 from the state file")
+stop(p)
+
+# fault injection: one module with a larger device struct, one without MPI
+rc, out = run([os.path.join(BIN, "aetuner-mock"), "-c", conf, "--lock", os.path.join(W, "lock6"), "--once",
+               "--set", "mock_revert_s=0", "--set", "nr_thresh=9", "--set", "sharpen_texture=11", "--set", "dpc_dynamic=0"],
+              env={"AETUNER_MOCK_ISP_ABI": "yuv_sharpen", "AETUNER_MOCK_ISP_NOSYS": "dp"})
+check(rc == 1 and "RESULT: PARTIAL" in out and "yuv_sharpen not applied" in out and "wrote past 384 bytes" in out and
+      "dp not applied" in out and "nr not applied" not in out,
+      "guarded Get: oversized struct and missing MPI disable only their module (exit 1, PARTIAL)")
+
+if args.native:
+    print("== 5. skipped (--native: needs the ARM binaries)")
+else:
+  print("== 5. full aetuner binary: mock backend works, mpi/vreg fail gracefully in qemu")
+  rc, out = run([os.path.join(BIN, "aetuner"), "--backend", "mock", "-c", conf, "--lock", os.path.join(W, "lock3"), "--once", "--dry-run"])
+  check(rc == 0 and "DRY-RUN" in out, "aetuner --backend mock --dry-run --once (MPI libs loaded fine)")
+  t0 = time.time()
+  rc, out = run([os.path.join(BIN, "aetuner"), "-c", conf, "--lock", os.path.join(W, "lock3"), "--once"], timeout=30)
+  check(rc == 2 and "/dev/isp_dev not accessible" in out and time.time() - t0 < 10, "aetuner (mpi) without /dev/isp_dev -> exit 2 quickly")
+  rc, out = run([os.path.join(BIN, "aetuner"), "-c", conf, "--lock", os.path.join(W, "lock3"), "--backend", "vreg", "--once"], timeout=30)
+  check(rc == 2 and "cannot locate" in out, "aetuner --backend vreg -> exit 2")
+  rc, out = run([os.path.join(BIN, "aetuner"), "-c", conf, "--lock", os.path.join(W, "lock3"), "-p", "18897"], timeout=30)
+  check(rc == 2, "aetuner daemon (mpi) exits 2, no hang")
+  rc, out = run([os.path.join(BIN, "aeprobe"), "--samples", "0"], timeout=30)
+  check(rc == 1 and "PROBE: FAIL" in out, "aeprobe in qemu: reports FAIL, exits 1, no crash")
+  rc, out = run([os.path.join(BIN, "aetuner"), "--version"])
+  check(rc == 0 and "mpi vreg mock" in out, "aetuner --version lists backends")
 
 print("\nintegration: %d passed, %d failed  (work dir %s)" % (PASS, FAIL, W))
 sys.exit(1 if FAIL else 0)

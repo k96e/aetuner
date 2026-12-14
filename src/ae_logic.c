@@ -4,6 +4,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stddef.h>
+#include <stdarg.h>
 
 typedef unsigned long long u64;
 
@@ -49,6 +50,24 @@ HI_U32 ae_af_effective(HI_U32 range_max_us, HI_U32 freq, HI_U32 lines500)
     u64 k = lines * freq / L;
     if (k == 0) k = 1;
     return (HI_U32)(k * 1000000ull / (2u * freq));
+}
+
+HI_U32 ae_sensor_max_exp_us(HI_U32 lines500)
+{
+    u64 L = lines500 ? lines500 : AE_DEFAULT_LINES500;
+    return (HI_U32)((u64)AE_SNS_MAX_INT_LINES * 500000u / L);
+}
+
+static void note_add(ae_target_t *t, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+static void note_add(ae_target_t *t, const char *fmt, ...)
+{
+    size_t l = strlen(t->note);
+    if (l + 3 >= sizeof t->note) return;
+    if (l) { strcpy(t->note + l, "; "); l += 2; }
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(t->note + l, sizeof t->note - l, fmt, ap);
+    va_end(ap);
 }
 
 void ae_route_auto(HI_U32 exp_min, HI_U32 exp_max, HI_U32 ag, HI_U32 dg, HI_U32 idg,
@@ -270,6 +289,15 @@ int ae_build_target(const ae_cfg_t *cfg, const ae_snapshot_t *orig, HI_U32 fps_x
         emax = ae_af_quantize(req, af_freq, fps_x100, lines500, !slow, (int)cfg->fps_cap, &eff, t->note, sizeof t->note);
     else if (af_en)
         eff = ae_af_effective(emax, af_freq, lines500);
+    {   /* sensor limit: VMAX <= 0xFFFF lines, integration <= VMAX-2 (slow shutter only gets there) */
+        HI_U32 smax = ae_sensor_max_exp_us(lines500);
+        if (exp_ctl && emax > smax) {
+            note_add(t, "exp_max %u us above the sensor limit, clamped to %u us (%u lines x %.2f us)", emax, smax,
+                     AE_SNS_MAX_INT_LINES, 500000.0 / (lines500 ? lines500 : AE_DEFAULT_LINES500));
+            emax = smax;
+        }
+        if (eff > smax) eff = smax;
+    }
     t->exp_eff = eff;
     t->exp_max_req = req;
     if (exp_ctl) CTL(TF_EXP_MAX, exp_max, emax);
@@ -305,6 +333,46 @@ int ae_build_target(const ae_cfg_t *cfg, const ae_snapshot_t *orig, HI_U32 fps_x
     if (cfg->strategy != CFG_KEEP) CTL(TF_STRATEGY, strategy, cfg->strategy);
     if (cfg->hist_ratio_slope != CFG_KEEP) CTL(TF_HIST_SLOPE, hist_slope, cfg->hist_ratio_slope);
     if (cfg->max_hist_offset != CFG_KEEP) CTL(TF_MAX_HIST_OFS, max_hist_ofs, cfg->max_hist_offset);
+
+    /* manual exposure (enOpType + stManual) */
+    {
+        const ISP_ME_ATTR_S *om = &orig->exp.stManual;
+        HI_U32 op = cfg->exp_op == CFG_KEEP ? (HI_U32)orig->exp.enOpType : (HI_U32)cfg->exp_op;
+        if (cfg->exp_op != CFG_KEEP) CTL(TF_OP_TYPE, op_type, op); else t->op_type = op;
+        int nman = 0;
+#define ME(key, bop, bval, fop, fval, oop, oval) do { \
+            t->fop = (HI_U32)(oop); t->fval = (oval); \
+            if (cfg->key == CFG_AUTO) CTL(bop, fop, OP_TYPE_AUTO); \
+            else if (cfg->key != CFG_KEEP) { CTL(bop, fop, OP_TYPE_MANUAL); CTL(bval, fval, cfg->key); nman++; } \
+        } while (0)
+        ME(me_exp_us, TF_ME_EXP_OP, TF_ME_EXP, me_exp_op, me_exp, om->enExpTimeOpType, om->u32ExpTime);
+        ME(me_again, TF_ME_AG_OP, TF_ME_AG, me_ag_op, me_ag, om->enAGainOpType, om->u32AGain);
+        ME(me_dgain, TF_ME_DG_OP, TF_ME_DG, me_dg_op, me_dg, om->enDGainOpType, om->u32DGain);
+        ME(me_ispdgain, TF_ME_IDG_OP, TF_ME_IDG, me_idg_op, me_idg, om->enISPDGainOpType, om->u32ISPDGain);
+#undef ME
+        if (op == OP_TYPE_MANUAL && t->me_exp_op == OP_TYPE_MANUAL) {
+            HI_U32 smax = ae_sensor_max_exp_us(lines500);
+            if ((t->mask & TF_ME_EXP) && t->me_exp > smax) {
+                note_add(t, "me_exp_us %u above the sensor limit, clamped to %u us", t->me_exp, smax);
+                t->me_exp = smax;
+            }
+            if (!slow) {
+                HI_U32 fps = fps_x100 ? fps_x100 : 2500;
+                double L = lines500 ? (double)lines500 : (double)AE_DEFAULT_LINES500;
+                HI_U32 frame_us = (HI_U32)((L * 200.0 / fps - 2.0) * 500000.0 / L);
+                if (t->me_exp > frame_us)
+                    note_add(t, "fixfps: the sensor cannot expose longer than one frame (%u us at %.2f fps) - use ae_mode=slowshutter for a %u us manual exposure",
+                             frame_us, fps / 100.0, t->me_exp);
+            }
+            if (t->me_exp > t->exp_max)
+                note_add(t, "me_exp_us %u is above ExpTimeRange.Max %u: if the AE clamps the manual time to the range (status manual_ok=0), raise %s",
+                         t->me_exp, t->exp_max, slow ? "slow_exp_max_us" : "exp_max_us");
+        }
+        if (op != OP_TYPE_MANUAL && nman) note_add(t, "me_* values only take effect with exp_op=manual");
+    }
+
+    /* ISP modules */
+    isp_build_target(cfg, &t->isp);
 
     /* route */
     switch (cfg->route_mode) {
@@ -368,6 +436,11 @@ static const fdesc_t FIELDS[TF_NBITS] = {
     FD(TF_TOL, "tolerance", tol),                 FD(TF_STRATEGY, "strategy", strategy),
     FD(TF_REX_VALID, "route_ex_valid", rex_valid), FD(TF_HIST_SLOPE, "hist_ratio_slope", hist_slope),
     FD(TF_MAX_HIST_OFS, "max_hist_offset", max_hist_ofs),
+    FD(TF_OP_TYPE, "exp_op", op_type),
+    FD(TF_ME_EXP_OP, "me_exp_op", me_exp_op),         FD(TF_ME_EXP, "me_exp_us", me_exp),
+    FD(TF_ME_AG_OP, "me_again_op", me_ag_op),         FD(TF_ME_AG, "me_again", me_ag),
+    FD(TF_ME_DG_OP, "me_dgain_op", me_dg_op),         FD(TF_ME_DG, "me_dgain", me_dg),
+    FD(TF_ME_IDG_OP, "me_ispdgain_op", me_idg_op),    FD(TF_ME_IDG, "me_ispdgain", me_idg),
 };
 static int fidx(unsigned bit) { for (int i = 0; i < TF_NBITS; i++) if (FIELDS[i].bit == bit) return i; return -1; }
 static HI_U32 *tval(ae_target_t *t, int i) { return (HI_U32 *)((char *)t + FIELDS[i].toff); }
@@ -389,6 +462,11 @@ HI_U32 ae_field_get(const ISP_EXPOSURE_ATTR_S *e, unsigned bit)
     case TF_TOL: return a->u8Tolerance;                    case TF_STRATEGY: return (HI_U32)a->enAEStrategyMode;
     case TF_REX_VALID: return (HI_U32)e->bAERouteExValid;  case TF_HIST_SLOPE: return a->u16HistRatioSlope;
     case TF_MAX_HIST_OFS: return a->u8MaxHistOffset;
+    case TF_OP_TYPE: return (HI_U32)e->enOpType;
+    case TF_ME_EXP_OP: return (HI_U32)e->stManual.enExpTimeOpType;   case TF_ME_EXP: return e->stManual.u32ExpTime;
+    case TF_ME_AG_OP: return (HI_U32)e->stManual.enAGainOpType;      case TF_ME_AG: return e->stManual.u32AGain;
+    case TF_ME_DG_OP: return (HI_U32)e->stManual.enDGainOpType;      case TF_ME_DG: return e->stManual.u32DGain;
+    case TF_ME_IDG_OP: return (HI_U32)e->stManual.enISPDGainOpType;  case TF_ME_IDG: return e->stManual.u32ISPDGain;
     }
     return 0;
 }
@@ -407,10 +485,15 @@ void ae_field_set(ISP_EXPOSURE_ATTR_S *e, unsigned bit, HI_U32 v)
     case TF_TOL: a->u8Tolerance = (HI_U8)v; break;             case TF_STRATEGY: a->enAEStrategyMode = (ISP_AE_STRATEGY_E)v; break;
     case TF_REX_VALID: e->bAERouteExValid = (HI_BOOL)v; break; case TF_HIST_SLOPE: a->u16HistRatioSlope = (HI_U16)v; break;
     case TF_MAX_HIST_OFS: a->u8MaxHistOffset = (HI_U8)v; break;
+    case TF_OP_TYPE: e->enOpType = (ISP_OP_TYPE_E)v; break;
+    case TF_ME_EXP_OP: e->stManual.enExpTimeOpType = (ISP_OP_TYPE_E)v; break;   case TF_ME_EXP: e->stManual.u32ExpTime = v; break;
+    case TF_ME_AG_OP: e->stManual.enAGainOpType = (ISP_OP_TYPE_E)v; break;      case TF_ME_AG: e->stManual.u32AGain = v; break;
+    case TF_ME_DG_OP: e->stManual.enDGainOpType = (ISP_OP_TYPE_E)v; break;      case TF_ME_DG: e->stManual.u32DGain = v; break;
+    case TF_ME_IDG_OP: e->stManual.enISPDGainOpType = (ISP_OP_TYPE_E)v; break;  case TF_ME_IDG: e->stManual.u32ISPDGain = v; break;
     }
 }
 
-void ae_target_restore(const ae_snapshot_t *orig, unsigned mask, int route_ctl, ae_target_t *t)
+void ae_target_restore(const ae_snapshot_t *orig, unsigned mask, int route_ctl, unsigned isp_mask, ae_target_t *t)
 {
     memset(t, 0, sizeof *t);
     t->mask = mask & TF_ALL;
@@ -419,6 +502,8 @@ void ae_target_restore(const ae_snapshot_t *orig, unsigned mask, int route_ctl, 
     t->exp_eff = 0;
     t->route_ctl = route_ctl;
     t->route = orig->rex;
+    t->isp.mask = isp_mask & orig->isp.valid & IF_ALL;
+    memcpy(t->isp.v, orig->isp.v, sizeof t->isp.v);
     snprintf(t->note, sizeof t->note, "restore robcat snapshot (%s)", orig->source);
 }
 
@@ -623,7 +708,11 @@ void ae_target_to_json(const ae_target_t *t, sbuf_t *b)
               t->mask, t->exp_max, t->exp_max_req, t->exp_min, t->ag_max, t->dg_max, t->idg_max, t->sg_max, t->gain_th,
               t->ae_mode, t->exp_eff, t->af_en, t->af_freq, t->af_mode, t->route_ctl, rs);
     for (const char *p = t->note; *p; p++) if (*p != '"' && *p != '\\' && (unsigned char)*p >= 0x20) sb_put(b, p, 1);
-    sb_puts(b, "\"}");
+    sb_printf(b, "\",\"exp_op\":%u,\"me_exp_op\":%u,\"me_exp_us\":%u,\"me_again_op\":%u,\"me_again\":%u,\"me_dgain_op\":%u,"
+                 "\"me_dgain\":%u,\"me_ispdgain_op\":%u,\"me_ispdgain\":%u,\"isp\":",
+              t->op_type, t->me_exp_op, t->me_exp, t->me_ag_op, t->me_ag, t->me_dg_op, t->me_dg, t->me_idg_op, t->me_idg);
+    isp_target_to_json(&t->isp, b);
+    sb_puts(b, "}");
 }
 
 void ae_exp_to_text(const ISP_EXPOSURE_ATTR_S *e, sbuf_t *b, const char *p)
@@ -660,6 +749,14 @@ void ae_hist_add(ae_history_t *h, const ae_target_t *t, const ae_snapshot_t *ori
         if (h->n[i] < AE_HIST_VALS) h->v[i][h->n[i]++] = v;
         else { memmove(&h->v[i][0], &h->v[i][1], (AE_HIST_VALS - 1) * sizeof(HI_U32)); h->v[i][AE_HIST_VALS - 1] = v; }
     }
+    for (int f = 0; f < IF_N; f++) {
+        if (!(t->isp.mask & IF_BIT(f))) continue;
+        HI_U32 v = t->isp.v[f];
+        if (orig && (orig->isp.valid & IF_BIT(f)) && orig->isp.v[f] == v) continue;
+        if (ae_hist_has_isp(h, f, v)) continue;
+        if (h->in[f] < AE_HIST_VALS) h->iv[f][h->in[f]++] = v;
+        else { memmove(&h->iv[f][0], &h->iv[f][1], (AE_HIST_VALS - 1) * sizeof(HI_U32)); h->iv[f][AE_HIST_VALS - 1] = v; }
+    }
     if (t->route_ctl && !ae_hist_has_route(h, &t->route) && !(orig && orig->valid && !ae_route_diff(&orig->rex, &t->route))) {
         if (h->nr < AE_HIST_ROUTES) h->r[h->nr++] = t->route;
         else { memmove(&h->r[0], &h->r[1], (AE_HIST_ROUTES - 1) * sizeof h->r[0]); h->r[AE_HIST_ROUTES - 1] = t->route; }
@@ -671,6 +768,13 @@ int ae_hist_has(const ae_history_t *h, unsigned bit, HI_U32 v)
     int i = fidx(bit);
     if (i < 0) return 0;
     for (unsigned j = 0; j < h->n[i] && j < AE_HIST_VALS; j++) if (h->v[i][j] == v) return 1;
+    return 0;
+}
+
+int ae_hist_has_isp(const ae_history_t *h, int f, HI_U32 v)
+{
+    if (f < 0 || f >= IF_N) return 0;
+    for (unsigned j = 0; j < h->in[f] && j < AE_HIST_VALS; j++) if (h->iv[f][j] == v) return 1;
     return 0;
 }
 
@@ -722,6 +826,13 @@ int ae_state_save(const char *path, const ae_snapshot_t *bl, const ae_history_t 
         sb_puts(&b, "\n");
     }
     for (unsigned j = 0; j < h->nr; j++) { sb_puts(&b, "hist.route="); hex_out(&b, &h->r[j], sizeof h->r[j]); sb_puts(&b, "\n"); }
+    for (int f = 0; f < IF_N; f++) {
+        if (bl && (bl->isp.valid & IF_BIT(f))) sb_printf(&b, "isp.bl.%s=%u\n", isp_field_name(f), bl->isp.v[f]);
+        if (!h->in[f]) continue;
+        sb_printf(&b, "isp.hist.%s=", isp_field_name(f));
+        for (unsigned j = 0; j < h->in[f]; j++) sb_printf(&b, "%s%u", j ? "," : "", h->iv[f][j]);
+        sb_puts(&b, "\n");
+    }
     int r = b.oom ? -1 : write_file_atomic(path, b.p, b.len);
     sb_free(&b);
     return r;
@@ -740,6 +851,16 @@ int ae_state_load(const char *path, ae_snapshot_t *bl, ae_history_t *h, char *er
         if (!strncmp(l, "exp.raw=", 8)) { if (hex_in(l + 8, &bl->exp, sizeof bl->exp)) ERR("%s: bad exp.raw", path); got |= 1; }
         else if (!strncmp(l, "rex.raw=", 8)) { if (hex_in(l + 8, &bl->rex, sizeof bl->rex)) ERR("%s: bad rex.raw", path); got |= 2; }
         else if (!strncmp(l, "taken_at=", 9)) bl->taken_at = atol(l + 9);
+        else if (!strncmp(l, "isp.bl.", 7) || !strncmp(l, "isp.hist.", 9)) {
+            int bl_line = l[4] == 'b';
+            char *eq = strchr(l, '=');
+            if (!eq) continue;
+            *eq = 0;
+            int f = isp_field_by_name(l + (bl_line ? 7 : 9));
+            if (f < 0) continue;
+            if (bl_line) { bl->isp.v[f] = (HI_U32)strtoul(eq + 1, NULL, 0); bl->isp.valid |= IF_BIT(f); }
+            else for (char *v = strtok(eq + 1, ","); v && h->in[f] < AE_HIST_VALS; v = strtok(NULL, ",")) h->iv[f][h->in[f]++] = (HI_U32)strtoul(v, NULL, 0);
+        }
         else if (!strncmp(l, "hist.route=", 11)) {
             if (h->nr < AE_HIST_ROUTES && hex_in(l + 11, &h->r[h->nr], sizeof h->r[0]) == 0) h->nr++;
         } else if (!strncmp(l, "hist.", 5)) {

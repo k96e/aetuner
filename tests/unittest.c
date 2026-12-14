@@ -2,6 +2,7 @@
 #include "ae_logic.h"
 #include "config.h"
 #include "isp_proc.h"
+#include "isp_mod.h"
 #include "util.h"
 #include <stdio.h>
 #include <string.h>
@@ -230,7 +231,7 @@ static void test_target(void)
     x = s.exp;
     ae_apply_exp(&x, &t);
     ae_target_t rt;
-    ae_target_restore(&s, t.mask, 1, &rt);
+    ae_target_restore(&s, t.mask, 1, 0, &rt);
     ae_apply_exp(&x, &rt);
     T(!memcmp(&x, &s.exp, sizeof x), "restore round trip is byte exact");
     T(!ae_route_diff(&rt.route, &s.rex), "restore route = factory");
@@ -367,6 +368,198 @@ static void test_history(void)
     T(cfg_set(&c, "hold_ms", "0", e, sizeof e) == 0 && cfg_validate(&c, e, sizeof e) == 0, "hold_ms=0 allowed (tests)");
 }
 
+/* ---------------- 1.2.0 ---------------- */
+static void test_v12_exposure(void)
+{
+    ae_snapshot_t s;
+    ae_target_t t;
+    ae_cfg_t c;
+    char e[256];
+    device_snapshot(&s);
+    T(ae_sensor_max_exp_us(16890) == 1939994, "sensor max 65533 lines @16890 = %u", ae_sensor_max_exp_us(16890));
+    cfg_defaults(&c);
+    T(c.exp_op == CFG_KEEP && c.me_exp_us == CFG_KEEP && c.nr_thresh == CFG_KEEP && c.isp_watch_interval_ms == 3000, "1.2.0 defaults");
+    T(cfg_set(&c, "slow_exp_max_us", "2000000", e, sizeof e) == 0, "slow_exp_max_us 2 s accepted");
+    T(cfg_set(&c, "slow_exp_max_us", "2000001", e, sizeof e) != 0, "slow_exp_max_us > 2 s refused");
+    T(cfg_set(&c, "exp_max_us", "1500000", e, sizeof e) == 0, "exp_max_us 1.5 s accepted");
+    T(cfg_set(&c, "me_again", "1023", e, sizeof e) != 0 && cfg_set(&c, "me_again", "auto", e, sizeof e) == 0, "me_again range / auto");
+    T(cfg_set(&c, "exp_op", "bogus", e, sizeof e) != 0 && cfg_set(&c, "exp_op", "manual", e, sizeof e) == 0, "exp_op enum");
+
+    /* slow shutter: range max clamped to the sensor */
+    cfg_defaults(&c);
+    cfg_set(&c, "ae_mode", "slowshutter", e, sizeof e);
+    cfg_set(&c, "antiflicker_en", "0", e, sizeof e);
+    cfg_set(&c, "slow_exp_max_us", "2000000", e, sizeof e);
+    T(ae_build_target(&c, &s, 2500, 16890, &t, e, sizeof e) == 0, "slow target: %s", e);
+    T(t.exp_max == 1939994 && strstr(t.note, "clamped"), "slow exp_max clamped: %u (%s)", t.exp_max, t.note);
+
+    /* manual: exp_op=manual + numbers -> component op MANUAL + value; auto -> op AUTO */
+    cfg_set(&c, "exp_op", "manual", e, sizeof e);
+    cfg_set(&c, "me_exp_us", "1500000", e, sizeof e);
+    cfg_set(&c, "me_again", "31744", e, sizeof e);
+    cfg_set(&c, "me_dgain", "auto", e, sizeof e);
+    T(ae_build_target(&c, &s, 2500, 16890, &t, e, sizeof e) == 0, "manual target: %s", e);
+    T(t.op_type == OP_TYPE_MANUAL && (t.mask & TF_OP_TYPE) && t.me_exp_op == OP_TYPE_MANUAL && t.me_exp == 1500000 &&
+      t.me_ag_op == OP_TYPE_MANUAL && t.me_ag == 31744 && (t.mask & TF_ME_DG_OP) && t.me_dg_op == OP_TYPE_AUTO &&
+      !(t.mask & TF_ME_DG) && !(t.mask & TF_ME_IDG_OP), "manual mapping");
+    ISP_EXPOSURE_ATTR_S x = s.exp;
+    ae_apply_exp(&x, &t);
+    T(x.enOpType == OP_TYPE_MANUAL && x.stManual.u32ExpTime == 1500000 && x.stManual.enAGainOpType == OP_TYPE_MANUAL &&
+      x.stManual.u32AGain == 31744 && x.stManual.enDGainOpType == OP_TYPE_AUTO && x.stManual.u32DGain == 1024 &&
+      x.stManual.enISPDGainOpType == OP_TYPE_AUTO, "manual applied");
+    T(ae_validate_exp(&x, e, sizeof e) == 0, "manual struct passes the MPI checks: %s", e);
+    T(ae_exp_diff(&x, &t, NULL, 0) == 0 && ae_exp_diff(&s.exp, &t, e, sizeof e) > 0 && strstr(e, "me_exp_us 16384->1500000"), "manual diff: %s", e);
+    T(!strstr(t.note, "fixfps"), "no fixfps note in slow shutter");
+    /* fixfps: one frame */
+    cfg_set(&c, "ae_mode", "fixfps", e, sizeof e);
+    cfg_set(&c, "me_exp_us", "100000", e, sizeof e);
+    T(ae_build_target(&c, &s, 2500, 16890, &t, e, sizeof e) == 0 && strstr(t.note, "fixfps: the sensor cannot expose longer than one frame"),
+      "fixfps manual note: %s", t.note);
+    /* above the sensor */
+    cfg_set(&c, "ae_mode", "slowshutter", e, sizeof e);
+    cfg_set(&c, "me_exp_us", "2000000", e, sizeof e);
+    T(ae_build_target(&c, &s, 2500, 16890, &t, e, sizeof e) == 0 && t.me_exp == 1939994, "me_exp clamped %u", t.me_exp);
+    /* me_* without exp_op */
+    cfg_set(&c, "exp_op", "keep", e, sizeof e);
+    T(ae_build_target(&c, &s, 2500, 16890, &t, e, sizeof e) == 0 && strstr(t.note, "only take effect with exp_op=manual"), "me without op note");
+    /* restore of manual fields */
+    cfg_set(&c, "exp_op", "manual", e, sizeof e);
+    ae_build_target(&c, &s, 2500, 16890, &t, e, sizeof e);
+    ae_target_t rt;
+    ae_target_restore(&s, t.mask, 0, 0, &rt);
+    x = s.exp;
+    ae_apply_exp(&x, &t);
+    T(ae_exp_diff(&x, &rt, e, sizeof e) > 0 && strstr(e, "exp_op 1->0"), "restore puts enOpType back: %s", e);
+    ae_apply_exp(&x, &rt);
+    T(!memcmp(&x, &s.exp, sizeof x), "restore = robcat's struct");
+    T(ae_field_get(&x, TF_ME_EXP) == 16384 && !strcmp(ae_field_name(TF_ME_EXP), "me_exp_us"), "field table");
+}
+
+static void test_v12_isp(void)
+{
+    ae_cfg_t c;
+    char e[300];
+    isp_target_t t;
+    cfg_defaults(&c);
+    isp_build_target(&c, &t);
+    T(t.mask == 0, "ISP default: keep everything");
+    T(cfg_set(&c, "nr_thresh", "256", e, sizeof e) != 0, "nr_thresh range");
+    cfg_set(&c, "nr_thresh", "8", e, sizeof e);
+    cfg_set(&c, "dpc_dynamic", "0", e, sizeof e);
+    cfg_set(&c, "sharpen_edge", "30", e, sizeof e);
+    cfg_set(&c, "bayer_sharpen_enable", "0", e, sizeof e);
+    T(cfg_validate(&c, e, sizeof e) == 0, "valid: %s", e);
+    isp_build_target(&c, &t);
+    T(t.mask == (IF_BIT(IF_NR_OP) | IF_BIT(IF_NR_THRESH) | IF_BIT(IF_DP_DYN_EN) | IF_BIT(IF_YS_OP) | IF_BIT(IF_YS_EDGE) | IF_BIT(IF_BS_EN)),
+      "ISP mask 0x%x", t.mask);
+    T(t.v[IF_NR_OP] == OP_TYPE_MANUAL && t.v[IF_NR_THRESH] == 8 && t.v[IF_YS_OP] == OP_TYPE_MANUAL && t.v[IF_YS_EDGE] == 30 &&
+      t.v[IF_DP_DYN_EN] == 0 && t.v[IF_BS_EN] == 0, "ISP values");
+    cfg_set(&c, "sharpen_texture", "auto", e, sizeof e);
+    T(cfg_validate(&c, e, sizeof e) != 0, "texture auto + edge number refused");
+    cfg_set(&c, "sharpen_edge", "auto", e, sizeof e);
+    cfg_set(&c, "nr_thresh", "auto", e, sizeof e);
+    isp_build_target(&c, &t);
+    T((t.mask & IF_BIT(IF_YS_OP)) && t.v[IF_YS_OP] == OP_TYPE_AUTO && !(t.mask & IF_BIT(IF_YS_EDGE)) &&
+      (t.mask & IF_BIT(IF_NR_OP)) && t.v[IF_NR_OP] == OP_TYPE_AUTO && !(t.mask & IF_BIT(IF_NR_THRESH)), "auto -> op AUTO only");
+
+    /* apply / diff / validate on real structs */
+    static ISP_NR_ATTR_S nr;
+    static ISP_DP_ATTR_S dp;
+    static ISP_YUV_SHARPEN_ATTR_S ys;
+    memset(&nr, 0, sizeof nr); nr.bEnable = HI_TRUE; nr.stManual.u8Thresh = 40;
+    cfg_defaults(&c);
+    cfg_set(&c, "nr_thresh", "8", e, sizeof e);
+    cfg_set(&c, "dpc_dynamic", "0", e, sizeof e);
+    cfg_set(&c, "sharpen_texture", "20", e, sizeof e);
+    isp_build_target(&c, &t);
+    T(isp_diff(ISPM_NR, &nr, &t, e, sizeof e) == 2 && !strcmp(e, "nr_op 0->1, nr_thresh 40->8"), "NR diff: %s", e);
+    isp_apply(ISPM_NR, &nr, &t);
+    T(nr.enOpType == OP_TYPE_MANUAL && nr.stManual.u8Thresh == 8 && nr.bEnable && isp_diff(ISPM_NR, &nr, &t, NULL, 0) == 0, "NR apply");
+    memset(&dp, 0, sizeof dp); dp.stDynamicAttr.bEnable = HI_TRUE; dp.stStaticAttr.u16BrightCount = 2;
+    dp.stStaticAttr.au32BrightTable[0] = 0x10020; dp.stStaticAttr.au32BrightTable[1] = 0x30040;
+    isp_apply(ISPM_DP, &dp, &t);
+    T(dp.stDynamicAttr.bEnable == 0 && dp.stStaticAttr.u16BrightCount == 2 && dp.stStaticAttr.au32BrightTable[1] == 0x30040, "DP apply keeps static table");
+    T(isp_validate(ISPM_DP, &dp, e, sizeof e) == 0, "DP valid");
+    dp.stStaticAttr.au32BrightTable[5] = 0x4000000;
+    T(isp_validate(ISPM_DP, &dp, e, sizeof e) != 0, "DP table entry > 0x3FFFFFF refused");
+    memset(&ys, 0, sizeof ys); ys.bEnable = HI_TRUE;
+    isp_apply(ISPM_YSHP, &ys, &t);
+    T(ys.enOpType == OP_TYPE_MANUAL && ys.stManual.u8TextureSt == 20 && ys.stManual.u8EdgeSt == 0, "YUV sharpen apply");
+    ys.stManual.u8JagCtrl = 0x40;
+    T(isp_validate(ISPM_YSHP, &ys, e, sizeof e) != 0, "u8JagCtrl > 0x3F refused");
+    T(isp_field_by_name("dpc_dynamic") == IF_DP_DYN_EN && isp_field_mod(IF_YS_EDGE) == ISPM_YSHP &&
+      isp_mod_fields(ISPM_NR) == (IF_BIT(IF_NR_EN) | IF_BIT(IF_NR_OP) | IF_BIT(IF_NR_THRESH)), "field table");
+}
+
+/* guarded Get: fake MPIs */
+static int g_fake_mode;
+static int fake_get(int m, void *p)
+{
+    size_t sz = isp_mod_size(m);
+    if (g_fake_mode == 3) return ISP_E_NOSYS;
+    if (g_fake_mode == 4) return (int)0xA01C8003;
+    memset(p, 0, sz);
+    if (m == ISPM_NR) { ((ISP_NR_ATTR_S *)p)->bEnable = HI_TRUE; ((ISP_NR_ATTR_S *)p)->stManual.u8Thresh = 33; }
+    if (g_fake_mode == 1) memset((char *)p + sz, 0, 8);                      /* larger device struct */
+    if (g_fake_mode == 2 && m == ISPM_NR) memset(p, 0xA5, 4);                 /* bEnable = 0xA5A5A5A5 */
+    return 0;
+}
+static int fake_get_short(int m, void *p) { (void)m; memset(p, 0, 8); return 0; }   /* writes only 8 bytes */
+
+static void test_v12_guard(void)
+{
+    char e[300];
+    static ISP_YUV_SHARPEN_ATTR_S ys;
+    ISP_NR_ATTR_S nr;
+    g_fake_mode = 0;
+    T(isp_get_guarded(fake_get, ISPM_NR, &nr, 1, e, sizeof e) == 0 && nr.stManual.u8Thresh == 33 && nr.bEnable == 1, "guarded get ok");
+    g_fake_mode = 1;
+    T(isp_get_guarded(fake_get, ISPM_NR, &nr, 0, e, sizeof e) == ISP_E_ABI && strstr(e, "wrote past 28 bytes"), "overrun: %s", e);
+    g_fake_mode = 2;
+    T(isp_get_guarded(fake_get, ISPM_NR, &nr, 0, e, sizeof e) == ISP_E_ABI && strstr(e, "Set refuses"), "implausible: %s", e);
+    g_fake_mode = 3;
+    T(isp_get_guarded(fake_get, ISPM_NR, &nr, 1, e, sizeof e) == ISP_E_NOSYS, "nosys passed through");
+    T(isp_get_guarded(NULL, ISPM_NR, &nr, 1, e, sizeof e) == ISP_E_NOSYS, "no get -> nosys");
+    g_fake_mode = 4;
+    T(isp_get_guarded(fake_get, ISPM_NR, &nr, 1, e, sizeof e) == (int)0xA01C8003, "backend error passed through");
+    T(isp_get_guarded(fake_get_short, ISPM_YSHP, &ys, 1, e, sizeof e) == ISP_E_ABI && strstr(e, "did not write sharpen_texture"),
+      "probe: field never written: %s", e);
+}
+
+static void test_v12_state(void)
+{
+    ae_snapshot_t s, bl;
+    ae_history_t h, h2;
+    ae_target_t t;
+    ae_cfg_t c;
+    char e[256], path[64];
+    device_snapshot(&s);
+    s.isp.valid = IF_BIT(IF_DP_DYN_EN) | IF_BIT(IF_NR_THRESH);
+    s.isp.v[IF_DP_DYN_EN] = 1;
+    s.isp.v[IF_NR_THRESH] = 40;
+    memset(&h, 0, sizeof h);
+    cfg_defaults(&c);
+    cfg_set(&c, "dpc_dynamic", "0", e, sizeof e);
+    cfg_set(&c, "nr_thresh", "8", e, sizeof e);
+    cfg_set(&c, "exp_op", "manual", e, sizeof e);
+    cfg_set(&c, "me_exp_us", "500000", e, sizeof e);
+    ae_build_target(&c, &s, 2500, 16890, &t, e, sizeof e);
+    ae_hist_add(&h, &t, &s);
+    T(ae_hist_has_isp(&h, IF_DP_DYN_EN, 0) && ae_hist_has_isp(&h, IF_NR_THRESH, 8) && !ae_hist_has_isp(&h, IF_DP_DYN_EN, 1), "ISP history");
+    T(ae_hist_has(&h, TF_ME_EXP, 500000) && ae_hist_has(&h, TF_OP_TYPE, OP_TYPE_MANUAL), "manual history");
+    snprintf(path, sizeof path, "/tmp/ae_ut_state.%d", (int)getpid());
+    T(ae_state_save(path, &s, &h) == 0, "state save");
+    memset(&bl, 0, sizeof bl);
+    T(ae_state_load(path, &bl, &h2, e, sizeof e) == 0, "state load: %s", e);
+    unlink(path);
+    T(bl.isp.valid == s.isp.valid && bl.isp.v[IF_DP_DYN_EN] == 1 && bl.isp.v[IF_NR_THRESH] == 40, "ISP baseline round trip");
+    T(ae_hist_has_isp(&h2, IF_DP_DYN_EN, 0) && ae_hist_has_isp(&h2, IF_NR_THRESH, 8) && ae_hist_has(&h2, TF_ME_EXP, 500000), "history round trip");
+    T(bl.exp.enOpType == s.exp.enOpType && bl.exp.stManual.u32ExpTime == 16384, "manual baseline round trip");
+    ae_target_t rt;
+    ae_target_restore(&s, 0, 0, IF_ALL, &rt);
+    T(rt.isp.mask == s.isp.valid && rt.isp.v[IF_DP_DYN_EN] == 1, "restore only known ISP fields");
+}
+
 int main(int argc, char **argv)
 {
     log_init(NULL, 0, 0);
@@ -378,6 +571,10 @@ int main(int argc, char **argv)
     test_config();
     test_snapshot();
     test_history();
+    test_v12_exposure();
+    test_v12_isp();
+    test_v12_guard();
+    test_v12_state();
     printf("unittest: %d checks, %d failed\n", g_n, g_f);
     return g_f ? 1 : 0;
 }

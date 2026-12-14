@@ -16,6 +16,10 @@ struct ae_backend {
     int  (*query)(ISP_EXP_INFO_S *);
     /* optional: called periodically by the main loop (mock uses it to emulate robcat) */
     void (*tick)(long long now_ms);
+    /* optional (1.2.0): ISP modules, m = ISPM_* (isp_mod.h); the struct is the module's MPI struct.
+     * NULL = not supported by this backend.  Return ISP_E_NOSYS if the MPI is missing. */
+    int  (*isp_get)(int m, void *p);
+    int  (*isp_set)(int m, const void *p);
 };
 
 /* return values: 0 = OK, otherwise HI_ERR_* (u32 cast to int) or -errno */

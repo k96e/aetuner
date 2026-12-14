@@ -9,10 +9,16 @@
  * query() emulates the AE result for a fixed dark scene by walking the route, with the
  * device's shutter quantisation (Lines500ms 16890; floor to whole lines, then floor to
  * whole flicker half-periods; fixfps: at most VMAX-2 lines).
- * AETUNER_MOCK_STATE=<file>: share the mock ISP state between processes (tests only). */
+ * AETUNER_MOCK_STATE=<file>: share the mock ISP state between processes (tests only).
+ * 1.2.0: manual exposure (enOpType/stManual) is honoured by query(); slow shutter is
+ * limited to VMAX 0xFFFF (65533 lines); ISP modules NR / DP / YUV sharpen / Bayer sharpen
+ * with robcat's SetDayParam resetting sharpen + dynamic DPC.  Fault injection:
+ *   AETUNER_MOCK_ISP_ABI=<module>    its Get writes 64 bytes past sizeof (layout mismatch)
+ *   AETUNER_MOCK_ISP_NOSYS=<module>  its MPIs are missing (symbol not in libisp.so) */
 #ifndef AE_NO_MOCK
 #include "backend.h"
 #include "ae_logic.h"
+#include "isp_mod.h"
 #include "util.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,6 +39,16 @@ static ISP_AE_ROUTE_EX_S   m_race_rex;
 static unsigned m_races_done;
 #define MOCK_L500 16890u                     /* device: Lines500ms at 25 fps */
 static const char *m_state_path;
+static ISP_NR_ATTR_S            m_nr;
+static ISP_DP_ATTR_S            m_dp;
+static ISP_YUV_SHARPEN_ATTR_S   m_ys;
+static ISP_BAYER_SHARPEN_ATTR_S m_bs;
+static unsigned m_isp_sets;
+static void *isp_ptr(int m)
+{
+    switch (m) { case ISPM_NR: return &m_nr; case ISPM_DP: return &m_dp; case ISPM_YSHP: return &m_ys; case ISPM_BSHP: return &m_bs; }
+    return NULL;
+}
 
 /* ---- optional cross-process state (tests: a second aetuner = "robcat") ---- */
 #define MOCK_MAGIC 0x4d4f434bu
@@ -44,7 +60,14 @@ static void state_load(void)
     unsigned mg = 0;
     ISP_EXPOSURE_ATTR_S e; ISP_AE_ROUTE_EX_S x; ISP_AE_ROUTE_S r;
     if (fread(&mg, sizeof mg, 1, f) == 1 && mg == MOCK_MAGIC && fread(&e, sizeof e, 1, f) == 1 &&
-        fread(&x, sizeof x, 1, f) == 1 && fread(&r, sizeof r, 1, f) == 1) { m_exp = e; m_rex = x; m_route = r; }
+        fread(&x, sizeof x, 1, f) == 1 && fread(&r, sizeof r, 1, f) == 1) {
+        m_exp = e; m_rex = x; m_route = r;
+        for (int m = 0; m < ISPM_N; m++) {
+            unsigned char tmp[sizeof(ISP_DP_ATTR_S)];
+            if (fread(tmp, isp_mod_size(m), 1, f) != 1) break;
+            memcpy(isp_ptr(m), tmp, isp_mod_size(m));
+        }
+    }
     fclose(f);
 }
 static void state_save(void)
@@ -57,6 +80,7 @@ static void state_save(void)
     unsigned mg = MOCK_MAGIC;
     int ok = fwrite(&mg, sizeof mg, 1, f) == 1 && fwrite(&m_exp, sizeof m_exp, 1, f) == 1 &&
              fwrite(&m_rex, sizeof m_rex, 1, f) == 1 && fwrite(&m_route, sizeof m_route, 1, f) == 1;
+    for (int m = 0; ok && m < ISPM_N; m++) ok = fwrite(isp_ptr(m), isp_mod_size(m), 1, f) == 1;
     if (fclose(f) || !ok) { unlink(tmp); return; }
     rename(tmp, m_state_path);
 }
@@ -87,6 +111,40 @@ static void robcat_day_param(void)
     a->u8MaxHistOffset = 16;
     a->u8Compensation = 68;
     factory_route(&m_rex);
+    /* SetDayParam also rewrites sharpen and defect pixel correction (Get/Set{DP,Sharpen,
+     * YuvSharpen}Attr in ROBCAT_ANALYSIS.md); NR is not touched by robcat */
+    m_dp.stDynamicAttr.bEnable = HI_TRUE;
+    m_ys.bEnable = HI_TRUE;
+    m_ys.enOpType = OP_TYPE_AUTO;
+    m_bs.bEnable = HI_TRUE;
+}
+
+static void isp_init(void)
+{
+    memset(&m_nr, 0, sizeof m_nr);
+    m_nr.bEnable = HI_TRUE; m_nr.enOpType = OP_TYPE_AUTO;
+    m_nr.stManual.u8Thresh = 40;
+    for (int i = 0; i < ISP_AUTO_STENGTH_NUM; i++) m_nr.stAuto.au8Thresh[i] = (HI_U8)(20 + 10 * i);
+    memset(&m_dp, 0, sizeof m_dp);
+    m_dp.stDynamicAttr.bEnable = HI_TRUE;
+    m_dp.stDynamicAttr.u16Slope = 0x2c; m_dp.stDynamicAttr.u16Thresh = 0x40;
+    m_dp.stDynamicAttr.u16LineThresh = 0x54; m_dp.stDynamicAttr.u16HpThresh = 0x60;
+    m_dp.stDynamicAttr.u8BlendRatio = 0;
+    m_dp.stStaticAttr.u16BrightCount = 3;
+    m_dp.stStaticAttr.au32BrightTable[0] = (10u << 16) | 20; m_dp.stStaticAttr.au32BrightTable[1] = (300u << 16) | 400;
+    m_dp.stStaticAttr.au32BrightTable[2] = (1000u << 16) | 1500;
+    memset(&m_ys, 0, sizeof m_ys);
+    m_ys.bEnable = HI_TRUE; m_ys.enOpType = OP_TYPE_AUTO;
+    m_ys.stManual.u8TextureSt = 48; m_ys.stManual.u8EdgeSt = 64; m_ys.stManual.u8OverShoot = 64; m_ys.stManual.u8UnderShoot = 64;
+    m_ys.stManual.u8JagCtrl = 16;
+    for (int i = 0; i < ISP_AUTO_STENGTH_NUM; i++) {
+        m_ys.stAuto.au8TextureSt[i] = (HI_U8)(64 - 3 * i); m_ys.stAuto.au8EdgeSt[i] = (HI_U8)(80 - 3 * i);
+        m_ys.stAuto.au8JagCtrl[i] = 16;
+    }
+    memset(&m_bs, 0, sizeof m_bs);
+    m_bs.bEnable = HI_TRUE; m_bs.enShpAlgSel = SHARPEN_TYPE; m_bs.enOpType = OP_TYPE_AUTO;
+    m_bs.stManual.stShp.u8SharpenD = 64; m_bs.stManual.stShp.u8SharpenUd = 64; m_bs.stManual.stShp.u16LumaThd = 0x80;
+    for (int i = 0; i < ISP_AUTO_STENGTH_NUM; i++) m_bs.stAuto.astShp[i].u16LumaThd = 0x80;
 }
 
 static void mock_init(void)
@@ -116,6 +174,7 @@ static void mock_init(void)
     memset(a->au8Weight, 1, sizeof a->au8Weight);
     factory_route(&m_rex);
     memset(&m_route, 0, sizeof m_route);
+    isp_init();
     const char *s = getenv("AETUNER_MOCK_NEED");
     if (s && atof(s) > 0) m_need = atof(s);
     s = getenv("AETUNER_MOCK_REVERT_S");      /* test harness: emulate robcat reverts */
@@ -191,6 +250,7 @@ static double limit_lines(double t_us, const ISP_AE_ATTR_S *a, int slow)
     double lines = (double)(long long)(t_us * L / 500000.0);             /* floor to lines */
     double vmax = L * 2.0 / 25.0;                                        /* 25 fps frame */
     if (!slow && lines > (double)(long long)vmax - 2) lines = (double)(long long)vmax - 2;
+    if (lines > AE_SNS_MAX_INT_LINES) lines = AE_SNS_MAX_INT_LINES;      /* VMAX 0xFFFF */
     if (a->stAntiflicker.bEnable && a->stAntiflicker.u8Frequency) {
         double f = a->stAntiflicker.u8Frequency;
         long long k = (long long)(lines * f / L);                         /* floor to half-periods */
@@ -252,6 +312,23 @@ static int mk_query(ISP_EXP_INFO_S *q)
         double qt = k >= 1 ? (double)(long long)(k * L / f) * line_us : t;
         if (qt > 0 && qt < t - line_us) { ag *= t / qt; t = qt; if (ag > agmax) { dg *= ag / agmax; ag = agmax; } }
     }
+    if (m_exp.enOpType == OP_TYPE_MANUAL) {
+        /* manual components replace the AE's choice; the shutter is limited by the frame
+         * (fixfps: VMAX-2 lines at 25 fps, slow shutter: VMAX up to 0xFFFF) but not
+         * quantised to flicker periods */
+        const ISP_ME_ATTR_S *me = &m_exp.stManual;
+        if (me->enExpTimeOpType == OP_TYPE_MANUAL) {
+            double lines = (double)(long long)(me->u32ExpTime * L / 500000.0);
+            double cap = slow ? AE_SNS_MAX_INT_LINES : (double)(long long)(L * 2.0 / 25.0) - 2;
+            if (lines > cap) lines = cap;
+            if (lines < 1) lines = 1;
+            t = lines * line_us;
+        }
+        if (me->enAGainOpType == OP_TYPE_MANUAL) ag = (me->u32AGain < 31744 ? me->u32AGain : 31744) / 1024.0;
+        if (me->enDGainOpType == OP_TYPE_MANUAL) dg = (me->u32DGain < 128000 ? me->u32DGain : 128000) / 1024.0;
+        if (me->enISPDGainOpType == OP_TYPE_MANUAL) ig = (me->u32ISPDGain < 8192 ? me->u32ISPDGain : 8192) / 1024.0;
+        sat = 0;
+    }
     double fps = 25.0;
     if (slow && t > frame_us) fps = 1e6 / (t + line_us);
     q->u32ExpTime = (HI_U32)t;
@@ -303,8 +380,44 @@ static void mk_tick(long long now)
     }
 }
 
+static int env_names(const char *var, int m)
+{
+    const char *s = getenv(var);
+    if (!s || !*s) return 0;
+    if (!strcmp(s, "all")) return 1;
+    size_t l = strlen(isp_mod_name(m));
+    for (const char *p = s; (p = strstr(p, isp_mod_name(m))) != NULL; p += l)
+        if ((p == s || p[-1] == ',') && (p[l] == 0 || p[l] == ',')) return 1;
+    return 0;
+}
+
+static int mk_isp_get(int m, void *p)
+{
+    mock_init();
+    if (m < 0 || m >= ISPM_N) return (int)HI_ERR_ISP_ILLEGAL_PARAM;
+    if (env_names("AETUNER_MOCK_ISP_NOSYS", m)) return ISP_E_NOSYS;
+    state_load();
+    memcpy(p, isp_ptr(m), isp_mod_size(m));
+    if (env_names("AETUNER_MOCK_ISP_ABI", m)) memset((unsigned char *)p + isp_mod_size(m), 0, 64);   /* larger device struct */
+    return 0;
+}
+
+static int mk_isp_set(int m, const void *p)
+{
+    char err[200];
+    mock_init();
+    if (m < 0 || m >= ISPM_N) return (int)HI_ERR_ISP_ILLEGAL_PARAM;
+    if (env_names("AETUNER_MOCK_ISP_NOSYS", m)) return ISP_E_NOSYS;
+    if (isp_validate(m, p, err, sizeof err)) { LOGE("mock: %s rejected: %s", isp_mod_mpi(m, 1), err); return (int)HI_ERR_ISP_ILLEGAL_PARAM; }
+    state_load();
+    memcpy(isp_ptr(m), p, isp_mod_size(m));
+    m_isp_sets++;
+    state_save();
+    return 0;
+}
+
 const struct ae_backend be_mock = {
     "mock", mk_open, mk_get_exp, mk_set_exp, mk_get_rex, mk_set_rex,
-    mk_get_route, mk_set_route, mk_query, mk_tick
+    mk_get_route, mk_set_route, mk_query, mk_tick, mk_isp_get, mk_isp_set
 };
 #endif

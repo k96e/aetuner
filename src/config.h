@@ -10,6 +10,7 @@
 
 enum { AEM_FIXFPS = AE_MODE_FIX_FRAME_RATE, AEM_SLOW = AE_MODE_SLOW_SHUTTER };
 enum { RM_AUTO = 0, RM_SDK = 1, RM_CUSTOM = 2, RM_KEEP = 3 };
+enum { EOP_AUTO = OP_TYPE_AUTO, EOP_MANUAL = OP_TYPE_MANUAL };
 
 typedef struct {
     long enable;
@@ -35,7 +36,23 @@ typedef struct {
     char state_file[128];      /* tmpfs: baseline + values aetuner wrote this boot */
     char ctl_socket[128];      /* local AF_UNIX control socket (works with lo down); empty = none */
     long mock_race;            /* mock: next N Sets are reverted by an emulated stale robcat Set */
+    /* 1.2.0: manual exposure (enOpType + stManual).  me_*: keep | auto (that component stays
+     * automatic) | number (that component is fixed; only effective with exp_op=manual) */
+    long exp_op;
+    long me_exp_us, me_again, me_dgain, me_ispdgain;
+    /* 1.2.0: ISP modules (HI_MPI_ISP_*NRAttr / *DPAttr / *YuvSharpenAttr / *BayerSharpenAttr) */
+    long nr_enable, nr_thresh;
+    long dpc_dynamic;
+    long sharpen_enable, sharpen_texture, sharpen_edge;
+    long bayer_sharpen_enable;
+    long isp_watch_interval_ms;
 } ae_cfg_t;
+
+/* longest exposure the sensor driver can produce: VMAX is clamped to 0xFFFF lines
+ * (libsns_imx385 cmos_slow_framerate_set) and the integration time is at most VMAX-2 */
+#define AE_SNS_FULL_LINES_MAX 0xFFFFu
+#define AE_SNS_MAX_INT_LINES  (AE_SNS_FULL_LINES_MAX - 2u)
+#define AE_EXP_US_MAX         2000000L     /* config limit; the target clamps to the sensor limit */
 
 void cfg_defaults(ae_cfg_t *c);
 /* set one key; returns 0 or -1 with message in err */

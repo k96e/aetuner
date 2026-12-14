@@ -260,3 +260,49 @@ uClibc 的 `_dl_load_shared_library` 遇到带 `/` 的 NEEDED 时，会先按完
 ## 10. /proc/umap/isp 中的 “AnFlick” 列（1.1.0）
 
 1.0.0 的 aeprobe 检查 “proc AnFlick == stAntiflicker.bEnable”，在现场失败：设备上 bEnable=1，而该列显示的值等于 `enAEMode`。追踪 proc 打印函数的取值来源：这一列读的是 AE 上下文 `+0x580`，它由 `AeExtRegsRead` 从 VirtReg `+0x002`（`enAEMode`）拷贝而来，不是抗闪使能（VirtReg `+0x0e0`）。所以这一列名不副实，1.1.0 改为与 `enAEMode` 比较，并且只记 WARN，不再作为必过项。
+
+## 11. 1.2.0 新增：手动曝光字段与 ISP 模块结构体
+
+### 11.1 手动曝光（`ISP_EXPOSURE_ATTR_S.enOpType` / `stManual`）
+
+这些字段在 1.1.0 的结构体里早已存在（§2 的偏移断言覆盖 `stManual` 的 36..48 字节），1.2.0 只是开始写它们。`SetExposureAttr`（lib_hiae `1a164..1a75c`）把它们存到 VirtReg：
+
+| 结构体字段 | 偏移 | VirtReg |
+|---|---|---|
+| `enOpType` | 4 | `+0x056` u16 的 bit0（在函数开头先写） |
+| `stManual.enExpTimeOpType` / `enAGainOpType` / `enDGainOpType` / `enISPDGainOpType` | 20 / 24 / 28 / 32 | `+0x056` 的 bit3 / bit9 / bit10 / bit11 |
+| `stManual.u32ExpTime` / `u32AGain` / `u32DGain` / `u32ISPDGain` | 36 / 40 / 44 / 48 | `+0x05c` / `+0x060` / `+0x064` / `+0x068`（u32） |
+
+mpi 后端走 MPI 本身；vreg 后端按上表写，先写数值、再写各分量的 op 位、最后写 bit0，避免 AE 在一瞬间用旧数值跑手动分量（最终状态与 MPI 相同）。本地预检对 op 字段只允许 0/1，与 MPI 一致。传感器上限取自 OpenIPC `imx385_cmos.c`（hi3519v101）：`FULL_LINES_MAX = 0xFFFF`，最长积分 VMAX−2 = 65533 行；`L500 = 1126 × 15 = 16890`（与设备 Query 一致），所以 65533 × 500000 / 16890 = 1939994µs。
+
+### 11.2 ISP 模块结构体：来源与可信度
+
+| MPI | 结构体 | 大小 | aetuner 写的字段（偏移） |
+|---|---|---|---|
+| `HI_MPI_ISP_Get/SetNRAttr` | `ISP_NR_ATTR_S` | 28 | `bEnable`(0)、`enOpType`(4)、`stManual.u8Thresh`(8) |
+| `HI_MPI_ISP_Get/SetDPAttr` | `ISP_DP_ATTR_S` | 32788 | `stDynamicAttr.bEnable`(0)；`stStaticAttr` 从 16 开始，原样写回 |
+| `HI_MPI_ISP_Get/SetYuvSharpenAttr` | `ISP_YUV_SHARPEN_ATTR_S` | 384 | `bEnable`(0)、`enOpType`(4)、`stManual.u8TextureSt`(12)、`u8EdgeSt`(13) |
+| `HI_MPI_ISP_Get/SetBayerSharpenAttr` | `ISP_BAYER_SHARPEN_ATTR_S` | 148 | `bEnable`(0)（`enOpType` 在 8） |
+
+定义见 `src/isp_abi.h`，有 `_Static_assert`。来源是两份互相独立、逐字段一致的 Hi3519V101 头文件：
+
+- HIVIEW 仓库里的 V1.0.5.0 SDK `hi_comm_isp.h`；
+- OpenIPC `openhisilicon` 的 `libraries/isp/arch/hi3519v101/include/hi_comm_isp.h`，也就是该芯片开源 libisp（`libraries/isp/arch/hi3519v101/src/main/mpi_isp.c`）编译所用的头文件。两份头文件里的 AE 结构体也和 §2 从设备 lib_hiae 反推出的布局一致。
+
+**与 AE 不同，这 4 个结构体没有用设备自己的 `libisp.so` 反推验证**（离线环境里没有这个库的反汇编证据）。设备 SDK 是 V1.0.4.0，若这几个结构体在 V1.0.4.0 和 V1.0.5.0 之间变过，偏移可能不同。所以 aetuner 在运行时自己检查，不盲信头文件：
+
+1. **符号**：用 `dlsym` 查找，缺哪个只停用对应模块（aeprobe 编译时带 `AE_MPI_READONLY`，从不查找 Set）；
+2. **越界**：Get 读入 `sizeof + 1024` 字节的缓冲区，后面填固定图案；图案被改说明库里的结构体更大，停用模块（不会踩坏 aetuner 的内存）；
+3. **偏移**：每个模块第一次读时用 0xA5 和 0x5A 两种图案各读一次，任何受控字段在两次里都保持原图案，说明 Get 没写到那个偏移，停用模块；
+4. **取值**：读回的结构体必须通过 `isp_validate`（逐条复刻开源 `mpi_isp.c` 中对应 Set 的检查：bool 只能 0/1、op 类型 0/1、DP 阈值 ≤ 0xFFF、坏点表项 ≤ 0x3FFFFFF 且总数 ≤ 4095、`u8JagCtrl` ≤ 0x3F、`u16LumaThd` ≤ 0xFFF 等），否则停用；
+5. **写入**：Set 前对修改后的结构体再做一遍同样的校验；Set 后读回比较受控字段，连续 3 次失败停用。
+
+这些检查挡得住“结构体变大”和“受控字段挪了位置”，挡不住“受控字段没动、但中间某个非受控字段的含义变了”。后一种情况下，aetuner 只是把 Get 读到的字节原样写回，不会凭空写入错值。
+
+开源 libisp 里这几个 MPI 的实现：`ISP_CHECK_OPEN`（按需 open `/dev/isp_dev` 并 `ISP_DEV_SET_FD`，与 AE 的 MPI 走同一条路径，见 §3）、`ISP_CHECK_MEM_INIT`（ioctl 查询，不初始化）。NR 的 `bEnable` 由 Set 直接写到硬件寄存器（算法只在初始化时写一次）；DP 的 Get 会把静态坏点表合并到 BrightCount（DarkCount 置 0），Set 再写回静态 LUT，所以 Get→Set 原样往返不改变静态校正。
+
+### 11.3 在设备上核对
+
+1. 启动后看日志：每个用到的模块都应有 `ISP module <名字>: HI_MPI_ISP_Get...Attr ok (<大小> bytes, guard intact)`；
+2. `aetuner --http GET /api/isp`：检查数值是否合理（例如 NR `au8Thresh` 是递增的 16 个数、DP 的阈值都 ≤ 0xFFF、`u16BrightCount` 与标定的热像素数量相当）；
+3. 有设备 `libisp.so` 时，可以反汇编 `HI_MPI_ISP_GetNRAttr` 等函数，看 `memcpy` / 逐字段拷贝的长度和偏移是否等于上表（方法同 §2 的 AE 结构体）。不一致时把对应 `_Static_assert` 和结构体改成设备的布局再编译。

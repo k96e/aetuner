@@ -22,6 +22,7 @@ typedef struct {
 static const kenum_t E_AEMODE[] = { { "fixfps", AEM_FIXFPS }, { "slowshutter", AEM_SLOW }, { NULL, 0 } };
 static const kenum_t E_AFMODE[] = { { "normal", 0 }, { "auto", 1 }, { NULL, 0 } };
 static const kenum_t E_STRAT[]  = { { "highlight", 0 }, { "lowlight", 1 }, { NULL, 0 } };
+static const kenum_t E_OPTYPE[] = { { "auto", EOP_AUTO }, { "manual", EOP_MANUAL }, { NULL, 0 } };
 static const kenum_t E_ROUTE[]  = { { "auto", RM_AUTO }, { "sdk", RM_SDK }, { "custom", RM_CUSTOM }, { "keep", RM_KEEP }, { NULL, 0 } };
 
 #define I(k, mn, mx, keep, aut, en, h) { #k, T_INT, offsetof(ae_cfg_t, k), 0, mn, mx, keep, aut, en, h }
@@ -29,15 +30,15 @@ static const kenum_t E_ROUTE[]  = { { "auto", RM_AUTO }, { "sdk", RM_SDK }, { "c
 
 static const kdesc_t K[] = {
     I(enable,              0, 1,          0, 0, NULL,     "0 = stop enforcing and restore robcat snapshot"),
-    I(exp_min_us,          1, 1000000,    1, 0, NULL,     "stAuto.stExpTimeRange.u32Min (us)"),
-    I(exp_max_us,          1, 1000000,    1, 0, NULL,     "stAuto.stExpTimeRange.u32Max (us)"),
+    I(exp_min_us,          1, AE_EXP_US_MAX, 1, 0, NULL,  "stAuto.stExpTimeRange.u32Min (us)"),
+    I(exp_max_us,          1, AE_EXP_US_MAX, 1, 0, NULL,  "stAuto.stExpTimeRange.u32Max (us)"),
     I(again_max,           1024, 0x3FFFFF, 1, 0, NULL,    "stAuto.stAGainRange.u32Max (1024 = 1x)"),
     I(dgain_max,           1024, 0x3FFFFF, 1, 0, NULL,    "stAuto.stDGainRange.u32Max"),
     I(ispdgain_max,        1024, 0x40000, 1, 0, NULL,     "stAuto.stISPDGainRange.u32Max"),
     I(sysgain_max,         1024, 0x7FFFFFFF, 1, 1, NULL,  "stAuto.stSysGainRange.u32Max (auto = product)"),
     I(ae_mode,             0, 1,          1, 0, E_AEMODE, "fixfps | slowshutter"),
     I(slow_gain_threshold, 1024, 0x7FFFFFFF, 0, 0, NULL,  "u32GainThreshold used in slowshutter mode"),
-    I(slow_exp_max_us,     1, 1000000,    0, 0, NULL,     "exp_max_us used in slowshutter mode"),
+    I(slow_exp_max_us,     1, AE_EXP_US_MAX, 0, 0, NULL,  "exp_max_us used in slowshutter mode (sensor limit 65533 lines, ~1.94 s)"),
     I(antiflicker_en,      0, 1,          1, 0, NULL,     "stAntiflicker.bEnable"),
     I(antiflicker_freq,    1, 255,        1, 0, NULL,     "stAntiflicker.u8Frequency (Hz)"),
     I(antiflicker_mode,    0, 1,          1, 0, E_AFMODE, "stAntiflicker.enMode normal | auto"),
@@ -66,6 +67,19 @@ static const kdesc_t K[] = {
     S(state_file,                                         "tmpfs run-time state: baseline + values aetuner wrote (this boot)"),
     S(ctl_socket,                                         "local AF_UNIX control socket for --http (empty = none)"),
     I(mock_race,           0, 1000,       0, 0, NULL,     "mock only: revert the next N Sets with an emulated stale robcat Set"),
+    I(exp_op,              0, 1,          1, 0, E_OPTYPE, "enOpType auto | manual (manual: the me_* values below)"),
+    I(me_exp_us,           1, AE_EXP_US_MAX, 1, 1, NULL,  "stManual.u32ExpTime (us); auto = shutter stays automatic"),
+    I(me_again,            1024, 0x3FFFFF, 1, 1, NULL,    "stManual.u32AGain (1024 = 1x); auto = automatic"),
+    I(me_dgain,            1024, 0x3FFFFF, 1, 1, NULL,    "stManual.u32DGain; auto = automatic"),
+    I(me_ispdgain,         1024, 0x40000, 1, 1, NULL,     "stManual.u32ISPDGain; auto = automatic"),
+    I(nr_enable,           0, 1,          1, 0, NULL,     "2D noise reduction bEnable (HI_MPI_ISP_SetNRAttr)"),
+    I(nr_thresh,           0, 255,        1, 1, NULL,     "NR strength: number = manual u8Thresh, auto = per-ISO table"),
+    I(dpc_dynamic,         0, 1,          1, 0, NULL,     "dynamic defect pixel correction (removes single-pixel stars); static table untouched"),
+    I(sharpen_enable,      0, 1,          1, 0, NULL,     "YUV sharpen bEnable (HI_MPI_ISP_SetYuvSharpenAttr)"),
+    I(sharpen_texture,     0, 255,        1, 1, NULL,     "YUV sharpen detail strength: number = manual u8TextureSt, auto = per-ISO"),
+    I(sharpen_edge,        0, 255,        1, 1, NULL,     "YUV sharpen edge strength: number = manual u8EdgeSt, auto = per-ISO"),
+    I(bayer_sharpen_enable, 0, 1,         1, 0, NULL,     "Bayer sharpen bEnable (HI_MPI_ISP_SetBayerSharpenAttr)"),
+    I(isp_watch_interval_ms, 500, 60000,  0, 0, NULL,     "poll period of the ISP modules above (their Get is heavier)"),
 };
 
 void cfg_defaults(ae_cfg_t *c)
@@ -105,6 +119,11 @@ void cfg_defaults(ae_cfg_t *c)
     c->hold_max_ms = 15000;
     strcpy(c->state_file, "/mnt/ram/aetuner.state");
     strcpy(c->ctl_socket, "/mnt/ram/aetuner.sock");
+    c->exp_op = CFG_KEEP;
+    c->me_exp_us = c->me_again = c->me_dgain = c->me_ispdgain = CFG_KEEP;
+    c->nr_enable = c->nr_thresh = c->dpc_dynamic = CFG_KEEP;
+    c->sharpen_enable = c->sharpen_texture = c->sharpen_edge = c->bayer_sharpen_enable = CFG_KEEP;
+    c->isp_watch_interval_ms = 3000;
 }
 
 static const kdesc_t *find(const char *key)
@@ -153,6 +172,9 @@ int cfg_validate(const ae_cfg_t *c, char *err, size_t errlen)
     }
     if (c->exp_min_us != CFG_KEEP && c->exp_min_us >= c->slow_exp_max_us && c->ae_mode == AEM_SLOW) {
         snprintf(err, errlen, "exp_min_us must be < slow_exp_max_us"); return -1;
+    }
+    if ((c->sharpen_texture == CFG_AUTO && c->sharpen_edge >= 0) || (c->sharpen_edge == CFG_AUTO && c->sharpen_texture >= 0)) {
+        snprintf(err, errlen, "sharpen_texture/sharpen_edge: a number means manual sharpen, 'auto' means automatic - do not mix"); return -1;
     }
     if (c->route_mode == RM_CUSTOM && !c->route[0]) { snprintf(err, errlen, "route_mode=custom needs route="); return -1; }
     if (c->http_port && c->http_port < 1) { snprintf(err, errlen, "bad http_port"); return -1; }

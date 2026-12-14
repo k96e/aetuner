@@ -37,6 +37,18 @@
 /* fields robcat changes at run time (ISO thread, face tracking): restored once, never held */
 #define AE_DYN_FIELDS  (TF_COMP | TF_EVBIAS | TF_STRATEGY | TF_HIST_SLOPE | TF_MAX_HIST_OFS)
 #define RESTORE_STATIC (TF_ALL & ~AE_DYN_FIELDS)
+/* ISP fields robcat's ISO thread rewrites (YuvSharpen every 40 ms in day mode): restored once, never held */
+#define ISP_DYN_FIELDS (IF_BIT(IF_YS_EN) | IF_BIT(IF_YS_OP) | IF_BIT(IF_YS_TEXTURE) | IF_BIT(IF_YS_EDGE))
+
+/* per ISP module (NR, DP, YUV sharpen, Bayer sharpen) */
+typedef struct {
+    int  avail;                    /* -1 not tried, 0 unavailable (no MPI / layout mismatch / failures), 1 ok */
+    int  fails;                    /* consecutive Set / read-back failures */
+    long sets, overwrites;
+    char err[240];
+    void *live;                    /* last struct read (isp_mod_size bytes) */
+    int  have_live;
+} ispm_t;
 
 typedef struct {
     ae_cfg_t cfg;
@@ -74,6 +86,15 @@ typedef struct {
     ISP_EXPOSURE_ATTR_S last_exp;  /* from the latest poll */
     int  have_last;
     char lock_path[128];
+    /* 1.2.0 */
+    ispm_t ispm[ISPM_N];
+    unsigned touched_isp;          /* ISP fields aetuner changed (restore set) */
+    long long isp_next;            /* next ISP-module poll */
+    int  isp_force;                /* poll the ISP modules in the next enforce() regardless of isp_next */
+    long long man_check_at;        /* manual exposure check */
+    int  man_state;                /* 0 unknown, 1 ok, 2 differs */
+    char man_msg[240];
+    HI_U32 man_exp, man_ag;        /* Query result of the last check */
 } app_t;
 
 static volatile sig_atomic_t g_quit, g_reload, g_fpe;
@@ -184,8 +205,11 @@ static int rebuild_target(app_t *a)
     char err[256];
     a->fps_x100 = current_fps(a);
     ae_target_t t;
+    a->isp_force = 1;
+    a->man_state = 0;
+    a->man_check_at = now_ms() + 3000;
     if (!a->cfg.enable) {
-        ae_target_restore(&a->orig, a->touched_mask, a->touched_route, &t);
+        ae_target_restore(&a->orig, a->touched_mask, a->touched_route, a->touched_isp, &t);
         a->target = t;
         a->target_ok = 1;
         a->target_err[0] = 0;
@@ -210,6 +234,16 @@ static int rebuild_target(app_t *a)
     LOGI("target: exp %u..%u us (AE limit %u us), again<=%u dgain<=%u ispdgain<=%u sysgain<=%u ae_mode=%u af=%u/%u route=%s%s%s",
          t.exp_min, t.exp_max, t.exp_eff, t.ag_max, t.dg_max, t.idg_max, t.sg_max, t.ae_mode, t.af_en, t.af_freq,
          t.route_ctl ? rs : (t.mask & TF_REX_VALID ? "sdk" : "keep"), t.note[0] ? " | " : "", t.note);
+    if (t.mask & TF_MANUAL_ALL)
+        LOGI("target manual exposure: enOpType=%s exp=%s%u us again=%s%u dgain=%s%u ispdgain=%s%u",
+             t.op_type == OP_TYPE_MANUAL ? "manual" : "auto",
+             t.me_exp_op == OP_TYPE_MANUAL ? "" : "auto/", t.me_exp, t.me_ag_op == OP_TYPE_MANUAL ? "" : "auto/", t.me_ag,
+             t.me_dg_op == OP_TYPE_MANUAL ? "" : "auto/", t.me_dg, t.me_idg_op == OP_TYPE_MANUAL ? "" : "auto/", t.me_idg);
+    if (t.isp.mask) {
+        sbuf_t b; sb_init(&b); isp_target_to_json(&t.isp, &b);
+        LOGI("target ISP modules: %s", b.p ? b.p : "");
+        sb_free(&b);
+    }
     return 0;
 }
 
@@ -248,6 +282,162 @@ static void record_write(app_t *a)
     save_state(a);
 }
 
+/* ---------------- ISP modules (NR / DPC / sharpen) ----------------
+ * Same pattern as the AE: guarded Get -> change only the controlled fields -> the Set
+ * MPI's own checks -> Set -> read back.  A module whose MPI is missing, whose layout
+ * looks wrong (guard bytes / probe / implausible values) or that fails 3 times in a row
+ * is switched off on its own; the AE enforcement is not affected. */
+static void ispm_disable(app_t *a, int m, const char *msg)
+{
+    ispm_t *s = &a->ispm[m];
+    s->avail = 0;
+    strlcpy_s(s->err, msg, sizeof s->err);
+    LOGE("ISP module %s disabled: %s", isp_mod_name(m), msg);
+}
+
+/* read module m (guarded); probe on first use.  0 ok */
+static int ispm_read(app_t *a, int m)
+{
+    ispm_t *s = &a->ispm[m];
+    char err[240];
+    if (s->avail == 0) return -1;
+    if (!s->live && !(s->live = calloc(1, isp_mod_size(m)))) { ispm_disable(a, m, "out of memory"); return -1; }
+    int r = isp_get_guarded(a->be->isp_get, m, s->live, s->avail < 0, err, sizeof err);
+    if (r == ISP_E_NOSYS) {
+        s->avail = 0;
+        snprintf(s->err, sizeof s->err, "%s not available with backend %s", isp_mod_mpi(m, 0), a->be->name);
+        LOGW("ISP module %s: %s - its keys are ignored", isp_mod_name(m), s->err);
+        return -1;
+    }
+    if (r == ISP_E_ABI) { ispm_disable(a, m, err); return -1; }
+    if (r) { a->get_fail++; LOGE("%s", err); return -1; }
+    if (s->avail < 0) LOGI("ISP module %s: %s ok (%zu bytes, guard intact)", isp_mod_name(m), isp_mod_mpi(m, 0), isp_mod_size(m));
+    s->avail = 1;
+    s->have_live = 1;
+    return 0;
+}
+
+/* first read of a module: robcat's values become the restore baseline.  A live value
+ * that aetuner itself wrote earlier in this boot (history) is pollution: take the
+ * state file's baseline instead (same rule as ae_resolve_baseline). */
+static void ispm_capture(app_t *a, int m)
+{
+    unsigned fm = isp_mod_fields(m), newb = fm & ~a->orig.isp.valid;
+    if (!newb) return;
+    char d[300] = "";
+    size_t o = 0;
+    for (int f = 0; f < IF_N; f++) {
+        if (!(newb & IF_BIT(f))) continue;
+        HI_U32 v = isp_field_get(f, a->ispm[m].live);
+        if ((a->state_bl.isp.valid & IF_BIT(f)) && a->state_bl.isp.v[f] != v && ae_hist_has_isp(&a->hist, f, v)) {
+            if (o + 60 < sizeof d) o += (size_t)snprintf(d + o, sizeof d - o, "%s%s %u->%u", o ? ", " : "", isp_field_name(f), v, a->state_bl.isp.v[f]);
+            v = a->state_bl.isp.v[f];
+        }
+        a->orig.isp.v[f] = v;
+        a->orig.isp.valid |= IF_BIT(f);
+    }
+    if (d[0]) LOGW("ISP %s: live values still contain aetuner's earlier writes - baseline corrected from state: %s", isp_mod_name(m), d);
+    save_state(a);
+}
+
+/* robcat changed a controlled ISP field to a value aetuner never wrote: new baseline */
+static void ispm_learn(app_t *a, int m, unsigned mask)
+{
+    char what[300] = "";
+    size_t n = 0;
+    for (int f = 0; f < IF_N; f++) {
+        if (isp_field_mod(f) != m || !(mask & IF_BIT(f)) || !(a->orig.isp.valid & IF_BIT(f))) continue;
+        HI_U32 v = isp_field_get(f, a->ispm[m].live), o = a->orig.isp.v[f];
+        if (v == o || ae_hist_has_isp(&a->hist, f, v)) continue;
+        a->orig.isp.v[f] = v;
+        if (n + 40 < sizeof what) n += (size_t)snprintf(what + n, sizeof what - n, " %s %u->%u", isp_field_name(f), o, v);
+    }
+    if (n) { LOGI("restore baseline updated with robcat's new ISP values:%s", what); save_state(a); }
+}
+
+static unsigned isp_mods_of(unsigned mask)
+{
+    unsigned mm = 0;
+    for (int m = 0; m < ISPM_N; m++) if (mask & isp_mod_fields(m)) mm |= 1u << m;
+    return mm;
+}
+
+/* before any write of a pass: baseline of every module the target controls */
+static void isp_prepare(app_t *a)
+{
+    unsigned mm = isp_mods_of(a->target.isp.mask);
+    for (int m = 0; m < ISPM_N; m++) {
+        if (!(mm & (1u << m)) || a->ispm[m].avail == 0) continue;
+        if ((a->orig.isp.valid & isp_mod_fields(m)) == isp_mod_fields(m)) continue;
+        if (ispm_read(a, m) == 0) ispm_capture(a, m);
+    }
+}
+
+static void record_write(app_t *a);
+
+/* one pass over the ISP modules; returns 1 if something was written */
+static int isp_enforce(app_t *a, const char *why)
+{
+    const isp_target_t *t = &a->target.isp;
+    int changed = 0;
+    unsigned mm = isp_mods_of(t->mask);
+    if (!mm) return 0;
+    for (int m = 0; m < ISPM_N; m++) {
+        ispm_t *s = &a->ispm[m];
+        if (!(mm & (1u << m)) || s->avail == 0) continue;
+        if (ispm_read(a, m)) continue;
+        char desc[300], err[240];
+        if (!isp_diff(m, s->live, t, desc, sizeof desc)) { s->fails = 0; continue; }
+        if (a->applied_once && a->cfg.enable && s->sets) {
+            s->overwrites++;
+            a->overwrite_count++;
+            a->last_overwrite_ts = wall_s();
+            snprintf(a->last_overwrite, sizeof a->last_overwrite, "%s: %.300s", isp_mod_name(m), desc);
+            LOGW("ISP %s changed by someone else (robcat?): [%s] - re-applying", isp_mod_name(m), desc);
+            ispm_learn(a, m, t->mask);
+        } else {
+            LOGI("%s: ISP %s: %s", why, isp_mod_name(m), desc);
+        }
+        void *nw = malloc(isp_mod_size(m));
+        if (!nw) continue;
+        memcpy(nw, s->live, isp_mod_size(m));
+        isp_apply(m, nw, t);
+        if (isp_validate(m, nw, err, sizeof err)) {
+            free(nw);
+            ispm_disable(a, m, err);
+            continue;
+        }
+        if (a->dry_run) {
+            printf("DRY-RUN %s: %s\n", isp_mod_mpi(m, 1), desc);
+            free(nw);
+            continue;
+        }
+        record_write(a);
+        int r = a->be->isp_set ? a->be->isp_set(m, nw) : ISP_E_NOSYS;
+        free(nw);
+        if (r == ISP_E_NOSYS) { ispm_disable(a, m, "Set MPI not available"); continue; }
+        if (r) {
+            a->set_fail++;
+            snprintf(err, sizeof err, "%s failed: 0x%x", isp_mod_mpi(m, 1), (unsigned)r);
+            LOGE("%s", err);
+            if (++s->fails >= 3) ispm_disable(a, m, err);
+            continue;
+        }
+        a->set_count++;
+        s->sets++;
+        changed = 1;
+        if (a->cfg.enable) a->touched_isp |= t->mask & isp_mod_fields(m);
+        if (ispm_read(a, m) == 0 && isp_diff(m, s->live, t, desc, sizeof desc)) {
+            snprintf(err, sizeof err, "%s read-back differs after Set: %.200s", isp_mod_name(m), desc);
+            LOGE("%s", err);
+            if (++s->fails >= 3) ispm_disable(a, m, err);
+            continue;
+        }
+        s->fails = 0;
+    }
+    return changed;
+}
+
 /* one enforcement pass: returns 0 if state == target afterwards; sets last_pass_changed */
 static int enforce(app_t *a, const char *why)
 {
@@ -256,6 +446,9 @@ static int enforce(app_t *a, const char *why)
     const ae_target_t *t = &a->target;
     char err[256], desc[400];
     int r, changed = 0, recorded = 0;
+    long long now0 = now_ms();
+    int isp_due = a->target.isp.mask && (a->isp_force || now0 >= a->isp_next);
+    if (isp_due) isp_prepare(a);         /* ISP baseline before the first history entry */
 
     /* 1. route first, so that bAERouteExValid=1 never points at robcat's route */
     if (t->route_ctl) {
@@ -327,9 +520,17 @@ static int enforce(app_t *a, const char *why)
             changed = 1;
         }
     }
+    /* 3. ISP modules (own cadence; failures only disable the module) */
+    int isp_changed = 0;
+    if (isp_due) {
+        a->isp_force = 0;
+        isp_changed = isp_enforce(a, why);
+        a->isp_next = now_ms() + (isp_changed ? 1000 : a->cfg.isp_watch_interval_ms);
+    }
     if (a->dry_run) { a->applied_once = 1; return 0; }
+    if (isp_changed) a->last_pass_changed = 1;
 
-    /* 3. verify */
+    /* 4. verify */
     if (changed) {
         a->last_pass_changed = 1;
         a->fast_until = now_ms() + (a->cfg.hold_ms > 0 ? a->cfg.hold_ms : 1000);
@@ -366,8 +567,12 @@ static int hold(app_t *a, const char *why)
     long stable_ms = a->cfg.hold_ms, max_ms = a->cfg.hold_max_ms > stable_ms ? a->cfg.hold_max_ms : stable_ms + 1000;
     for (;;) {
         if (a->be->tick) a->be->tick(now_ms());
+        a->isp_force = 1;
         int r = enforce(a, why);
-        if (!a->cfg.enable) a->target.mask &= ~AE_DYN_FIELDS;   /* restore: do not fight robcat's ISO thread */
+        if (!a->cfg.enable) {                                    /* restore: do not fight robcat's ISO thread */
+            a->target.mask &= ~AE_DYN_FIELDS;
+            a->target.isp.mask &= ~ISP_DYN_FIELDS;
+        }
         long long now = now_ms();
         if (r == 0 && a->last_pass_changed) { rewrites++; stable_since = now; }
         else if (r == 0 && stable_since < 0) stable_since = now;
@@ -394,25 +599,29 @@ static int do_restore(app_t *a, const char *why, int sync)
     int saved_ok = a->target_ok;
     unsigned mask = a->touched_mask | (a->cfg.enable ? a->target.mask : 0);
     int route = a->touched_route || (a->cfg.enable && a->target.route_ctl);
-    if (!mask && !route) { LOGI("restore (%s): nothing was changed", why); return 0; }
-    ae_target_restore(&a->orig, mask, route, &a->target);
+    unsigned imask = (a->touched_isp | (a->cfg.enable ? a->target.isp.mask : 0)) & a->orig.isp.valid;
+    if (!mask && !route && !imask) { LOGI("restore (%s): nothing was changed", why); return 0; }
+    ae_target_restore(&a->orig, mask, route, imask, &a->target);
     a->target_ok = 1;
+    a->isp_force = 1;
     a->applied_once = 0;
     int en = a->cfg.enable;
     a->cfg.enable = 0;                 /* no history, no overwrite counting for robcat's own values */
     int r = sync ? hold(a, why) : enforce(a, why);
     a->cfg.enable = en;
     if (r == 0) {
-        LOGI("restored robcat values (%s): mask=0x%x route=%d%s", why, mask, route, sync ? "" : " - guarding");
+        LOGI("restored robcat values (%s): mask=0x%x route=%d isp=0x%x%s", why, mask, route, imask, sync ? "" : " - guarding");
         if (!sync) {
             a->guard_target = a->target;
             a->guard_target.mask &= ~AE_DYN_FIELDS;
+            a->guard_target.isp.mask &= ~ISP_DYN_FIELDS;
             a->guard_active = 1;
             a->guard_start = now_ms();
             a->guard_stable_since = -1;
         }
         a->touched_mask = 0;
         a->touched_route = 0;
+        a->touched_isp = 0;
     } else {
         a->target = saved;
         a->target_ok = saved_ok;
@@ -437,6 +646,7 @@ static void guard_step(app_t *a)
     else a->guard_stable_since = -1;
     a->touched_mask = 0;
     a->touched_route = 0;
+    a->touched_isp = 0;
     a->target = saved;
     a->target_ok = saved_ok;
     a->cfg.enable = en;
@@ -456,6 +666,7 @@ static void check_effective(app_t *a, int log_always)
 {
     const ae_target_t *t = &a->target;
     if (!a->cfg.enable || !t->route_ctl || !t->exp_eff) return;
+    if (t->op_type == OP_TYPE_MANUAL && t->me_exp_op == OP_TYPE_MANUAL) return;   /* the AE does not choose the shutter */
     static ISP_EXP_INFO_S q;
     if (a->be->query(&q) != 0) return;
     HI_U32 mx = 0;
@@ -469,6 +680,42 @@ static void check_effective(app_t *a, int log_always)
     else snprintf(a->eff_msg, sizeof a->eff_msg, "AE shutter limit %u us as expected", mx);
     if (st != a->eff_state || log_always) { if (st == 2) LOGW("%s", a->eff_msg); else LOGI("%s", a->eff_msg); }
     a->eff_state = st;
+}
+
+/* Manual exposure: does the sensor really run the requested time / gain?  Query's
+ * u32ExpTime / u32AGain are what the AE programmed.  Shutter tolerance: 2 lines or 1%
+ * (the time is floored to whole lines); gain 3%. */
+static void check_manual(app_t *a, int log_always)
+{
+    const ae_target_t *t = &a->target;
+    if (!a->cfg.enable || !(t->mask & TF_MANUAL_ALL) || t->op_type != OP_TYPE_MANUAL) { a->man_state = 0; return; }
+    static ISP_EXP_INFO_S q;
+    if (a->be->query(&q) != 0) return;
+    a->man_exp = q.u32ExpTime;
+    a->man_ag = q.u32AGain;
+    HI_U32 l500 = q.u32LinesPer500ms ? q.u32LinesPer500ms : AE_DEFAULT_LINES500;
+    char m[240] = "";
+    size_t o = 0;
+    if (t->me_exp_op == OP_TYPE_MANUAL) {
+        double line = 500000.0 / l500, tol = 2 * line > t->me_exp / 100.0 ? 2 * line : t->me_exp / 100.0;
+        if ((double)q.u32ExpTime + tol < t->me_exp || (double)q.u32ExpTime > t->me_exp + tol)
+            o += (size_t)snprintf(m + o, sizeof m - o, "shutter %u us instead of %u us%s", q.u32ExpTime, t->me_exp,
+                                  q.u32ExpTime < t->me_exp && t->ae_mode != AE_MODE_SLOW_SHUTTER ? " (fixfps: one frame at most - try ae_mode=slowshutter)" :
+                                  q.u32ExpTime < t->me_exp ? " (limited by the frame / ExpTimeRange?)" : "");
+    }
+    if (t->me_ag_op == OP_TYPE_MANUAL && t->me_ag) {
+        double d = (double)q.u32AGain - t->me_ag;
+        if (d < 0) d = -d;
+        if (d > t->me_ag * 0.03 && o + 1 < sizeof m)
+            o += (size_t)snprintf(m + o, sizeof m - o, "%sagain %u instead of %u%s", o ? "; " : "", q.u32AGain, t->me_ag,
+                                  q.u32AGain < t->me_ag ? " (sensor max 31744?)" : "");
+    }
+    int st = o ? 2 : 1;
+    if (st == 1) snprintf(a->man_msg, sizeof a->man_msg, "manual exposure running: %u us, again %u, dgain %u, ispdgain %u, %.2f fps",
+                          q.u32ExpTime, q.u32AGain, q.u32DGain, q.u32ISPDGain, q.u32Fps / 100.0);
+    else snprintf(a->man_msg, sizeof a->man_msg, "manual exposure not reached: %s", m);
+    if (st != a->man_state || log_always) { if (st == 2) LOGW("%s", a->man_msg); else LOGI("%s", a->man_msg); }
+    a->man_state = st;
 }
 
 /* ------------------------------------------------------------------ */
@@ -514,6 +761,37 @@ static void api_status(app_t *a, http_resp_t *rs)
     if (a->target_ok && a->cfg.enable && a->target.exp_eff)
         sb_printf(b, ",\"exp_eff_us\":%u,\"effective_exp_max_us\":%u,\"exp_limit_ok\":%d,\"exp_limit_msg\":\"%s\"",
                   a->target.exp_eff, a->eff_actual, a->eff_state == 0 ? -1 : a->eff_state == 1, a->eff_msg);
+    if (a->have_last) {
+        const ISP_ME_ATTR_S *me = &a->last_exp.stManual;
+        sb_printf(b, ",\"op_type\":\"%s\",\"manual\":{\"exp_op\":%u,\"exp_us\":%u,\"again_op\":%u,\"again\":%u,"
+                     "\"dgain_op\":%u,\"dgain\":%u,\"ispdgain_op\":%u,\"ispdgain\":%u}",
+                  a->last_exp.enOpType == OP_TYPE_MANUAL ? "manual" : "auto", me->enExpTimeOpType, me->u32ExpTime,
+                  me->enAGainOpType, me->u32AGain, me->enDGainOpType, me->u32DGain, me->enISPDGainOpType, me->u32ISPDGain);
+    }
+    if (a->man_state) {
+        sb_printf(b, ",\"manual_ok\":%d,\"manual_msg\":\"", a->man_state == 1);
+        for (const char *p = a->man_msg; *p; p++) if (*p != '"' && *p != '\\') sb_put(b, p, 1);
+        sb_puts(b, "\"");
+    }
+    sb_printf(b, ",\"sensor_max_exp_us\":%u", ae_sensor_max_exp_us(a->l500 ? a->l500 : AE_DEFAULT_LINES500));
+    sb_puts(b, ",\"isp\":{");
+    for (int m = 0; m < ISPM_N; m++) {
+        const ispm_t *s = &a->ispm[m];
+        sb_printf(b, "%s\"%s\":{\"avail\":%d,\"sets\":%ld,\"overwrites\":%ld,\"error\":\"", m ? "," : "", isp_mod_name(m),
+                  s->avail, s->sets, s->overwrites);
+        for (const char *p = s->err; *p; p++) if (*p != '"' && *p != '\\' && (unsigned char)*p >= 0x20) sb_put(b, p, 1);
+        sb_puts(b, "\"");
+        if (s->have_live) {
+            isp_vals_t v = { 0, { 0 } };
+            for (int f = 0; f < IF_N; f++) if (isp_field_mod(f) == m) { v.valid |= IF_BIT(f); v.v[f] = isp_field_get(f, s->live); }
+            sb_puts(b, ",\"live\":");
+            isp_vals_to_json(&v, b);
+        }
+        sb_puts(b, "}");
+    }
+    sb_puts(b, ",\"baseline\":");
+    isp_vals_to_json(&a->orig.isp, b);
+    sb_puts(b, "}");
     sb_printf(b, ",\"guard_active\":%d,\"hold_rewrites\":%ld,\"l500\":%u", a->guard_active, a->hold_rewrites, a->l500);
     sb_printf(b, ",\"enforcing\":%d,\"enable\":%ld,\"overwrite_count\":%ld,\"last_overwrite_ts\":%ld,\"last_overwrite\":\"",
               a->enforcing && a->cfg.enable && !a->abi_tripped, a->cfg.enable, a->overwrite_count, a->last_overwrite_ts);
@@ -620,6 +898,22 @@ static void http_handler(const http_req_t *rq, http_resp_t *rs, void *ctx)
         free(q);
         return;
     }
+    if (!strcmp(p, "isp")) {         /* read-only: full guarded Get of every module */
+        sb_puts(&rs->body, "{\"ok\":true");
+        for (int m = 0; m < ISPM_N; m++) {
+            ispm_t *s = &a->ispm[m];
+            sb_printf(&rs->body, ",\"%s\":", isp_mod_name(m));
+            if (s->avail != 0 && ispm_read(a, m) == 0) isp_struct_to_json(m, s->live, &rs->body);
+            else {
+                sb_puts(&rs->body, "{\"error\":\"");
+                for (const char *e = s->err[0] ? s->err : "read failed"; *e; e++)
+                    if (*e != '"' && *e != '\\' && (unsigned char)*e >= 0x20) sb_put(&rs->body, e, 1);
+                sb_puts(&rs->body, "\"}");
+            }
+        }
+        sb_puts(&rs->body, "}\n");
+        return;
+    }
     if (!strcmp(p, "orig")) {
         sb_printf(&rs->body, "{\"ok\":%s,\"source\":\"%s\",\"taken_at\":%ld,\"file\":\"%s\",\"file_valid\":%d,\"exp\":",
                   a->orig.valid ? "true" : "false", a->orig.source, a->orig.taken_at, a->cfg.orig_file, a->file_snap.valid);
@@ -628,6 +922,8 @@ static void http_handler(const http_req_t *rq, http_resp_t *rs, void *ctx)
         ae_rex_to_json(&a->orig.rex, &rs->body);
         sb_puts(&rs->body, ",\"route\":");
         ae_route_to_json(&a->orig.route, &rs->body);
+        sb_puts(&rs->body, ",\"isp\":");
+        isp_vals_to_json(&a->orig.isp, &rs->body);
         sb_puts(&rs->body, "}\n");
         return;
     }
@@ -652,6 +948,7 @@ static void http_handler(const http_req_t *rq, http_resp_t *rs, void *ctx)
             a->cfg.enable = 1;
             a->abi_tripped = 0;
             a->consecutive_fail = 0;
+            for (int m = 0; m < ISPM_N; m++) if (a->ispm[m].avail == 0) { a->ispm[m].avail = -1; a->ispm[m].fails = 0; a->ispm[m].err[0] = 0; }
             if (rebuild_target(a)) { json_err(rs, 400, a->target_err); return; }
             a->enforcing = 1;
             a->guard_active = 0;
@@ -697,6 +994,7 @@ int main(int argc, char **argv)
     static app_t A;
     app_t *a = &A;
     memset(a, 0, sizeof *a);
+    for (int m = 0; m < ISPM_N; m++) a->ispm[m].avail = -1;
     a->start_ms = now_ms();
     strcpy(a->cfg_path, "/app/config/aetuner.conf");
     strcpy(a->lock_path, access("/mnt/ram", W_OK) == 0 ? "/mnt/ram/aetuner.lock" : "/tmp/aetuner.lock");
@@ -806,7 +1104,7 @@ int main(int argc, char **argv)
     if (a->restore) {
         if (!ref) { LOGE("--restore: no baseline (state %s / snapshot %s)", a->cfg.state_file, a->cfg.orig_file); return EXIT_RUNTIME; }
         a->orig = *ref;
-        ae_target_restore(&a->orig, RESTORE_STATIC, 1, &a->target);
+        ae_target_restore(&a->orig, RESTORE_STATIC, 1, IF_ALL, &a->target);
         a->target_ok = 1;
         a->cfg.enable = 0;
         int r = hold(a, "restore");
@@ -866,12 +1164,18 @@ int main(int argc, char **argv)
     if (a->once) {
         if (!a->cfg.enable) { printf("RESULT: OK enable=0, nothing to do\n"); return 0; }
         int r = hold(a, "once");
-        if (r == 0 && !a->dry_run) { check_effective(a, 1); }
+        if (r == 0 && !a->dry_run) { check_effective(a, 1); check_manual(a, 1); }
         char rs[600];
         ae_route_to_str(&a->target.route, rs, sizeof rs);
-        printf("RESULT: %s exp_max=%u (AE limit %u, measured %u) route=%s%s%s%s\n", r == 0 ? "OK" : "FAIL", a->target.exp_max,
+        int isp_bad = 0;
+        for (int m = 0; m < ISPM_N; m++) if ((a->target.isp.mask & isp_mod_fields(m)) && a->ispm[m].avail == 0) isp_bad++;
+        printf("RESULT: %s exp_max=%u (AE limit %u, measured %u) route=%s%s%s%s\n", r ? "FAIL" : isp_bad ? "PARTIAL" : "OK", a->target.exp_max,
                a->target.exp_eff, a->eff_actual, a->target.route_ctl ? rs : "-", a->target.note[0] ? " note: " : "", a->target.note,
                a->eff_state == 2 ? " WARNING: shutter limit not reached" : "");
+        if (a->man_state) printf("MANUAL: %s\n", a->man_msg);
+        for (int m = 0; m < ISPM_N; m++)
+            if ((a->target.isp.mask & isp_mod_fields(m)) && a->ispm[m].avail == 0) printf("ISP: %s not applied: %s\n", isp_mod_name(m), a->ispm[m].err);
+        if (isp_bad && !r) r = 1;
         return r == 0 ? 0 : EXIT_RUNTIME;
     }
 
@@ -933,6 +1237,7 @@ int main(int argc, char **argv)
             } else if (a->cfg.enable && a->enforcing && !a->abi_tripped) {
                 enforce(a, a->last_pass_changed || now < a->fast_until ? "hold" : "watch");
                 if (a->eff_check_at && now >= a->eff_check_at && a->consecutive_fail == 0) { a->eff_check_at = 0; check_effective(a, 1); }
+                if (a->man_check_at && now >= a->man_check_at && a->consecutive_fail == 0) { a->man_check_at = now + 5000; check_manual(a, 0); }
                 if (a->consecutive_fail >= 5) {
                     LOGE("5 consecutive failures - enforcement paused (POST /api/enable?on=1 to resume)");
                     a->enforcing = 0;

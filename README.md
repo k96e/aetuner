@@ -4,7 +4,39 @@
 
 aetuner 是一个常驻进程。它通过设备上的海思 MPI 库，从 robcat 之外的第二个进程调用 `HI_MPI_ISP_Get/SetExposureAttr` 和 `Get/SetAERouteAttrEx`：放宽快门上限（10ms 放到 30 或 40ms，慢快门下可到 80ms），改用“快门优先”的曝光路线，并持续盯住 robcat，一旦 robcat 把参数改回去就重新写入。
 
+1.2.0 起还可以手动曝光（慢快门下最长约 1.94 s，即传感器的 65533 行），并控制 2D 降噪、动态坏点校正和锐化，用于星空监视（见第 0a 节）。
+
 **交付内容**：`bin/` 下 3 个 ARM uClibc 二进制、现场测试包 `onsite/`、离线 ABI 校验 `ABI_CHECK.md`、robcat 分析 `ROBCAT_ANALYSIS.md`、源码、测试和工具链脚本。
+
+## 0a. 1.2.0 相对 1.1.0 的改动（星空监视）
+
+| 项目 | 1.1.0 | 1.2.0 |
+|---|---|---|
+| 长曝光上限 | 配置上限 1 s，网页滑块 0.2 s | `exp_min_us` / `exp_max_us` / `slow_exp_max_us` 最大 2000000。目标生成时按传感器极限 **65533 行**（VMAX 0xFFFF − 2，imx385_cmos.c）截断：L500=16890 时为 **1939994µs ≈ 1.94 s**，`note` 里写明截断。网页滑块到 2 s。`/api/status` 新增 `sensor_max_exp_us` |
+| 手动曝光 | 无（只能限制 AE 的范围） | 新键 `exp_op`（enOpType）、`me_exp_us`、`me_again`、`me_dgain`、`me_ispdgain`（stManual）。数字 = 该分量手动并写入数值；`auto` = 该分量交给 AE；`keep` = 不动。mpi 后端走 `SetExposureAttr`（只改这些字段）；vreg 后端按 lib_hiae 的布局写 V+0x05c..0x068 和 V+0x056 的位 0/3/9/10/11 |
+| 手动曝光核对 | — | 每 5 秒用 Query 的 `u32ExpTime` / `u32AGain` 和目标比较（快门容差 2 行或 1%，增益 3%），`/api/status` 的 `manual_ok`、`manual_msg`；固定帧率下手动快门超过一帧会在 `note` 和 `manual_msg` 里提示改用 `ae_mode=slowshutter` |
+| 降噪 / 坏点 / 锐化 | 无 | 新键 `nr_enable`、`nr_thresh`（HI_MPI_ISP_SetNRAttr）、`dpc_dynamic`（SetDPAttr 的动态坏点校正，静态坏点表不动）、`sharpen_enable`、`sharpen_texture`、`sharpen_edge`（SetYuvSharpenAttr）、`bayer_sharpen_enable`（SetBayerSharpenAttr）。与曝光相同：Get → 只改受控字段 → 复刻 Set 的校验 → Set → 读回；按 `isp_watch_interval_ms`（3 s）轮询，robcat 改回就重写，并记入基线和写入历史（状态文件里的 `isp.bl.*` / `isp.hist.*`），退出和 restore 时写回 robcat 的值 |
+| ISP 结构体的保护 | — | 这 4 个结构体**没有**像 AE 那样从设备 libisp 反推（见 ABI_CHECK §11），所以：函数用 `dlsym` 在运行时查找（缺符号只停用该模块）；每次 Get 都读进带 1024 字节保护区的缓冲区，**写过界、受控字段没被写到（首次两种填充探测）、或读回的值连它自己的 Set 都不接受**，就停用该模块并在 `/api/status` 的 `isp.<模块>.error` 里说明。模块故障不影响曝光接管，也不计入连续失败次数；`POST /api/enable?on=1` 会重新尝试 |
+| 其他 | | `GET /api/isp`（只读，各模块完整结构体）；`/api/orig` 含 ISP 基线；`--once` 的结果多了 `MANUAL:` / `ISP:` 行，有模块没生效时为 `RESULT: PARTIAL`、退出码 1；`make native-test`（宿主机 gcc，不需要 ARM 工具链和 rootfs） |
+
+**注意**：发布包里 `bin/` 下的 ARM 二进制仍是 1.1.0，本次改动只在源码里，需要按第 7 节用设备 rootfs 重新 `make`。传感器 HCG（0x3009 bit4）不在本版范围内。
+
+星空推荐起点（`conf/aetuner.conf` 开头也有）：
+
+```
+ae_mode=slowshutter
+antiflicker_en=0
+slow_exp_max_us=1940000
+exp_op=manual
+me_exp_us=1500000        # 先 0.5–1.5 s 试，看 manual_ok 和画面
+me_again=31744           # 传感器模拟增益上限（约 30 dB）
+me_dgain=1024
+me_ispdgain=1024
+dpc_dynamic=0            # 动态坏点校正会把单像素的暗星当坏点去掉
+nr_thresh=8              # 2D 降噪调弱，保留暗星
+sharpen_texture=0
+sharpen_edge=0
+```
 
 ## 0. 1.1.0 相对 1.0.0 的改动（对应 `TEST_REPORT_1.0.0.md`）
 
@@ -68,6 +100,14 @@ aetuner [-c /app/config/aetuner.conf] [-p 8899] [--backend mpi|vreg|mock] [--onc
 | `http_port` / `http_token` / `http_bind` | — | 8899 / 空 / 0.0.0.0 | 设置了 token 后，所有 `/api/*` 请求都要带 `token=` 参数或 `X-Token` 请求头 |
 | `orig_file` / `log_file` | — | `/app/config/aetuner.orig` / 空 | 安装版的 log_file 是 `/mnt/ram/aetuner.log`，大小限制 256KB，超过后轮转到 `.1` |
 | `fps_cap` | — | 1 | 固定帧率加抗闪时，把上限收敛到一帧之内 |
+| `exp_op` | `enOpType` | keep | `auto` / `manual`。manual 时 `me_*` 里为数字的分量使用手动值 |
+| `me_exp_us` | `stManual.enExpTimeOpType` + `u32ExpTime`（µs） | keep | 1..2000000，超过 65533 行按传感器极限截断。固定帧率下最多一帧（25fps 约 39.9ms），更长要 `ae_mode=slowshutter` |
+| `me_again` / `me_dgain` / `me_ispdgain` | `stManual.en*OpType` + `u32AGain/DGain/ISPDGain` | keep | 1024 = 1 倍；`auto` = 该分量由 AE 决定。IMX385 Again 上限 31744 |
+| `nr_enable` / `nr_thresh` | `ISP_NR_ATTR_S.bEnable` / `enOpType` + `stManual.u8Thresh` | keep | `nr_thresh` 数字 = 手动强度 0–255；`auto` = 按 ISO 的自动表 |
+| `dpc_dynamic` | `ISP_DP_ATTR_S.stDynamicAttr.bEnable` | keep | 动态坏点校正；静态坏点表（标定的热像素）原样写回，不改 |
+| `sharpen_enable` / `sharpen_texture` / `sharpen_edge` | `ISP_YUV_SHARPEN_ATTR_S.bEnable` / `enOpType` + `stManual.u8TextureSt/u8EdgeSt` | keep | 两个强度任一为数字 → 手动；都为 `auto` → 自动；`auto` 和数字不能混用。robcat 白天的 ISO 线程会改写 YUV 锐化，restore 时这些字段只写一次 |
+| `bayer_sharpen_enable` | `ISP_BAYER_SHARPEN_ATTR_S.bEnable` | keep | |
+| `isp_watch_interval_ms` | — | 3000 | 上面 ISP 模块的轮询周期（DP 结构体 32KB，比曝光的 Get 重） |
 
 自动路线（`ae_route_auto`）如下。连续两个相同的节点会合并，光圈字段照抄 robcat 路线的值。
 
@@ -92,7 +132,8 @@ node4: exp_max_eff,  again_max, dgain_max, ispdgain_max
 | `GET /api/raw` | Get 回来的完整结构体（Exp、RouteEx、Route、Query） |
 | `GET /api/orig` | robcat 快照（当前恢复基线） |
 | `POST /api/restore` | 写回快照，并设置 `enable=0`；`persist=1` 时同时保存配置。之后在后台守护 `hold_ms`，`guard_active` 变成 0 表示稳定 |
-| `POST /api/enable?on=1` | 重新开始接管（`on=0` 等同于 restore） |
+| `POST /api/enable?on=1` | 重新开始接管（`on=0` 等同于 restore）；同时重新尝试被停用的 ISP 模块 |
+| `GET /api/isp` | 1.2.0：NR / DP / YUV 锐化 / Bayer 锐化的完整结构体（带保护区的 Get，只读）。`/api/status` 里另有 `op_type`、`manual`（当前 stManual）、`manual_ok`、`manual_msg`、`sensor_max_exp_us`、`isp`（每个模块的 `avail` 1 可用 / 0 停用 / -1 未用、`sets`、`overwrites`、`error`、`live`，以及 `baseline`） |
 
 ```sh
 curl http://192.168.1.138:8899/api/status
@@ -107,7 +148,7 @@ curl -X POST http://192.168.1.138:8899/api/restore
 |---|---|---|
 | `mpi`（默认） | 只调用 7 个允许的函数（`src/be_mpi.c`）。离线证明了它们在别的进程里可用，调用闭包里没有任何 Init/Exit（ABI_CHECK §3、§4） | 主方案 |
 | `vreg` | 用和 libisp 相同的 `ioctl(VREG_DRV_GETADDR)` 查 VirtReg 物理地址，并与 `/proc/media-mem` 中的 `VirtReg0/1` **交叉核对，必须一致**；然后 mmap `/dev/mem`（`O_SYNC`、`MAP_SHARED`）。**只写值有变化的受控字段**，编码方式和写入顺序与 MPI 相同（路线：清更新标志 → 写入 → 置标志）。不碰 ISP 硬件寄存器（权重表） | MPI 不可用时的备选。aeprobe 的只读模式也用它交叉校验 MPI |
-| `mock` | 内存模拟，初始值取自设备快照。`tick()` 模拟 robcat：每 `mock_revert_s` 秒执行一次 SetDayParam；每 3 秒改一次 comp 和 EVBias，模拟 ISO 线程；`mock_race=N` 时模拟 N 次 stale-struct Set。Query 按设备的取整规则（L500=16890，先取整行再取整半周期，fixfps 最多 VMAX−2 行）模拟 AE 结果，能复现 1.0.0 现场的 19982µs。环境变量 `AETUNER_MOCK_STATE=<文件>` 可让多个进程共享同一个模拟 ISP（仅测试用） | qemu 测试和现场演练 |
+| `mock` | 内存模拟，初始值取自设备快照。`tick()` 模拟 robcat：每 `mock_revert_s` 秒执行一次 SetDayParam；每 3 秒改一次 comp 和 EVBias，模拟 ISO 线程；`mock_race=N` 时模拟 N 次 stale-struct Set。Query 按设备的取整规则（L500=16890，先取整行再取整半周期，fixfps 最多 VMAX−2 行）模拟 AE 结果，能复现 1.0.0 现场的 19982µs。环境变量 `AETUNER_MOCK_STATE=<文件>` 可让多个进程共享同一个模拟 ISP（仅测试用）。1.2.0：Query 按手动值给出结果（固定帧率限一帧，慢快门可到 65533 行并降帧）；模拟 4 个 ISP 模块，SetDayParam 会把锐化和动态坏点改回；`AETUNER_MOCK_ISP_ABI=<模块>` 模拟结构体比头文件大，`AETUNER_MOCK_ISP_NOSYS=<模块>` 模拟缺符号 | qemu 测试和现场演练 |
 
 ## 6. 已知事实与限制（务必阅读）
 
@@ -119,7 +160,12 @@ curl -X POST http://192.168.1.138:8899/api/restore
 - **ld-uClibc 不支持 RPATH/RUNPATH**（编译时没开 `LDSO_RUNPATH`）。所以海思库的 NEEDED 写成了绝对路径 `/app/lib/...`，见 ABI_CHECK §8。RUNPATH=/app/lib 仍然保留。
 - **读-改-写的竞争（现场已证实，P0-2）**：robcat 的 ISO 线程每 40ms 检查一次，ISO 档位变化时执行 Get→改→Set。它 Get 之后、Set 之前 aetuner 写入的值，会被它的旧副本整体覆盖。1.0.0 的 diag2 里，restore 写入后就被这样改回，留下“曝光是 aetuner 的、路线是出厂的”混合状态。1.1.0 的应对是写入后保持校验（`hold_ms`）、常驻进程在 Set 后加密轮询，以及基于写入历史的基线纠正。反过来，robcat 被 aetuner 覆盖的字段（comp 等）不在受控范围内，它下一轮会自己写回；恢复时这些动态字段只写一次，不和 robcat 抢。
 - **夜间模式**：`Sony385_SetNightParam` 把 SysGain 上限设成 445888、ISPDGain 上限设成 1024。aetuner 默认会把这两项改成自己的值；如果希望夜间保留 robcat 的设置，把对应键设成 `keep`。
-- vreg 后端读不到权重表和直方图（它们在 ISP 硬件寄存器里），`ave_lum` 为 0。
+- vreg 后端读不到权重表和直方图（它们在 ISP 硬件寄存器里），`ave_lum` 为 0。vreg 后端支持手动曝光，但**不支持 ISP 模块**（NR/DP/锐化不在 VirtReg 的 AE 区），这些键会被忽略并在状态里说明。
+- **1.2.0 待现场确认**：
+  1. 手动曝光在慢快门模式下能否超过一帧（SDK 文档没有写明 AE 在手动模式下是否降帧）。看 `manual_ok`：如果快门停在一帧（约 39.9ms），说明需要另外降帧（例如 `HI_MPI_ISP_SetPubAttr` 的帧率，本版没有做）；
+  2. 手动快门是否被 `ExpTimeRange` 限制（`note` 会提示，必要时把 `slow_exp_max_us` 也设到同样的值）；
+  3. 4 个 ISP 结构体与设备 libisp 是否一致。首次使用时日志里有 `ISP module xx: ... ok (N bytes, guard intact)`；不一致时模块自动停用，按 ABI_CHECK §11 核对；
+  4. robcat 夜间模式是否还会改写 YUV 锐化（白天模式的 ISO 线程每 40ms 写一次，若夜间也写，`overwrites` 会持续增加，日志里每次都有 WARN）。
 - **待现场确认（离线无法验证）**：
   1. `/dev/isp_dev` 的 `ISP_DEV_SET_FD` 由第二个进程调用时，内核侧是否有副作用。按 SDK 惯例只是绑定 fd 的私有数据，01 的探针会验证；
   2. 慢快门降帧是否稳定；
@@ -152,6 +198,16 @@ sh tests/onsite_flow.sh . rootfs 3     # 02/03 现场脚本的离线全流程（
 ```
 
 使用 hisiv500 工具链时，直接 `make CC=arm-hisiv500-linux-gcc STRIP=arm-hisiv500-linux-strip` 即可。sysroot 相关参数都在 `toolchain/armuc-gcc` 包装脚本里，不在 Makefile 里。但 `MPILIBS` 用到的 `toolchain/sysroot/linkabs`（绝对路径 SONAME 的链接用副本）仍需先用 `mksysroot.sh` 生成。
+
+## 8a. 离线测试结果（1.2.0，宿主机 x86 gcc，`make native-test`）
+
+本环境没有设备 rootfs，无法生成 ARM 二进制，也就没跑 qemu。以下结果是宿主机编译的单元测试和 aetuner-mock（结构体全部是自然对齐的 32 位类型，布局和 ARM EABI 相同，`_Static_assert` 两边都检查）：
+
+| 测试 | 结果 |
+|---|---|
+| `ae_unittest` | **187/187 通过**（新增 51 项：新配置键和范围、慢快门截断到 65533 行、手动曝光字段映射 / 应用 / MPI 校验 / diff / 写回、固定帧率提示、ISP 目标生成、apply/diff/validate、带保护区的 Get（越界、取值异常、缺符号、后端错误、首次探测发现未写字段）、状态文件里 ISP 基线和历史的往返） |
+| `tests/qemu_integration.py --native` | **124/124 通过**（第 1–4c 节原有测试全部通过；新增第 6 节 24 项：2 s 截断、手动 1.5 s / Again 31744 生效且降帧、robcat 改回后手动仍有效、固定帧率下 `manual_ok=0`、ISP 四个模块生效且静态坏点表不变、robcat 改回动态坏点后重写、退出后 ISP 恢复成 robcat 的值、ISP 基线由状态文件纠正、结构体越界和缺符号只停用对应模块）。第 5 节需要 ARM 二进制，跳过 |
+| 网页 | headless Chromium 打开内嵌页面，无脚本错误；手动曝光 / ISP 输入框能读出和提交配置 |
 
 ## 8. 离线测试结果（1.1.0）
 

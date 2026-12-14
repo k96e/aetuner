@@ -67,6 +67,25 @@ static int vr_set_exp(const ISP_EXPOSURE_ATTR_S *n)
     if (a->stAntiflicker.u8Frequency != o->stAntiflicker.u8Frequency) vr_wr8(&g_m, VR_AF_FREQ, a->stAntiflicker.u8Frequency);
     if (a->stAntiflicker.enMode != o->stAntiflicker.enMode)
         vr_wr8(&g_m, VR_AF_CTRL, (vr_rd8(&g_m, VR_AF_CTRL) & 0xFC) | (a->stAntiflicker.enMode & 3));
+    /* manual exposure (1.2.0): values V+0x05c..0x068, op types in the u16 at V+0x056
+     * (bit0 enOpType, bit3 ExpTime, bit9 AGain, bit10 DGain, bit11 ISPDGain - lib_hiae
+     * SetExposureAttr 1a164..1a75c).  Values first, then the component op types, enOpType
+     * last: the AE never runs a manual component with a stale value.  (The MPI writes
+     * enOpType first; the end state is the same.) */
+    {
+        const ISP_ME_ATTR_S *m = &n->stManual, *om = &c.stManual;
+        if (m->u32ExpTime != om->u32ExpTime) vr_wr32(&g_m, VR_ME_EXPTIME, m->u32ExpTime);
+        if (m->u32AGain != om->u32AGain) vr_wr32(&g_m, VR_ME_AGAIN, m->u32AGain);
+        if (m->u32DGain != om->u32DGain) vr_wr32(&g_m, VR_ME_DGAIN, m->u32DGain);
+        if (m->u32ISPDGain != om->u32ISPDGain) vr_wr32(&g_m, VR_ME_ISPDGAIN, m->u32ISPDGain);
+        HI_U32 ot = vr_rd16(&g_m, VR_OPTYPE_BITS), nt = ot;
+        nt = (nt & ~(1u << 3)) | (((HI_U32)m->enExpTimeOpType & 1) << 3);
+        nt = (nt & ~(1u << 9)) | (((HI_U32)m->enAGainOpType & 1) << 9);
+        nt = (nt & ~(1u << 10)) | (((HI_U32)m->enDGainOpType & 1) << 10);
+        nt = (nt & ~(1u << 11)) | (((HI_U32)m->enISPDGainOpType & 1) << 11);
+        if (nt != ot) vr_wr16(&g_m, VR_OPTYPE_BITS, nt);
+        if ((nt & 1) != ((HI_U32)n->enOpType & 1)) vr_wr16(&g_m, VR_OPTYPE_BITS, (nt & ~1u) | ((HI_U32)n->enOpType & 1));
+    }
     /* any other difference is not something aetuner changes: report it */
     ISP_EXPOSURE_ATTR_S chk;
     vreg_decode_exp(&g_m, &chk);
