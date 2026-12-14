@@ -833,6 +833,7 @@ int ae_state_save(const char *path, const ae_snapshot_t *bl, const ae_history_t 
         for (unsigned j = 0; j < h->in[f]; j++) sb_printf(&b, "%s%u", j ? "," : "", h->iv[f][j]);
         sb_puts(&b, "\n");
     }
+    if (h->hcg_on) sb_puts(&b, "sns.hcg_on=1\n");
     int r = b.oom ? -1 : write_file_atomic(path, b.p, b.len);
     sb_free(&b);
     return r;
@@ -851,6 +852,7 @@ int ae_state_load(const char *path, ae_snapshot_t *bl, ae_history_t *h, char *er
         if (!strncmp(l, "exp.raw=", 8)) { if (hex_in(l + 8, &bl->exp, sizeof bl->exp)) ERR("%s: bad exp.raw", path); got |= 1; }
         else if (!strncmp(l, "rex.raw=", 8)) { if (hex_in(l + 8, &bl->rex, sizeof bl->rex)) ERR("%s: bad rex.raw", path); got |= 2; }
         else if (!strncmp(l, "taken_at=", 9)) bl->taken_at = atol(l + 9);
+        else if (!strncmp(l, "sns.hcg_on=", 11)) h->hcg_on = atoi(l + 11) == 1;
         else if (!strncmp(l, "isp.bl.", 7) || !strncmp(l, "isp.hist.", 9)) {
             int bl_line = l[4] == 'b';
             char *eq = strchr(l, '=');

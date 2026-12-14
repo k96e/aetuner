@@ -80,6 +80,10 @@ static const kdesc_t K[] = {
     I(sharpen_edge,        0, 255,        1, 1, NULL,     "YUV sharpen edge strength: number = manual u8EdgeSt, auto = per-ISO"),
     I(bayer_sharpen_enable, 0, 1,         1, 0, NULL,     "Bayer sharpen bEnable (HI_MPI_ISP_SetBayerSharpenAttr)"),
     I(isp_watch_interval_ms, 500, 60000,  0, 0, NULL,     "poll period of the ISP modules above (their Get is heavier)"),
+    I(hcg,                 0, 1,          1, 0, NULL,     "IMX385 high conversion gain (0x3009 bit 4 over I2C): 1 = HCG, 0 = LCG, keep = driver value"),
+    I(hcg_check_s,         0, 3600,       0, 0, NULL,     "0 = read 0x3009 back only after aetuner's own writes; n = also re-read every n s"),
+    I(hcg_i2c_bus,         0, 15,         0, 0, NULL,     "sensor I2C bus (/dev/i2c-N)"),
+    I(hcg_i2c_addr,        0x03, 0x77,    0, 0, NULL,     "sensor 7-bit I2C address (IMX385: 0x1a = 0x34 in 8-bit form)"),
 };
 
 void cfg_defaults(ae_cfg_t *c)
@@ -124,6 +128,10 @@ void cfg_defaults(ae_cfg_t *c)
     c->nr_enable = c->nr_thresh = c->dpc_dynamic = CFG_KEEP;
     c->sharpen_enable = c->sharpen_texture = c->sharpen_edge = c->bayer_sharpen_enable = CFG_KEEP;
     c->isp_watch_interval_ms = 3000;
+    c->hcg = CFG_KEEP;
+    c->hcg_check_s = 0;
+    c->hcg_i2c_bus = 0;
+    c->hcg_i2c_addr = 0x1a;
 }
 
 static const kdesc_t *find(const char *key)

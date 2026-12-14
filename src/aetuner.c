@@ -13,6 +13,7 @@
 #include "http.h"
 #include "util.h"
 #include "webui.h"
+#include "sns.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -95,6 +96,18 @@ typedef struct {
     int  man_state;                /* 0 unknown, 1 ok, 2 differs */
     char man_msg[240];
     HI_U32 man_exp, man_ag;        /* Query result of the last check */
+    /* 1.3.0: sensor HCG (IMX385 0x3009 bit 4) */
+    const sns_io_t *sio;
+    int  hcg_avail;                /* -1 not read yet, 0 disabled (I2C errors / unexpected value), 1 ok */
+    int  hcg_reg;                  /* last value read from 0x3009, -1 = none */
+    unsigned hcg_bl;               /* driver value with bit 4 cleared (what "off" writes) */
+    int  hcg_state;                /* -1 unknown, 0/1 = state aetuner wrote and read back (or found) */
+    int  hcg_fails;                /* consecutive failures; 3 disable the switch */
+    long hcg_sets, hcg_overwrites, hcg_reads;
+    long hcg_read_ts;
+    long long hcg_next;            /* next re-read (hcg_check_s > 0) */
+    int  hcg_bus, hcg_addr;        /* fixed at start (restart_required keys) */
+    char hcg_err[200];
 } app_t;
 
 static volatile sig_atomic_t g_quit, g_reload, g_fpe;
@@ -280,6 +293,134 @@ static void record_write(app_t *a)
     if (!a->cfg.enable || a->dry_run) return;    /* restore passes write robcat's values, not ours */
     ae_hist_add(&a->hist, &a->target, &a->orig);
     save_state(a);
+}
+
+/* ---------------- sensor HCG (IMX385 0x3009 bit 4) ----------------
+ * A manual switch.  Nothing in robcat / libsns_imx385 writes 0x3009 after the sensor init,
+ * so there is no enforcement loop: every write is read back once, hcg_check_s > 0 adds a
+ * slow re-read (a sensor re-init would show there and is re-written).  The I2C path is
+ * independent of the AE: 3 failures in a row or a value other than 0x02 / 0x12 switch only
+ * this feature off.  The state file records "aetuner switched HCG on" so that a restart in
+ * the same boot (kill -9) can still switch it back. */
+static void hcg_disable(app_t *a, const char *msg)
+{
+    a->hcg_avail = 0;
+    a->hcg_state = -1;
+    strlcpy_s(a->hcg_err, msg, sizeof a->hcg_err);
+    LOGE("HCG switch disabled: %s", msg);
+}
+
+static int hcg_fail(app_t *a, const char *msg)
+{
+    strlcpy_s(a->hcg_err, msg, sizeof a->hcg_err);
+    if (++a->hcg_fails >= 3) hcg_disable(a, msg);
+    else LOGE("HCG: %s", msg);
+    return -1;
+}
+
+static int hcg_io_fail(app_t *a, const char *op, int r)
+{
+    char m[200];
+    snprintf(m, sizeof m, "I2C %s of 0x%04x failed (%s %s, bus %d addr 0x%02x): %s", op, SNS_HCG_REG,
+             a->sio->name, op, a->hcg_bus, a->hcg_addr, strerror(r < 0 ? -r : r));
+    return hcg_fail(a, m);
+}
+
+/* single-byte read of 0x3009; the first good read fixes the baseline.  0 ok */
+static int hcg_read(app_t *a, unsigned *v)
+{
+    if (a->hcg_avail == 0) return -1;
+    int r = a->sio->read(SNS_HCG_REG, v);
+    if (r) return hcg_io_fail(a, "read", r);
+    a->hcg_reads++;
+    a->hcg_read_ts = wall_s();
+    a->hcg_reg = (int)*v;
+    if (!sns_hcg_value_ok(*v)) {
+        char m[200];
+        snprintf(m, sizeof m, "0x3009 reads 0x%02x, expected 0x02 or 0x12 (other sensor mode, or wrong bus / address) - not touched", *v);
+        hcg_disable(a, m);
+        return -1;
+    }
+    if (a->hcg_avail < 0) {
+        a->hcg_bl = *v & ~SNS_HCG_BIT;
+        a->hcg_avail = 1;
+        LOGI("HCG: sensor 0x3009 = 0x%02x (%s), %s bus %d addr 0x%02x%s", *v, *v & SNS_HCG_BIT ? "HCG" : "LCG", a->sio->name,
+             a->hcg_bus, a->hcg_addr, *v & SNS_HCG_BIT && a->hist.hcg_on ? " - still on from an earlier aetuner run" :
+             *v & SNS_HCG_BIT ? " - already on (not by aetuner)" : "");
+    }
+    return 0;
+}
+
+/* switch to on/off and read back.  0 ok (also when the register already had that value) */
+static int hcg_set(app_t *a, int on, const char *why)
+{
+    unsigned v;
+    if (hcg_read(a, &v)) return -1;
+    unsigned want = sns_hcg_value(a->hcg_bl, on);
+    if (v == want) {
+        a->hcg_state = on;
+        a->hcg_fails = 0;
+        a->hcg_err[0] = 0;
+        if (on != a->hist.hcg_on && !a->dry_run) { a->hist.hcg_on = on; save_state(a); }   /* hcg=1 found it on: ours now */
+        return 0;
+    }
+    if (a->hcg_state == on) {
+        a->hcg_overwrites++;
+        LOGW("HCG: 0x3009 changed to 0x%02x behind aetuner's back (sensor re-init?) - %s: writing 0x%02x again", v, why, want);
+    }
+    if (a->dry_run) {
+        printf("DRY-RUN sensor 0x3009: 0x%02x -> 0x%02x (%s)\n", v, want, on ? "HCG" : "LCG");
+        return 0;
+    }
+    if (on && !a->hist.hcg_on) { a->hist.hcg_on = 1; save_state(a); }    /* state first, then write */
+    int r = a->sio->write(SNS_HCG_REG, want);
+    if (r) return hcg_io_fail(a, "write", r);
+    a->hcg_sets++;
+    unsigned chk;
+    if (hcg_read(a, &chk)) return -1;
+    if (chk != want) {
+        char m[200];
+        snprintf(m, sizeof m, "0x3009 reads 0x%02x after writing 0x%02x", chk, want);
+        a->hcg_state = -1;
+        return hcg_fail(a, m);
+    }
+    a->hcg_state = on;
+    a->hcg_fails = 0;
+    a->hcg_err[0] = 0;
+    LOGI("HCG %s (%s): 0x3009 0x%02x -> 0x%02x, read back ok", on ? "on" : "off", why, v, want);
+    if (!on && a->hist.hcg_on) { a->hist.hcg_on = 0; save_state(a); }
+    return 0;
+}
+
+/* what the register should be: 1 / 0, or -1 = leave it alone.  hcg=keep and enable=0 mean
+ * "the driver's value", so an HCG that aetuner switched on is switched back. */
+static int hcg_wanted(const app_t *a)
+{
+    if (a->cfg.enable && a->cfg.hcg != CFG_KEEP) return a->cfg.hcg ? 1 : 0;
+    return a->hist.hcg_on || a->hcg_state == 1 ? 0 : -1;
+}
+
+static int hcg_sync(app_t *a, const char *why)
+{
+    int w = hcg_wanted(a);
+    a->hcg_next = now_ms() + a->cfg.hcg_check_s * 1000;
+    if (w < 0) return 0;
+    if (a->hcg_avail == 0) return -1;
+    return hcg_set(a, w, why);
+}
+
+static void hcg_to_json(const app_t *a, sbuf_t *b)
+{
+    char mode[16];
+    cfg_get_text(&a->cfg, "hcg", mode, sizeof mode);
+    sb_printf(b, "{\"mode\":\"%s\",\"wanted\":%d,\"avail\":%d,\"reg\":%d,\"reg_hex\":\"", mode, hcg_wanted(a), a->hcg_avail, a->hcg_reg);
+    if (a->hcg_reg >= 0) sb_printf(b, "0x%02x", (unsigned)a->hcg_reg);
+    sb_printf(b, "\",\"on\":%d,\"state\":%d,\"set_by_aetuner\":%d,\"sets\":%ld,\"overwrites\":%ld,\"reads\":%ld,\"read_ts\":%ld,"
+                 "\"check_s\":%ld,\"io\":\"%s\",\"bus\":%d,\"addr\":%d,\"error\":\"",
+              a->hcg_reg < 0 ? -1 : (a->hcg_reg & (int)SNS_HCG_BIT) != 0, a->hcg_state, a->hist.hcg_on, a->hcg_sets,
+              a->hcg_overwrites, a->hcg_reads, a->hcg_read_ts, a->cfg.hcg_check_s, a->sio ? a->sio->name : "", a->hcg_bus, a->hcg_addr);
+    for (const char *p = a->hcg_err; *p; p++) if (*p != '"' && *p != '\\' && (unsigned char)*p >= 0x20) sb_put(b, p, 1);
+    sb_puts(b, "\"}");
 }
 
 /* ---------------- ISP modules (NR / DPC / sharpen) ----------------
@@ -594,13 +735,14 @@ static int hold(app_t *a, const char *why)
  * start the asynchronous guard in the daemon loop (HTTP must stay responsive) */
 static int do_restore(app_t *a, const char *why, int sync)
 {
+    int hr = a->hist.hcg_on || a->hcg_state == 1 ? hcg_set(a, 0, why) : 0;   /* the sensor first: independent of the ISP */
     if (!a->orig.valid) { LOGE("restore: no snapshot"); return -1; }
     ae_target_t saved = a->target;
     int saved_ok = a->target_ok;
     unsigned mask = a->touched_mask | (a->cfg.enable ? a->target.mask : 0);
     int route = a->touched_route || (a->cfg.enable && a->target.route_ctl);
     unsigned imask = (a->touched_isp | (a->cfg.enable ? a->target.isp.mask : 0)) & a->orig.isp.valid;
-    if (!mask && !route && !imask) { LOGI("restore (%s): nothing was changed", why); return 0; }
+    if (!mask && !route && !imask) { LOGI("restore (%s): nothing was changed%s", why, hr ? " (but HCG could not be switched off)" : ""); return hr; }
     ae_target_restore(&a->orig, mask, route, imask, &a->target);
     a->target_ok = 1;
     a->isp_force = 1;
@@ -627,7 +769,7 @@ static int do_restore(app_t *a, const char *why, int sync)
         a->target_ok = saved_ok;
     }
     a->applied_once = 0;
-    return r;
+    return r ? r : hr;
 }
 
 /* daemon: one step of the asynchronous post-restore guard */
@@ -792,6 +934,8 @@ static void api_status(app_t *a, http_resp_t *rs)
     sb_puts(b, ",\"baseline\":");
     isp_vals_to_json(&a->orig.isp, b);
     sb_puts(b, "}");
+    sb_puts(b, ",\"hcg\":");
+    hcg_to_json(a, b);
     sb_printf(b, ",\"guard_active\":%d,\"hold_rewrites\":%ld,\"l500\":%u", a->guard_active, a->hold_rewrites, a->l500);
     sb_printf(b, ",\"enforcing\":%d,\"enable\":%ld,\"overwrite_count\":%ld,\"last_overwrite_ts\":%ld,\"last_overwrite\":\"",
               a->enforcing && a->cfg.enable && !a->abi_tripped, a->cfg.enable, a->overwrite_count, a->last_overwrite_ts);
@@ -809,7 +953,8 @@ static void api_config_post(app_t *a, const http_req_t *rq, http_resp_t *rs)
     ae_cfg_t nc = a->cfg;
     char err[256];
     int persist = 1, n = 0;
-    static const char *const restart_keys[] = { "http_port", "http_bind", "log_file", "orig_file", "ctl_socket", "state_file", NULL };
+    static const char *const restart_keys[] = { "http_port", "http_bind", "log_file", "orig_file", "ctl_socket", "state_file",
+                                                "hcg_i2c_bus", "hcg_i2c_addr", NULL };
     sbuf_t restart;
     sb_init(&restart);
     for (int i = 0; i < rq->nparams; i++) {
@@ -845,10 +990,13 @@ static void api_config_post(app_t *a, const http_req_t *rq, http_resp_t *rs)
         if (nc.enable) a->guard_active = 0;
         ar = nc.enable ? enforce(a, "api config") : 0;
     }
+    int hr = hcg_sync(a, "api config");
     int saved = 0;
     if (persist && !a->dry_run) saved = cfg_save(&a->cfg, a->cfg_path) == 0;
-    sb_printf(&rs->body, "{\"ok\":true,\"applied\":%s,\"saved\":%s,\"restart_required\":[%s],\"target\":",
-              ar == 0 ? "true" : "false", saved ? "true" : "false", restart.p ? restart.p : "");
+    sb_printf(&rs->body, "{\"ok\":true,\"applied\":%s,\"hcg_applied\":%s,\"saved\":%s,\"restart_required\":[%s],\"hcg\":",
+              ar == 0 ? "true" : "false", hr == 0 ? "true" : "false", saved ? "true" : "false", restart.p ? restart.p : "");
+    hcg_to_json(a, &rs->body);
+    sb_puts(&rs->body, ",\"target\":");
     ae_target_to_json(&a->target, &rs->body);
     sb_puts(&rs->body, ",\"config\":");
     cfg_to_json(&a->cfg, &rs->body);
@@ -914,6 +1062,16 @@ static void http_handler(const http_req_t *rq, http_resp_t *rs, void *ctx)
         sb_puts(&rs->body, "}\n");
         return;
     }
+    if (!strcmp(p, "hcg")) {         /* read-only: one fresh single-byte read of 0x3009 */
+        if (post) { json_err(rs, 405, "GET only - switch with POST /api/config hcg=0|1|keep"); return; }
+        unsigned v;
+        int r = a->hcg_avail == 0 ? -1 : hcg_read(a, &v);
+        sb_printf(&rs->body, "{\"ok\":%s,\"hcg\":", r == 0 ? "true" : "false");
+        hcg_to_json(a, &rs->body);
+        sb_puts(&rs->body, "}\n");
+        if (r) rs->status = 503;
+        return;
+    }
     if (!strcmp(p, "orig")) {
         sb_printf(&rs->body, "{\"ok\":%s,\"source\":\"%s\",\"taken_at\":%ld,\"file\":\"%s\",\"file_valid\":%d,\"exp\":",
                   a->orig.valid ? "true" : "false", a->orig.source, a->orig.taken_at, a->cfg.orig_file, a->file_snap.valid);
@@ -949,10 +1107,12 @@ static void http_handler(const http_req_t *rq, http_resp_t *rs, void *ctx)
             a->abi_tripped = 0;
             a->consecutive_fail = 0;
             for (int m = 0; m < ISPM_N; m++) if (a->ispm[m].avail == 0) { a->ispm[m].avail = -1; a->ispm[m].fails = 0; a->ispm[m].err[0] = 0; }
+            if (a->hcg_avail == 0) { a->hcg_avail = -1; a->hcg_fails = 0; a->hcg_err[0] = 0; }
             if (rebuild_target(a)) { json_err(rs, 400, a->target_err); return; }
             a->enforcing = 1;
             a->guard_active = 0;
             r = enforce(a, "api enable");
+            if (hcg_sync(a, "api enable") && !r) r = -1;
         } else {
             r = do_restore(a, "api enable=0", 0);
             a->cfg.enable = 0;
@@ -985,6 +1145,8 @@ static void usage(void)
            "  --http M P [B] local API client: method, path, optional form body (ctl_socket first, then\n"
            "                 TCP via http_bind / interface addresses / 127.0.0.1; 2 s timeouts)\n"
            "  --nolock       test only: do not take the single-instance lock\n"
+           "HCG: --set hcg=1 switches the IMX385 to high conversion gain (0x3009 bit 4 over I2C, read back);\n"
+           "     hcg=keep / enable=0 / exit switch back what aetuner switched on.  GET /api/hcg reads 0x3009.\n"
            "exit codes: 0 ok, 1 runtime error, 2 backend/ISP unavailable, 3 config error, 4 ABI tripwire, 5 already running\n",
            AE_VERSION, backend_list());
 }
@@ -995,6 +1157,9 @@ int main(int argc, char **argv)
     app_t *a = &A;
     memset(a, 0, sizeof *a);
     for (int m = 0; m < ISPM_N; m++) a->ispm[m].avail = -1;
+    a->hcg_avail = -1;
+    a->hcg_reg = -1;
+    a->hcg_state = -1;
     a->start_ms = now_ms();
     strcpy(a->cfg_path, "/app/config/aetuner.conf");
     strcpy(a->lock_path, access("/mnt/ram", W_OK) == 0 ? "/mnt/ram/aetuner.lock" : "/tmp/aetuner.lock");
@@ -1064,6 +1229,13 @@ int main(int argc, char **argv)
 #ifndef AE_NO_MOCK
     mock_configure((int)a->cfg.mock_revert_s, 1, (int)a->cfg.mock_race);
 #endif
+    a->hcg_bus = (int)a->cfg.hcg_i2c_bus;
+    a->hcg_addr = (int)a->cfg.hcg_i2c_addr;
+    sns_i2c_setup(a->hcg_bus, a->hcg_addr);
+    a->sio = &sns_io_i2c;
+#ifndef AE_NO_MOCK
+    if (!strcmp(a->be->name, "mock")) a->sio = &sns_io_mock;     /* emulated sensor register */
+#endif
 
     struct sigaction sa;
     memset(&sa, 0, sizeof sa);
@@ -1102,15 +1274,19 @@ int main(int argc, char **argv)
     }
     const ae_snapshot_t *ref = a->state_bl.valid ? &a->state_bl : (a->file_snap.valid ? &a->file_snap : NULL);
     if (a->restore) {
+        if (ref) a->orig = *ref;                                         /* save_state() keeps the baseline */
+        int was_on = a->hist.hcg_on;                                     /* state file: aetuner had switched HCG on */
+        int hr = was_on ? hcg_set(a, 0, "restore") : 0;
+        if (was_on) printf("HCG: %s\n", hr ? a->hcg_err : a->dry_run ? "dry-run" : "switched back to LCG (0x3009 read back ok)");
         if (!ref) { LOGE("--restore: no baseline (state %s / snapshot %s)", a->cfg.state_file, a->cfg.orig_file); return EXIT_RUNTIME; }
         a->orig = *ref;
         ae_target_restore(&a->orig, RESTORE_STATIC, 1, IF_ALL, &a->target);
         a->target_ok = 1;
         a->cfg.enable = 0;
         int r = hold(a, "restore");
-        printf("RESULT: %s restore from %s%s\n", r == 0 ? "OK" : "FAIL", ref == &a->state_bl ? a->cfg.state_file : a->cfg.orig_file,
-               a->hold_rewrites ? " (robcat reverted it, re-written)" : "");
-        return r == 0 ? 0 : EXIT_RUNTIME;
+        printf("RESULT: %s restore from %s%s%s\n", r == 0 && !hr ? "OK" : "FAIL", ref == &a->state_bl ? a->cfg.state_file : a->cfg.orig_file,
+               a->hold_rewrites ? " (robcat reverted it, re-written)" : "", hr ? " HCG not restored" : "");
+        return r == 0 && !hr ? 0 : EXIT_RUNTIME;
     }
     {
         char desc[400];
@@ -1164,18 +1340,24 @@ int main(int argc, char **argv)
     if (a->once) {
         if (!a->cfg.enable) { printf("RESULT: OK enable=0, nothing to do\n"); return 0; }
         int r = hold(a, "once");
+        int hr = hcg_sync(a, "once");
         if (r == 0 && !a->dry_run) { check_effective(a, 1); check_manual(a, 1); }
         char rs[600];
         ae_route_to_str(&a->target.route, rs, sizeof rs);
         int isp_bad = 0;
         for (int m = 0; m < ISPM_N; m++) if ((a->target.isp.mask & isp_mod_fields(m)) && a->ispm[m].avail == 0) isp_bad++;
-        printf("RESULT: %s exp_max=%u (AE limit %u, measured %u) route=%s%s%s%s\n", r ? "FAIL" : isp_bad ? "PARTIAL" : "OK", a->target.exp_max,
+        printf("RESULT: %s exp_max=%u (AE limit %u, measured %u) route=%s%s%s%s\n", r ? "FAIL" : isp_bad || hr ? "PARTIAL" : "OK", a->target.exp_max,
                a->target.exp_eff, a->eff_actual, a->target.route_ctl ? rs : "-", a->target.note[0] ? " note: " : "", a->target.note,
                a->eff_state == 2 ? " WARNING: shutter limit not reached" : "");
         if (a->man_state) printf("MANUAL: %s\n", a->man_msg);
         for (int m = 0; m < ISPM_N; m++)
             if ((a->target.isp.mask & isp_mod_fields(m)) && a->ispm[m].avail == 0) printf("ISP: %s not applied: %s\n", isp_mod_name(m), a->ispm[m].err);
-        if (isp_bad && !r) r = 1;
+        if (hcg_wanted(a) >= 0) {
+            if (hr) printf("HCG: not applied: %s\n", a->hcg_err);
+            else if (a->dry_run) printf("HCG: dry-run, 0x3009 = 0x%02x now\n", (unsigned)a->hcg_reg);
+            else printf("HCG: %s, 0x3009 = 0x%02x (read back)\n", hcg_wanted(a) ? "on" : "off", (unsigned)a->hcg_reg);
+        }
+        if ((isp_bad || hr) && !r) r = 1;
         return r == 0 ? 0 : EXIT_RUNTIME;
     }
 
@@ -1192,6 +1374,7 @@ int main(int argc, char **argv)
         else LOGI("control socket %s (aetuner --http works with lo down)", a->cfg.ctl_socket);
     }
     if (a->cfg.enable) enforce(a, "initial apply");
+    hcg_sync(a, "initial apply");
     long long next = now_ms() + a->cfg.watch_interval_ms;
     while (!g_quit) {
         if (g_reload) {
@@ -1211,6 +1394,7 @@ int main(int argc, char **argv)
 #endif
                 rebuild_target(a);
                 a->enforcing = a->cfg.enable != 0;
+                hcg_sync(a, "reload");
             }
         }
         fd_set rf;
@@ -1246,6 +1430,7 @@ int main(int argc, char **argv)
                 ISP_EXPOSURE_ATTR_S e;
                 if (a->be->get_exp(&e) == 0) { a->last_exp = e; a->have_last = 1; }
             }
+            if (a->cfg.hcg_check_s > 0 && a->hcg_avail == 1 && now >= a->hcg_next && hcg_wanted(a) >= 0) hcg_sync(a, "check");
         }
     }
     LOGI("signal received - exiting");
@@ -1255,10 +1440,12 @@ int main(int argc, char **argv)
             int en = a->cfg.enable; a->cfg.enable = 0; a->applied_once = 0;
             hold(a, "exit (restore guard)");
             a->cfg.enable = en;
+            if (a->hist.hcg_on || a->hcg_state == 1) hcg_set(a, 0, "exit");
         } else do_restore(a, "exit", 1);
     }
     http_close_all(lfd, 2);
     if (lfd[1] >= 0) unlink(a->cfg.ctl_socket);
-    LOGI("bye (overwrites seen: %ld, sets: %ld, set failures: %ld, hold rewrites: %ld)", a->overwrite_count, a->set_count, a->set_fail, a->hold_rewrites);
+    LOGI("bye (overwrites seen: %ld, sets: %ld, set failures: %ld, hold rewrites: %ld, HCG writes: %ld%s)", a->overwrite_count, a->set_count,
+         a->set_fail, a->hold_rewrites, a->hcg_sets, a->hist.hcg_on ? ", HCG left ON" : "");
     return 0;
 }
