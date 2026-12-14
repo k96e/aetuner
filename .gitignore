@@ -6,3 +6,4 @@
 /ext/
 # written by `make test` (empty uClibc ld.so.cache for qemu)
 /devroot/etc/
+/dist/
