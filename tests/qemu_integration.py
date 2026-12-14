@@ -486,7 +486,7 @@ s, r, _ = http("GET", "/api/hcg")
 check(s == 503 and not r["ok"], "GET /api/hcg while disabled: 503")
 stop(p)
 
-print("== 8. GET /api/effective (actual values per config key) and the web page")
+print("== 8. 1.4.0: GET /api/effective (actual values per config key) and the web page")
 E8 = {"AETUNER_MOCK_STATE": os.path.join(W, "mock8.state")}
 conf = write_conf("eff.conf", mock_revert_s=0)
 p, logf = start("aetuner-mock", conf, env=E8)

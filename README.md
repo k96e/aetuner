@@ -8,20 +8,22 @@ aetuner 是一个常驻进程。它通过设备上的海思 MPI 库，从 robcat
 
 1.3.0 新增传感器 HCG（高转换增益）的手动开关：经 I2C 直接写 IMX385 的 0x3009 bit4，写后回读确认（见第 0b 节）。
 
+1.4.0 改版了内置网页（每项显示设定值和设备上的实际值，只提交改动过的项，参数联动提示），并新增 `GET /api/effective`（见第 0c 节）。
+
 **交付内容**：`bin/` 下 3 个 ARM uClibc 二进制、现场测试包 `onsite/`、离线 ABI 校验 `ABI_CHECK.md`、robcat 分析 `ROBCAT_ANALYSIS.md`、源码、测试和工具链脚本。
 
-## 0c. 未发布：网页改版和 `GET /api/effective`
+## 0c. 1.4.0 相对 1.3.0 的改动（网页改版和 `GET /api/effective`）
 
-`bin/` 下的二进制已按 BUILD.md 重新编译（`aeprobe` 不含网页，与 1.3.0 逐字节相同），md5 见 `MD5SUMS.device`。版本号仍是 1.3.0。
+曝光、ISP、HCG 的控制逻辑没有改动；配置文件格式和已有接口不变，1.3.0 的配置可以直接用。
 
-| 项目 | 改动 |
+| 项目 | 1.4.0 |
 |---|---|
 | 新接口 | `GET /api/effective`：按配置键给出设备上**实际生效**的值，单位与配置一致（µs、1024 = 1×、枚举名、`auto`）。AE 键现读 `GetExposureAttr` / `GetAERouteAttrEx`；ISP 键对每个未停用的模块做一次带保护的 Get（与 `/api/isp` 相同）；`hcg` 只在 `hcg≠keep` 时现读 0x3009，`keep` 时不访问 I2C，给最近一次读到的值或 null；`enable` = 是否正在接管；其余键给守护进程正在用的值，其中需重启才生效的键给启动时的值，改过而未重启的键列在 `restart_pending`。null 表示当前读不到（原因在 `source`），或在当前 `ae_mode` 下不使用（`exp_max_us` 与 `slow_exp_max_us` / `slow_gain_threshold` 只有一边有值）。`route_mode` 无法读回，`route` 给出生效的 RouteEx（`t:ag:dg:idg;...`，无效时为空串）。`http_token` 不输出 |
 | 网页 | 每项旁边显示“实际”值，与设定不同时标橙；保持 / 自动 / 设定三态切换，快门按 ms、增益按倍数输入，快门和增益用对数滑块；**只提交改动过的键**，`keep` 不会再被滑块默认值覆盖；底部操作栏显示未应用的项，可撤销；应用结果显示 `applied` / `saved` / `hcg_applied` / `restart_required` 和 `note`；临时应用后提示未保存 |
 | 网页：参数联动 | 按曝光模式淡化不用的上限；抗闪取整和“固定帧率下不超过一帧”的就地提示；`exp_op` 不是手动时提示 `me_*` 不生效；手动快门超过一帧 / 传感器极限 / 慢快门上限时提示；锐化强度“自动”和数值混用、自定义路线未填时拦下，不发请求 |
 | 网页：其他 | 访问令牌在遇到 401 时弹窗输入，保存在浏览器；顶部状态标签（接管中 / 未接管 / 正在恢复 / 接管暂停 / ABI 熔断 / 离线）；“星空起点”“日常默认”预设（只填表单）；“停止接管并恢复 robcat 原值”需确认，可选同时保存；高级设置（AE 细项、守护进程参数、需重启的参数）；页面在后台时暂停轮询，断线自动退避；手机布局；深色模式 |
 | 源码 | 网页源文件改为 `src/webui.html`，`make webui` 生成 `src/webui.h`（两者都提交，编译不需要 python）。`make native-test` / `make test` 先检查 `webui.h` 是否与 html 一致。网页约 36 KB（原 9 KB），二进制相应变大 |
-| 测试 | `tests/qemu_integration.py` 新增第 8 节 14 项：qemu 173/173，`--native` 166/166。`make abicheck`、`onsite_selftest.sh`、`onsite_flow.sh` 均通过；用 qemu 运行 ARM 版 `aetuner-mock`，在 headless Chromium 里测了网页的 23 个场景（只提交改动项、keep 保留、令牌、联动提示、预设、停止 / 重新接管、手机宽度），无脚本错误 |
+| 测试 | 见第 8c 节 |
 
 ## 0b. 1.3.0 相对 1.2.0 的改动（传感器 HCG）
 
@@ -227,6 +229,16 @@ sh tests/onsite_flow.sh . devroot 3  # 02/03 现场脚本的离线全流程（�
 编译和测试用到的设备文件（uClibc 运行库、7 个海思库、`app_start.sh`）已放在 `devroot/`，清单和 md5 见 `devroot/README.md`。用一份新的设备导出时，先用 `toolchain/prep_rootfs.sh` 解包。zip 包会把 `libc.so.0` 等符号链接变成空文件，这个脚本会把它们还原。
 
 工具链：Ubuntu 的 `gcc-arm-linux-gnueabi`（gcc 13），`-mcpu=cortex-a7 -mfloat-abi=softfp`。头文件取自 uClibc 0.9.33.2 源码，`bits/uClibc_config.h` 和启动代码 `crt1.S` 是手写的。链接时只用设备上的原件（uClibc、海思 MPI/ISP/AE 库），不碰宿主机的 glibc；libgcc 静态链入。设备的 `ld-uClibc` 不认 RUNPATH，所以链接用的海思库副本把 SONAME 改成了 `/app/lib/` 下的绝对路径（`patchelf`）。用这套脚本重新编译 1.1.0 的源码，结果与 1.1.0 发布包的 `bin/` 逐字节相同。
+
+## 8c. 离线测试结果（1.4.0）
+
+| 测试 | 结果 |
+|---|---|
+| `ae_unittest` | **202/202 通过** |
+| `tests/qemu_integration.py`（qemu） | **173/173 通过**（`--native` 为 166/166）。新增第 8 节 14 项：`/api/effective` 每个配置键一项且不含 `http_token`；AE 值按配置单位读回（`exp_max_us` 40000 → 实际 30060）；生效的 RouteEx；keep 的键给出 robcat 的值；`hcg=keep` 时不访问 I2C；慢快门下上限在 `slow_exp_max_us`、`exp_max_us` 为 null；手动曝光、NR、锐化、HCG 读回；改 `http_port` 后仍报运行中的端口并列入 `restart_pending`；POST 返回 405；网页使用新接口 |
+| `make webui-check` | `src/webui.h` 与 `src/webui.html` 一致（`make test` / `make native-test` 会先检查） |
+| 网页 | 用 qemu 运行 ARM 版 `aetuner-mock`，headless Chromium 测 23 个场景：只提交改动项、keep 不被覆盖、401 时弹出令牌输入并记住、超范围 / 自定义路线未填 / 锐化自动与数值混用时拦下、抗闪取整提示、星空预设应用并保存、慢快门下淡化快门上限、停止接管和重新接管、手机宽度无横向溢出；无脚本错误 |
+| 其他 | `make abicheck`、`onsite_selftest.sh`、`onsite_flow.sh` 均通过；ELF 检查同 BUILD.md，无 `GLIBC_` 版本 |
 
 ## 8b. 离线测试结果（1.3.0）
 

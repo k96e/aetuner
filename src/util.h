@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdarg.h>
 
-#define AE_VERSION "1.3.0"
+#define AE_VERSION "1.4.0"
 
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 
