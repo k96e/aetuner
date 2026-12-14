@@ -1,0 +1,518 @@
+# robcat v3.6.8NF（md5 019f364a000b3161e1f00b41645246ee）IR-CUT 相关反汇编摘录
+# 生成方式：capstone 5.0.6（ARM 模式）反汇编 .text，movw/movt 对和 ldr 字面量解析为地址并标注字符串；
+# PLT 目标按 .rel.plt 顺序标注为 <name@plt>。见 IRCUT.md。
+
+==== GPIO 表初始化：按板型选表（r0=3 → 0x427e30，7 项），打开 /dev/mem ====
+   17368:	strd	r4, r5, [sp, #-0x10]!
+   1736c:	str	r6, [sp, #8]
+   17370:	movw	r4, #0x7d58
+   17374:	movt	r4, #0x43 ; 0x437d58
+   17378:	str	lr, [sp, #0xc]
+   1737c:	ldr	r5, [r4]
+   17380:	cmp	r5, #0
+   17384:	beq	#0x1739c
+   17388:	mov	r0, #0
+   1738c:	ldrd	r4, r5, [sp]
+   17390:	ldr	r6, [sp, #8]
+   17394:	add	sp, sp, #0xc
+   17398:	pop	{pc}
+   1739c:	movw	r6, #0x7d60
+   173a0:	movt	r6, #0x43 ; 0x437d60
+   173a4:	mov	r1, r6
+   173a8:	bl	#0x18ab0
+   173ac:	str	r0, [r4]
+   173b0:	cmp	r0, #0
+   173b4:	beq	#0x17414
+   173b8:	ldr	r3, [r6]
+   173bc:	cmp	r3, #0
+   173c0:	ble	#0x17414
+   173c4:	movw	r0, #0xe170
+   173c8:	movt	r0, #0x3b ; 0x3be170 '/dev/mem'
+   173cc:	movw	r1, #0x1002
+   173d0:	bl	#0x1572c <open@plt>
+   173d4:	cmp	r0, #0
+   173d8:	ble	#0x17404
+   173dc:	ldr	r2, [r6]
+   173e0:	cmp	r2, #0
+   173e4:	ldrgt	r3, [r4]
+   173e8:	ble	#0x17388
+   173ec:	str	r0, [r3, #0x18]
+   173f0:	add	r5, r5, #1
+   173f4:	cmp	r5, r2
+   173f8:	add	r3, r3, #0x20
+   173fc:	bne	#0x173ec
+   17400:	b	#0x17388
+   17404:	str	r5, [r4]
+   17408:	mov	r0, #5
+   1740c:	str	r5, [r6]
+   17410:	b	#0x1738c
+   17414:	mov	r0, #1
+   17418:	b	#0x1738c
+
+==== 板型选表（跳转表，参数 3 → 0x427e30） ====
+   18ab0:	sub	r0, r0, #1
+   18ab4:	cmp	r0, #6
+   18ab8:	ldrls	pc, [pc, r0, lsl #2]
+   18abc:	b	#0x18af0
+   18ac0:	strdeq	r8, sb, [r1], -ip
+   18ac4:	andeq	r8, r1, r0, lsl fp
+   18ac8:	andeq	r8, r1, r4, lsr #22
+   18acc:	andeq	r8, r1, r8, lsr fp
+   18ad0:	andeq	r8, r1, ip, asr #22
+   18ad4:	ldrdeq	r8, sb, [r1], -ip
+   18ad8:	andeq	r8, r1, r0, ror #22
+   18adc:	mov	r3, #0xa
+   18ae0:	movw	r0, #0x7a90
+   18ae4:	movt	r0, #0x42 ; 0x427a90 'J4'
+   18ae8:	str	r3, [r1]
+   18aec:	bx	lr
+   18af0:	mov	r0, #0
+   18af4:	str	r0, [r1]
+   18af8:	bx	lr
+   18afc:	mov	r3, #6
+   18b00:	movw	r0, #0x7c30
+   18b04:	movt	r0, #0x42 ; 0x427c30
+   18b08:	str	r3, [r1]
+   18b0c:	bx	lr
+   18b10:	mov	r3, #0xa
+   18b14:	movw	r0, #0x7cf0
+   18b18:	movt	r0, #0x42 ; 0x427cf0
+   18b1c:	str	r3, [r1]
+   18b20:	bx	lr
+   18b24:	mov	r3, #7
+   18b28:	movw	r0, #0x7e30
+   18b2c:	movt	r0, #0x42 ; 0x427e30
+   18b30:	str	r3, [r1]
+   18b34:	bx	lr
+   18b38:	mov	r3, #3
+   18b3c:	movw	r0, #0x7a30
+   18b40:	movt	r0, #0x42 ; 0x427a30
+   18b44:	str	r3, [r1]
+   18b48:	bx	lr
+   18b4c:	mov	r3, #3
+   18b50:	movw	r0, #0x7bd0
+   18b54:	movt	r0, #0x42 ; 0x427bd0
+   18b58:	str	r3, [r1]
+   18b5c:	bx	lr
+   18b60:	mov	r3, #0x88
+   18b64:	movw	r0, #0x7f10
+   18b68:	movt	r0, #0x42 ; 0x427f10
+   18b6c:	str	r3, [r1]
+   18b70:	bx	lr
+
+==== gpio_set_dir_out(grp,pin)：DIR(0x400) |= bit ====
+   178c4:	str	r4, [sp, #-8]!
+   178c8:	movw	r3, #0x7d58
+   178cc:	movt	r3, #0x43 ; 0x437d58
+   178d0:	str	lr, [sp, #4]
+   178d4:	mov	r4, r0
+   178d8:	ldr	ip, [r3]
+   178dc:	sub	sp, sp, #8
+   178e0:	mov	r2, r1
+   178e4:	cmp	ip, #0
+   178e8:	beq	#0x17998
+   178ec:	movw	r3, #0x7d60
+   178f0:	movt	r3, #0x43 ; 0x437d60
+   178f4:	ldr	lr, [r3]
+   178f8:	cmp	lr, #0
+   178fc:	movgt	r1, ip
+   17900:	movgt	r3, #0
+   17904:	bgt	#0x17918
+   17908:	b	#0x17940
+   1790c:	cmp	r3, lr
+   17910:	add	r1, r1, #0x20
+   17914:	beq	#0x17940
+   17918:	ldrb	r0, [ip, r3, lsl #5]
+   1791c:	add	r3, r3, #1
+   17920:	cmp	r0, r4
+   17924:	bne	#0x1790c
+   17928:	ldrb	r0, [r1, #1]
+   1792c:	cmp	r2, r0
+   17930:	bne	#0x1790c
+   17934:	ldr	ip, [r1, #0x14]
+   17938:	cmp	ip, #1
+   1793c:	beq	#0x17964
+   17940:	mov	r1, r4
+   17944:	movw	r0, #0xe228
+   17948:	movt	r0, #0x3b ; 0x3be228 'get_term_gpio_class_byindex failed! [%d_%d]\n'
+   1794c:	bl	#0x14eb0 <printf@plt>
+   17950:	mov	r0, #4
+   17954:	add	sp, sp, #8
+   17958:	ldr	r4, [sp]
+   1795c:	add	sp, sp, #4
+   17960:	pop	{pc}
+   17964:	ldr	r1, [r1, #0x1c]
+   17968:	cmp	r1, #0
+   1796c:	beq	#0x17990
+   17970:	ldr	r3, [r1, #0x400]
+   17974:	mov	r0, #0
+   17978:	orr	r2, r3, ip, lsl r2
+   1797c:	str	r2, [r1, #0x400]
+   17980:	add	sp, sp, #8
+   17984:	ldr	r4, [sp]
+   17988:	add	sp, sp, #4
+   1798c:	pop	{pc}
+   17990:	mov	r0, #5
+   17994:	b	#0x17954
+   17998:	str	r1, [sp, #4]
+   1799c:	movw	r0, #0xe17c
+   179a0:	movt	r0, #0x3b ; 0x3be17c 'gpio debug---> %s term_gpio==NULL!\n'
+   179a4:	movw	r1, #0xe154
+   179a8:	movt	r1, #0x3b ; 0x3be154 'get_term_gpio_class_byindex'
+   179ac:	bl	#0x14eb0 <printf@plt>
+   179b0:	ldr	r2, [sp, #4]
+   179b4:	b	#0x17940
+
+==== gpio_write(grp,pin,val)：写掩码数据地址 base + (1<<(pin+2)) ====
+   179b8:	movw	r3, #0x7d58
+   179bc:	movt	r3, #0x43 ; 0x437d58
+   179c0:	strd	r4, r5, [sp, #-0xc]!
+   179c4:	ldr	r4, [r3]
+   179c8:	str	lr, [sp, #8]
+   179cc:	sub	sp, sp, #0xc
+   179d0:	cmp	r4, #0
+   179d4:	beq	#0x17ab4
+   179d8:	movw	r3, #0x7d60
+   179dc:	movt	r3, #0x43 ; 0x437d60
+   179e0:	ldr	r5, [r3]
+   179e4:	cmp	r5, #0
+   179e8:	movgt	ip, r4
+   179ec:	movgt	r3, #0
+   179f0:	bgt	#0x17a04
+   179f4:	b	#0x17a2c
+   179f8:	cmp	r3, r5
+   179fc:	add	ip, ip, #0x20
+   17a00:	beq	#0x17a2c
+   17a04:	ldrb	lr, [r4, r3, lsl #5]
+   17a08:	add	r3, r3, #1
+   17a0c:	cmp	lr, r0
+   17a10:	bne	#0x179f8
+   17a14:	ldrb	lr, [ip, #1]
+   17a18:	cmp	r1, lr
+   17a1c:	bne	#0x179f8
+   17a20:	ldr	r3, [ip, #0x14]
+   17a24:	cmp	r3, #1
+   17a28:	beq	#0x17a44
+   17a2c:	mov	ip, #4
+   17a30:	mov	r0, ip
+   17a34:	add	sp, sp, #0xc
+   17a38:	ldrd	r4, r5, [sp]
+   17a3c:	add	sp, sp, #8
+   17a40:	pop	{pc}
+   17a44:	ldr	r4, [ip, #0x1c]
+   17a48:	cmp	r4, #0
+   17a4c:	beq	#0x17aac
+   17a50:	ldr	r5, [ip, #4]
+   17a54:	movw	ip, #0x7d5c
+   17a58:	movt	ip, #0x43 ; 0x437d5c
+   17a5c:	cmp	r2, #0
+   17a60:	mov	lr, #1
+   17a64:	lslne	r2, r3, r1
+   17a68:	add	r3, r1, #2
+   17a6c:	ldr	ip, [ip]
+   17a70:	lsl	r3, lr, r3
+   17a74:	cmp	ip, #0
+   17a78:	ldr	lr, [r4, r3]
+   17a7c:	str	r2, [r4, r3]
+   17a80:	beq	#0x17a30
+   17a84:	str	r2, [sp, #4]
+   17a88:	mov	r2, r1
+   17a8c:	str	lr, [sp]
+   17a90:	mov	r1, r0
+   17a94:	add	r3, r3, r5
+   17a98:	movw	r0, #0xe258
+   17a9c:	movt	r0, #0x3b ; 0x3be258 'gpio%d_%d reg[0x%0X] 0x%X ==> 0x%0X\n'
+   17aa0:	bl	#0x14eb0 <printf@plt>
+   17aa4:	mov	ip, #0
+   17aa8:	b	#0x17a30
+   17aac:	mov	ip, #5
+   17ab0:	b	#0x17a30
+   17ab4:	movw	r1, #0xe154
+   17ab8:	movt	r1, #0x3b ; 0x3be154 'get_term_gpio_class_byindex'
+   17abc:	movw	r0, #0xe17c
+   17ac0:	movt	r0, #0x3b ; 0x3be17c 'gpio debug---> %s term_gpio==NULL!\n'
+   17ac4:	bl	#0x14eb0 <printf@plt>
+   17ac8:	b	#0x17a2c
+
+==== prph_ircut_switch(mode)（media/peripherals.c），类型 2 走 0x18348 ====
+   18210:	strd	r4, r5, [sp, #-0x10]!
+   18214:	str	r6, [sp, #8]
+   18218:	movw	r4, #0xeff0
+   1821c:	movt	r4, #0x42 ; 0x42eff0
+   18220:	str	lr, [sp, #0xc]
+   18224:	sub	sp, sp, #0x10
+   18228:	ldr	r3, [r4, #0x654]
+   1822c:	cmp	r3, #0
+   18230:	beq	#0x183a0
+   18234:	ldr	r6, [r4, #0x658]
+   18238:	mov	r5, r0
+   1823c:	cmp	r6, #0
+   18240:	bne	#0x182ac
+   18244:	ldrb	r2, [r4, #0x668]
+   18248:	cmp	r0, #0
+   1824c:	beq	#0x182fc
+   18250:	ldrb	r1, [r4, #0x660]
+   18254:	ldrb	r0, [r4, #0x65c]
+   18258:	bl	#0x179b8
+   1825c:	mov	r0, #0xd40
+   18260:	movt	r0, #3 ; 0x30d40
+   18264:	bl	#0x155a0 <usleep@plt>
+   18268:	ldrb	r2, [r4, #0x66c]
+   1826c:	ldrb	r1, [r4, #0x674]
+   18270:	ldrb	r0, [r4, #0x670]
+   18274:	bl	#0x179b8
+   18278:	mov	r0, #0xd40
+   1827c:	movt	r0, #3 ; 0x30d40
+   18280:	bl	#0x155a0 <usleep@plt>
+   18284:	ldrb	r2, [r4, #0x668]
+   18288:	ldrb	r1, [r4, #0x674]
+   1828c:	ldrb	r0, [r4, #0x670]
+   18290:	bl	#0x179b8
+   18294:	mov	r0, r6
+   18298:	add	sp, sp, #0x10
+   1829c:	ldrd	r4, r5, [sp]
+   182a0:	ldr	r6, [sp, #8]
+   182a4:	add	sp, sp, #0xc
+   182a8:	pop	{pc}
+   182ac:	cmp	r6, #1
+   182b0:	beq	#0x18368
+   182b4:	cmp	r6, #2
+   182b8:	beq	#0x18348
+   182bc:	str	r6, [sp, #8]
+   182c0:	movw	r3, #0xe4f0
+   182c4:	movt	r3, #0x3b ; 0x3be4f0 'unsupport ircut type [%d]\n'
+   182c8:	str	r3, [sp, #4]
+   182cc:	movw	r3, #0x12e
+   182d0:	str	r3, [sp]
+   182d4:	movw	r2, #0xe4dc
+   182d8:	movt	r2, #0x3b ; 0x3be4dc 'media/peripherals.c'
+   182dc:	movw	r3, #0xe4b0
+   182e0:	movt	r3, #0x3b ; 0x3be4b0 'prph_ircut_switch'
+   182e4:	movw	r0, #0x3594
+   182e8:	movt	r0, #0x43 ; 0x433594 '/xparam/customized/robcat.log'
+   182ec:	mov	r1, #8
+   182f0:	bl	#0x2d73dc
+   182f4:	mov	r0, #0
+   182f8:	b	#0x18298
+   182fc:	ldrb	r1, [r4, #0x674]
+   18300:	ldrb	r0, [r4, #0x670]
+   18304:	bl	#0x179b8
+   18308:	mov	r0, #0xd40
+   1830c:	movt	r0, #3 ; 0x30d40
+   18310:	bl	#0x155a0 <usleep@plt>
+   18314:	ldrb	r2, [r4, #0x66c]
+   18318:	ldrb	r1, [r4, #0x660]
+   1831c:	ldrb	r0, [r4, #0x65c]
+   18320:	bl	#0x179b8
+   18324:	mov	r0, #0xd40
+   18328:	movt	r0, #3 ; 0x30d40
+   1832c:	bl	#0x155a0 <usleep@plt>
+   18330:	ldrb	r2, [r4, #0x668]
+   18334:	ldrb	r1, [r4, #0x660]
+   18338:	ldrb	r0, [r4, #0x65c]
+   1833c:	bl	#0x179b8
+   18340:	mov	r0, #0
+   18344:	b	#0x18298
+   18348:	cmp	r0, #0
+   1834c:	beq	#0x18388
+   18350:	ldrb	r2, [r4, #0x680]
+   18354:	ldrb	r1, [r4, #0x674]
+   18358:	ldrb	r0, [r4, #0x670]
+   1835c:	bl	#0x179b8
+   18360:	mov	r0, #0
+   18364:	b	#0x18298
+   18368:	cmp	r0, #0
+   1836c:	bne	#0x18330
+   18370:	ldrb	r2, [r4, #0x66c]
+   18374:	ldrb	r1, [r4, #0x660]
+   18378:	ldrb	r0, [r4, #0x65c]
+   1837c:	bl	#0x179b8
+   18380:	mov	r0, r5
+   18384:	b	#0x18298
+   18388:	ldrb	r2, [r4, #0x67c]
+   1838c:	ldrb	r1, [r4, #0x674]
+   18390:	ldrb	r0, [r4, #0x670]
+   18394:	bl	#0x179b8
+   18398:	mov	r0, r5
+   1839c:	b	#0x18298
+   183a0:	movw	r0, #0xe4c4
+   183a4:	movt	r0, #0x3b ; 0x3be4c4 'ircut is NOT available '
+   183a8:	bl	#0x15048 <puts@plt>
+   183ac:	mvn	r0, #0
+   183b0:	b	#0x18298
+
+==== prph_io_init 中 IR-CUT 类型 2 的初始化：A=0，B=夜(0)，usleep 200ms，B=日(1) ====
+   18850:	ldrb	r1, [r4, #0x660]
+   18854:	ldrb	r0, [r4, #0x65c]
+   18858:	bl	#0x1764c
+   1885c:	ldrb	r1, [r4, #0x660]
+   18860:	ldrb	r0, [r4, #0x65c]
+   18864:	bl	#0x178c4
+   18868:	ldrb	r1, [r4, #0x674]
+   1886c:	ldrb	r0, [r4, #0x670]
+   18870:	bl	#0x1764c
+   18874:	ldrb	r1, [r4, #0x674]
+   18878:	ldrb	r0, [r4, #0x670]
+   1887c:	bl	#0x178c4
+   18880:	ldrb	r2, [r4, #0x668]
+   18884:	ldrb	r1, [r4, #0x660]
+   18888:	ldrb	r0, [r4, #0x65c]
+   1888c:	bl	#0x179b8
+   18890:	ldrb	r2, [r4, #0x680]
+   18894:	ldrb	r1, [r4, #0x674]
+   18898:	ldrb	r0, [r4, #0x670]
+   1889c:	bl	#0x179b8
+   188a0:	mov	r0, #0xd40
+   188a4:	movt	r0, #3 ; 0x30d40
+   188a8:	bl	#0x155a0 <usleep@plt>
+   188ac:	ldrb	r2, [r4, #0x67c]
+   188b0:	ldrb	r1, [r4, #0x674]
+   188b4:	ldrb	r0, [r4, #0x670]
+   188b8:	bl	#0x179b8
+   188bc:	b	#0x18750
+
+==== prph_thread 的任务入口：强制白天一次后返回 ====
+   18a74:	str	r4, [sp, #-8]!
+   18a78:	movw	r0, #0xe5f0
+   18a7c:	movt	r0, #0x3b ; 0x3be5f0 '===== DAY MODE ====='
+   18a80:	str	lr, [sp, #4]
+   18a84:	bl	#0x15048 <puts@plt>
+   18a88:	mov	r0, #0
+   18a8c:	bl	#0x18210
+   18a90:	mov	r0, #0
+   18a94:	bl	#0x1818c
+   18a98:	mov	r0, #0
+   18a9c:	bl	#0x1c578
+   18aa0:	ldr	r4, [sp]
+   18aa4:	add	sp, sp, #4
+   18aa8:	mov	r0, #0
+   18aac:	pop	{pc}
+
+==== 日夜切换 0x1c578(mode)：ISP 日/夜参数 + 0x1a8c0 ====
+   1c578:	strd	r4, r5, [sp, #-0x10]!
+   1c57c:	str	r6, [sp, #8]
+   1c580:	movw	r4, #0x8af8
+   1c584:	movt	r4, #0x43 ; 0x438af8
+   1c588:	str	lr, [sp, #0xc]
+   1c58c:	mov	r5, r0
+   1c590:	ldr	r3, [r4]
+   1c594:	cmp	r0, r3
+   1c598:	beq	#0x1c5ac
+   1c59c:	movw	r1, #0x8b08
+   1c5a0:	movt	r1, #0x43 ; 0x438b08
+   1c5a4:	mov	r0, #1
+   1c5a8:	bl	#0x1563c <clock_gettime@plt>
+   1c5ac:	cmp	r5, #0
+   1c5b0:	bne	#0x1c5d4
+   1c5b4:	bl	#0x1f650
+   1c5b8:	mov	r0, r5
+   1c5bc:	bl	#0x1a8c0
+   1c5c0:	str	r5, [r4]
+   1c5c4:	ldr	r6, [sp, #8]
+   1c5c8:	ldrd	r4, r5, [sp]
+   1c5cc:	add	sp, sp, #0xc
+   1c5d0:	pop	{pc}
+   1c5d4:	bl	#0x1f634
+   1c5d8:	b	#0x1c5b8
+
+==== 0x1a8c0 set_night_vision：只改饱和度（夜 = 手动 0，即黑白；日 = 自动） ====
+   1a8c0:	strd	r4, r5, [sp, #-0xc]!
+   1a8c4:	str	lr, [sp, #8]
+   1a8c8:	movw	r4, #0x7b54
+   1a8cc:	movt	r4, #0x43 ; 0x437b54 <__stack_chk_guard>
+   1a8d0:	sub	sp, sp, #0x34
+   1a8d4:	mov	r5, r0
+   1a8d8:	ldr	r3, [r4]
+   1a8dc:	add	r1, sp, #0x14
+   1a8e0:	mov	r0, #0
+   1a8e4:	str	r3, [sp, #0x2c]
+   1a8e8:	bl	#0x3a76d8
+   1a8ec:	cmp	r0, #0
+   1a8f0:	bne	#0x1a93c
+   1a8f4:	cmp	r5, #0
+   1a8f8:	add	r1, sp, #0x14
+   1a8fc:	strbne	r0, [sp, #0x18]
+   1a900:	movne	r3, #1
+   1a904:	strne	r3, [sp, #0x14]
+   1a908:	mov	r0, #0
+   1a90c:	streq	r5, [sp, #0x14]
+   1a910:	bl	#0x3a73a4
+   1a914:	cmp	r0, #0
+   1a918:	bne	#0x1a97c
+   1a91c:	ldr	r2, [sp, #0x2c]
+   1a920:	ldr	r3, [r4]
+   1a924:	cmp	r2, r3
+   1a928:	bne	#0x1a994
+   1a92c:	add	sp, sp, #0x34
+   1a930:	ldrd	r4, r5, [sp]
+   1a934:	add	sp, sp, #8
+   1a938:	pop	{pc}
+
+==== 云端 set_ircut_req 最终调用的 0x17348：经回调指针 0x437d54（运行时为 NULL） ====
+   17348:	movw	r3, #0x7d54
+   1734c:	movt	r3, #0x43 ; 0x437d54
+   17350:	ldr	r3, [r3]
+   17354:	cmp	r3, #0
+   17358:	beq	#0x17360
+   1735c:	bx	r3
+   17360:	mvn	r0, #0
+   17364:	bx	lr
+
+==== do_robcat_cmd 的 SET_IR_SWITCH 分支 ====
+   2b984:	movw	r3, #0x4794
+   2b988:	movt	r3, #0x3c ; 0x3c4794 'SET_IR_SWITCH\n'
+   2b98c:	str	r3, [sp, #4]
+   2b990:	movw	r3, #0xc3d
+   2b994:	str	r3, [sp]
+   2b998:	mov	r1, #2
+   2b99c:	mov	r7, r4
+   2b9a0:	movw	r3, #0x3d74
+   2b9a4:	movt	r3, #0x3c ; 0x3c3d74 'do_robcat_cmd'
+   2b9a8:	movw	r2, #0x3ea0
+   2b9ac:	movt	r2, #0x3c ; 0x3c3ea0 'eipc/exipc_cmd.c'
+   2b9b0:	movw	r0, #0x3594
+   2b9b4:	movt	r0, #0x43 ; 0x433594 '/xparam/customized/robcat.log'
+   2b9b8:	bl	#0x2d73dc
+   2b9bc:	movw	r3, #0x417
+   2b9c0:	str	r3, [r6, #0x5c]
+   2b9c4:	ldr	r6, [r7], #0x450
+   2b9c8:	adds	r6, r6, #0
+   2b9cc:	movne	r6, #1
+   2b9d0:	mov	r0, r6
+   2b9d4:	bl	#0x18210
+   2b9d8:	mov	r0, r6
+   2b9dc:	bl	#0x1818c
+   2b9e0:	mov	r0, r6
+   2b9e4:	bl	#0x1c578
+   2b9e8:	add	r3, r7, #2
+   2b9ec:	mov	r2, #0
+   2b9f0:	mov	r7, r2
+   2b9f4:	strb	r2, [r3], #1
+   2b9f8:	strb	r2, [r3], #1
+   2b9fc:	strb	r2, [r3], #1
+   2ba00:	strb	r2, [r3], #1
+   2ba04:	strb	r2, [r3], #1
+   2ba08:	strb	r2, [r3]
+   2ba0c:	str	r2, [r4, #0x450]
+   2ba10:	b	#0x2a42c
+
+==== 数据：板级 GPIO 表 0x427e30（每项 32 字节：grp, pin, -, -, GPIO 基址, pinmux 基址, pinmux 偏移, pinmux 值, implemented, fd, mmap） ====
+00427e30: 00000301 12141000 12040000 00000050 00000000 00000001 00000000 00000000   GPIO1_3
+00427e50: 00000403 12143000 12040000 00000070 00000000 00000001 00000000 00000000   GPIO3_4
+00427e70: 00000503 12143000 12040000 00000074 00000000 00000001 00000000 00000000   GPIO3_5
+00427e90: 00000204 12144000 12040000 000000ac 00000000 00000001 00000000 00000000   GPIO4_2
+00427eb0: 00000407 12147000 12040000 000000e4 00000000 00000001 00000000 00000000   GPIO7_4
+00427ed0: 00000607 12147000 12040000 000000ec 00000000 00000001 00000000 00000000   GPIO7_6
+00427ef0: 00000707 12147000 12040000 000000f0 00000000 00000001 00000000 00000000   GPIO7_7
+
+==== 数据：外设配置结构体 0x42eff0 + 0x640..0x6ff（静态值；2026-12-15 用 /proc/<pid>/mem 读运行中的 robcat，相同） ====
+0042f630: 00000000 00000000 00000000 00000000 00000000 00000001 00000002 00000001
+0042f650: 00000003 00000001 00000000 00000001 00000007 00000007 00000001 00000001
+0042f670: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+          （之后到 +0x6ff 全为 0）
+  +0x654 ircut_en=1  +0x658 ircut_type=2  +0x65c/+0x660 A=GPIO1_3  +0x668 A 值=0  +0x66c=1
+  +0x670/+0x674 B=GPIO7_7  +0x67c 日=1  +0x680 夜=0  +0x684 irled_en=0  +0x6a0 led_en=0  +0x6d0 resetkey_en=0
+
+==== 运行时（2026-12-15，robcat pid 426）====
+0x437d54（日夜回调指针）= 0x00000000
+0x438af8（当前日夜状态）= 0（白天）

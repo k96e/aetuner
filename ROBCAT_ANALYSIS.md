@@ -28,15 +28,17 @@
 ## 2. 日夜切换的触发链
 
 ```
-f_1c578(mode)  "day/night switch"（只有 mode 变化时才执行）
+f_1c578(mode)  "day/night switch"（mode 变化时记录切换时间；参数每次调用都会写）
    mode==0 → sensor_ops[+8]  Sony385_SetDayParam
    mode!=0 → sensor_ops[+4]  Sony385_SetNightParam
-   随后执行 f_1a8c0(mode)（IR-CUT 和 IR 灯，打印 "switch image to night mode..."）
+   随后执行 f_1a8c0(mode)（set_night_vision：只改饱和度，夜间手动 0 即黑白，白天自动；不碰 IR-CUT）
 调用者：
-   media_sys_init（0x1d26c）           开机按 [0x438af8] 的状态选择 Day+FaceExpMode(1) 或 Night
-   force-day 回调（0x18a74，"===== DAY MODE ====="，由 prph_thread 注册）
-   do_robcat_cmd 的 "SET_IR_SWITCH"（0x2b9e4）  本地或云端 IPC 命令（可能由光敏逻辑或 App 发出）
+   media_sys_init（0x1d26c）           开机按 [0x438af8] 的状态选择 Day+FaceExpMode(1) 或 Night（直接调用，不经 f_1c578）
+   prph_thread 的任务入口（0x18a74，"===== DAY MODE ====="）  开机执行一次：IR-CUT 切白天、IR 灯关、f_1c578(0)，然后线程结束
+   do_robcat_cmd 的 "SET_IR_SWITCH"（0x2b9e4）  exipc 命令，先切 IR-CUT 和 IR 灯（0x18210、0x1818c），再调 f_1c578
 ```
+
+本机没有光敏器件，也没有自动日夜判断；App / 云端的 `set_ircut_req` 只保存配置（回调指针 0x437d54 运行时为 NULL）。所以开机后 SetDayParam 只会因 `SET_IR_SWITCH` 再次执行。IR-CUT 的硬件和手动切换见 `IRCUT.md`。
 
 没有找到“定时周期性调用 SetDayParam”的路径。所以快门上限被改回只会发生在：开机、日夜切换、云端曝光或抗闪设置这几种情况。周期运行的 ISO 线程不会主动改快门上限。
 
