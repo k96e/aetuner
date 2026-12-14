@@ -287,5 +287,5 @@ BUILD.md    编译指南
 IRCUT.md    IR-CUT 滤光片的软硬件情况（GPIO7_7，robcat 不自动切换）和手动切换方法
 re/         逆向脚本 + evidence/（反汇编片段、字段映射、调用图、robcat 比对、robcat ISO 查找表）
 tools/      交接包里的现场工具（tn.py recv.py vreg_dump.sh snap.sh onvif.py），未改动；mkwebui.py 生成 src/webui.h
-MD5SUMS.device  fetch.sh 使用的下载清单；SHA256SUMS 是发布包的校验和
+MD5SUMS.device  fetch.sh 使用的下载清单
 ```
