@@ -5,7 +5,7 @@
 # flow, the API calls over the control socket and the result logic - not the ISP behaviour
 # (that is covered by qemu_integration.py).
 # usage: sh tests/onsite_flow.sh <repo> <rootfs> [03-minutes]
-REPO=$(cd "${1:-.}" && pwd); ROOTFS=$(cd "${2:-$REPO/../rootfs}" && pwd); MIN=${3:-3}
+REPO=$(cd "${1:-.}" && pwd); ROOTFS=$(cd "${2:-$REPO/devroot}" && pwd); MIN=${3:-3}
 SB=$(mktemp -d /tmp/aetuner_flow.XXXXXX)
 FB=$SB/fakebin
 T=$SB/mnt/ram/aetuner_test

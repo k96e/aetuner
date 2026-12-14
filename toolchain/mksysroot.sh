@@ -2,13 +2,14 @@
 # mksysroot.sh - build the uClibc-0.9.33.2 header sysroot + link dirs used by armuc-gcc.
 # Only COPIES header files from the uClibc source (mirrors its install_headers rules) and
 # the device's own runtime libraries; no foreign build system is executed.
-#   UCLIBC_SRC  uClibc git checkout at tag v0.9.33.2   (default ../../ext/uClibc)
-#   ROOTFS      extracted device_files.tar              (default ../../rootfs)
+#   UCLIBC_SRC  uClibc git checkout at tag v0.9.33.2   (default <repo>/ext/uClibc, see bootstrap.sh)
+#   ROOTFS      device runtime libs                     (default <repo>/devroot; or a full export
+#               unpacked with toolchain/prep_rootfs.sh)
 # Needs: arm-linux-gnueabi-gcc (for crt1.o + kernel uapi headers), unifdef, patchelf.
 set -e
 TC=$(cd "$(dirname "$0")" && pwd)
-U=${UCLIBC_SRC:-$TC/../../ext/uClibc}
-ROOTFS=${ROOTFS:-$TC/../../rootfs}
+U=${UCLIBC_SRC:-$TC/../ext/uClibc}
+ROOTFS=${ROOTFS:-$TC/../devroot}
 S=$TC/sysroot
 KH=${KERNEL_HEADERS:-/usr/arm-linux-gnueabi/include}
 [ -f $U/include/features.h ] || { echo "uClibc source not found at $U"; exit 1; }

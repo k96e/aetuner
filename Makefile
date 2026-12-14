@@ -1,5 +1,6 @@
 # aetuner - build for Hi3516AV200/Hi3519V101 (ARM Cortex-A7/A17, uClibc 0.9.33.2, softfp)
 #
+#   sh toolchain/bootstrap.sh  -> one-time: fetch uClibc headers, build toolchain/sysroot (BUILD.md)
 #   make            -> build/aetuner build/aeprobe build/aetuner-mock (+ stripped copies in bin/)
 #   make test       -> unit tests + qemu integration tests (needs qemu-arm, curl, python3)
 #   make native-test -> the same with the host gcc (no ARM toolchain / rootfs / qemu)
@@ -12,7 +13,7 @@ ifeq ($(origin CC),default)
 CC      = $(CURDIR)/toolchain/armuc-gcc
 endif
 STRIP   ?= arm-linux-gnueabi-strip
-ROOTFS  ?= $(CURDIR)/../rootfs
+ROOTFS  ?= $(CURDIR)/devroot
 SDK_INC ?=
 
 ARCHFLAGS = -mcpu=cortex-a7 -mfloat-abi=softfp -mfpu=neon-vfpv4

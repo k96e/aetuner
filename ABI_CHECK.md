@@ -289,7 +289,18 @@ mpi 后端走 MPI 本身；vreg 后端按上表写，先写数值、再写各分
 - HIVIEW 仓库里的 V1.0.5.0 SDK `hi_comm_isp.h`；
 - OpenIPC `openhisilicon` 的 `libraries/isp/arch/hi3519v101/include/hi_comm_isp.h`，也就是该芯片开源 libisp（`libraries/isp/arch/hi3519v101/src/main/mpi_isp.c`）编译所用的头文件。两份头文件里的 AE 结构体也和 §2 从设备 lib_hiae 反推出的布局一致。
 
-**与 AE 不同，这 4 个结构体没有用设备自己的 `libisp.so` 反推验证**（离线环境里没有这个库的反汇编证据）。设备 SDK 是 V1.0.4.0，若这几个结构体在 V1.0.4.0 和 V1.0.5.0 之间变过，偏移可能不同。所以 aetuner 在运行时自己检查，不盲信头文件：
+**对照设备库核对（1.2.0 发布时补做）**：拿到设备导出的 `/app/lib/libisp.so`（md5 `4d4e6518036dcd8836339efa4d43feb0`，即 `devroot/app/lib/libisp.so`）以后，逐个反汇编了 4 个 Get 和 4 个 Set（`re/evidence/dis_HI_MPI_ISP_{Get,Set}{NR,DP,YuvSharpen,BayerSharpen}Attr.txt`）。Get 把寄存器值逐字段写进调用方的结构体，存储指令的立即数就是字段偏移：
+
+| 函数 | 关键证据 | 结论 |
+|---|---|---|
+| `GetNRAttr` 0x301d4 | `str [r7]`=bEnable、`str [r7,#4]`=enOpType、`strb [r7,#8]`/`#9`=u8Thresh/u8ThreshLong、16 次 `strb [r5,#1]!` 从 r7+10 开始写 au8Thresh | 与头文件一致，大小 28 |
+| `GetDPAttr` 0x2d410 | 动态部分 `str [r6]`、`strh #4/#6/#8/#10`、`strb #12`；静态 `str [r6,#16]`、`strh #20`（BrightCount，`ubfx #0,#12`）、`strh #22`=0；亮点表从 `r6+24` 每次 +4 写 4095 项；暗点表 `memset(r6+16404, 0, 16380)`；bShow 写在 `r6+32768+16` | 与头文件一致，大小 32788 |
+| `GetYuvSharpenAttr` 0x33988 | `[r4]`=bEnable、`#4`=enOpType、`str #8`=bEnLowLumaShoot、`strb #12..#21`、LumaThd 从 #22、`strb [r3,#26]`=LumaWgt；自动部分从 `r4+32`（16 个 BOOL），u8 数组在 #96/#112/…/#240，LumaThd[4][16] 在 #256、LumaWgt 在 #320 | 与头文件一致，大小 384 |
+| `GetBayerSharpenAttr` 0x32ab0 | `[r7]`=bEnable、`#4`=enShpAlgSel、`#8`=enOpType、手动 `strb #12/#13`、`strh #14`、`strb #16..#19`；自动 astShp 从 #20 每项 4 字节、astShpEx 从 #84 | 与头文件一致，大小 148 |
+
+对应的 Set 从同样的偏移读取（例如 SetNRAttr 的 `ldrb [r7,#8]`、SetDPAttr 的 `ldrh [r4,#4..#10]`、`ldrb [r4,#16]`、`ldrh [r4,#20]`）。这些数字整理成 `src/isp_abi_expect.h`（44 项），和 AE 的 `abi_expect.h` 一样，由 `src/isp_abi.h`（产品编译）和 `tests/abi_sdkcheck.c`（`make abicheck`，HIVIEW 头文件）共用，两边都通过。
+
+运行时的保护仍然保留，防止设备固件和这份导出的库版本不同：
 
 1. **符号**：用 `dlsym` 查找，缺哪个只停用对应模块（aeprobe 编译时带 `AE_MPI_READONLY`，从不查找 Set）；
 2. **越界**：Get 读入 `sizeof + 1024` 字节的缓冲区，后面填固定图案；图案被改说明库里的结构体更大，停用模块（不会踩坏 aetuner 的内存）；
@@ -305,4 +316,4 @@ mpi 后端走 MPI 本身；vreg 后端按上表写，先写数值、再写各分
 
 1. 启动后看日志：每个用到的模块都应有 `ISP module <名字>: HI_MPI_ISP_Get...Attr ok (<大小> bytes, guard intact)`；
 2. `aetuner --http GET /api/isp`：检查数值是否合理（例如 NR `au8Thresh` 是递增的 16 个数、DP 的阈值都 ≤ 0xFFF、`u16BrightCount` 与标定的热像素数量相当）；
-3. 有设备 `libisp.so` 时，可以反汇编 `HI_MPI_ISP_GetNRAttr` 等函数，看 `memcpy` / 逐字段拷贝的长度和偏移是否等于上表（方法同 §2 的 AE 结构体）。不一致时把对应 `_Static_assert` 和结构体改成设备的布局再编译。
+3. 换了固件版本时，对新的 `libisp.so` 重复 11.2 的反汇编核对（`arm-linux-gnueabi-objdump -d --no-show-raw-insn`，起止地址取自 `readelf --dyn-syms`），看存储指令的偏移是否等于 `src/isp_abi_expect.h`。不一致时把结构体和这份表改成新库的布局再编译。

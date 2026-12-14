@@ -1,0 +1,628 @@
+# HI_MPI_ISP_SetYuvSharpenAttr  (device /app/lib/libisp.so md5 4d4e6518036dcd8836339efa4d43feb0, 0x00032fc4, 2500 bytes)
+# arm-linux-gnueabi-objdump -d --no-show-raw-insn --start-address=0x00032fc4 --stop-address=0x33988
+00032fc4 <HI_MPI_ISP_SetYuvSharpenAttr>:
+   32fc4:	strd	r4, [sp, #-36]!	@ 0xffffffdc
+   32fc8:	ldr	r5, [pc, #2344]	@ 338f8 <HI_MPI_ISP_SetYuvSharpenAttr+0x934>
+   32fcc:	cmp	r0, #1
+   32fd0:	strd	r6, [sp, #8]
+   32fd4:	strd	r8, [sp, #16]
+   32fd8:	strd	sl, [sp, #24]
+   32fdc:	str	lr, [sp, #32]
+   32fe0:	mov	r6, r0
+   32fe4:	add	r5, pc, r5
+   32fe8:	sub	sp, sp, #12
+   32fec:	bhi	33708 <HI_MPI_ISP_SetYuvSharpenAttr+0x744>
+   32ff0:	cmp	r1, #0
+   32ff4:	mov	r7, r1
+   32ff8:	beq	338a0 <HI_MPI_ISP_SetYuvSharpenAttr+0x8dc>
+   32ffc:	ldr	r3, [pc, #2296]	@ 338fc <HI_MPI_ISP_SetYuvSharpenAttr+0x938>
+   33000:	ldr	r9, [r5, r3]
+   33004:	ldr	r3, [r9, r0, lsl #2]
+   33008:	cmp	r3, #0
+   3300c:	blt	33654 <HI_MPI_ISP_SetYuvSharpenAttr+0x690>
+   33010:	ldr	r3, [pc, #2280]	@ 33900 <HI_MPI_ISP_SetYuvSharpenAttr+0x93c>
+   33014:	movw	r4, #1884	@ 0x75c
+   33018:	mul	r4, r4, r6
+   3301c:	ldr	r8, [r5, r3]
+   33020:	ldr	r3, [r8, r4]
+   33024:	add	r2, r8, r4
+   33028:	cmp	r3, #1
+   3302c:	beq	33054 <HI_MPI_ISP_SetYuvSharpenAttr+0x90>
+   33030:	ldr	r0, [r9, r6, lsl #2]
+   33034:	movw	r1, #18716	@ 0x491c
+   33038:	movt	r1, #32772	@ 0x8004
+   3303c:	bl	4878 <ioctl@plt>
+   33040:	cmp	r0, #0
+   33044:	bne	33818 <HI_MPI_ISP_SetYuvSharpenAttr+0x854>
+   33048:	ldr	r3, [r8, r4]
+   3304c:	cmp	r3, #1
+   33050:	bne	336c0 <HI_MPI_ISP_SetYuvSharpenAttr+0x6fc>
+   33054:	ldr	r8, [r7]
+   33058:	cmp	r8, #1
+   3305c:	bhi	3374c <HI_MPI_ISP_SetYuvSharpenAttr+0x788>
+   33060:	ldr	r3, [r7, #8]
+   33064:	cmp	r3, #1
+   33068:	addls	r3, r7, #28
+   3306c:	movls	r4, #0
+   33070:	bhi	33790 <HI_MPI_ISP_SetYuvSharpenAttr+0x7cc>
+   33074:	ldr	r2, [r3, #4]!
+   33078:	cmp	r2, #1
+   3307c:	bhi	333b0 <HI_MPI_ISP_SetYuvSharpenAttr+0x3ec>
+   33080:	add	r4, r4, #1
+   33084:	cmp	r4, #16
+   33088:	bne	33074 <HI_MPI_ISP_SetYuvSharpenAttr+0xb0>
+   3308c:	add	r3, r7, #191	@ 0xbf
+   33090:	mov	r4, #0
+   33094:	ldrb	r2, [r3, #1]!
+   33098:	cmp	r2, #63	@ 0x3f
+   3309c:	bhi	33410 <HI_MPI_ISP_SetYuvSharpenAttr+0x44c>
+   330a0:	add	r4, r4, #1
+   330a4:	cmp	r4, #16
+   330a8:	bne	33094 <HI_MPI_ISP_SetYuvSharpenAttr+0xd0>
+   330ac:	ldrb	r3, [r7, #18]
+   330b0:	cmp	r3, #63	@ 0x3f
+   330b4:	bhi	3385c <HI_MPI_ISP_SetYuvSharpenAttr+0x898>
+   330b8:	ldr	r3, [r7, #4]
+   330bc:	cmp	r3, #1
+   330c0:	bhi	337d4 <HI_MPI_ISP_SetYuvSharpenAttr+0x810>
+   330c4:	cmp	r6, #0
+   330c8:	beq	33458 <HI_MPI_ISP_SetYuvSharpenAttr+0x494>
+   330cc:	mov	r0, #20992	@ 0x5200
+   330d0:	movt	r0, #4428	@ 0x114c
+   330d4:	bl	4ec0 <IO_READ32@plt>
+   330d8:	bic	r1, r0, #1
+   330dc:	mov	r0, #20992	@ 0x5200
+   330e0:	movt	r0, #4428	@ 0x114c
+   330e4:	orr	r1, r1, r8
+   330e8:	bl	4dc4 <IO_WRITE32@plt>
+   330ec:	ldrb	r4, [r7, #4]
+   330f0:	movw	r0, #8258	@ 0x2042
+   330f4:	movt	r0, #33	@ 0x21
+   330f8:	bl	4824 <IO_READ16@plt>
+   330fc:	mov	r3, r0
+   33100:	movw	r0, #8258	@ 0x2042
+   33104:	movt	r0, #33	@ 0x21
+   33108:	bic	r3, r3, #2
+   3310c:	and	r1, r4, #1
+   33110:	add	r9, r7, #95	@ 0x5f
+   33114:	mov	r5, r7
+   33118:	orr	r1, r3, r1, lsl #1
+   3311c:	add	r8, r7, #32
+   33120:	uxth	r1, r1
+   33124:	mov	r4, #0
+   33128:	bl	4f14 <IO_WRITE16@plt>
+   3312c:	ldrb	r1, [r9, #1]!
+   33130:	cmp	r6, #0
+   33134:	beq	334b4 <HI_MPI_ISP_SetYuvSharpenAttr+0x4f0>
+   33138:	movw	r0, #8280	@ 0x2058
+   3313c:	movt	r0, #33	@ 0x21
+   33140:	add	r0, r4, r0
+   33144:	bl	4bfc <IO_WRITE8@plt>
+   33148:	ldrb	r1, [r5, #112]	@ 0x70
+   3314c:	movw	r0, #8296	@ 0x2068
+   33150:	movt	r0, #33	@ 0x21
+   33154:	add	r0, r4, r0
+   33158:	bl	4bfc <IO_WRITE8@plt>
+   3315c:	ldrb	r1, [r5, #128]	@ 0x80
+   33160:	movw	r0, #8312	@ 0x2078
+   33164:	movt	r0, #33	@ 0x21
+   33168:	add	r0, r4, r0
+   3316c:	bl	4bfc <IO_WRITE8@plt>
+   33170:	ldrb	r1, [r5, #144]	@ 0x90
+   33174:	movw	r0, #8328	@ 0x2088
+   33178:	movt	r0, #33	@ 0x21
+   3317c:	add	r0, r4, r0
+   33180:	bl	4bfc <IO_WRITE8@plt>
+   33184:	ldrb	r1, [r8]
+   33188:	movw	r0, #8344	@ 0x2098
+   3318c:	movt	r0, #33	@ 0x21
+   33190:	add	r0, r4, r0
+   33194:	bl	4bfc <IO_WRITE8@plt>
+   33198:	ldrb	r1, [r5, #160]	@ 0xa0
+   3319c:	movw	r0, #8360	@ 0x20a8
+   331a0:	movt	r0, #33	@ 0x21
+   331a4:	add	r0, r4, r0
+   331a8:	bl	4bfc <IO_WRITE8@plt>
+   331ac:	ldrb	r1, [r5, #176]	@ 0xb0
+   331b0:	movw	r0, #8376	@ 0x20b8
+   331b4:	movt	r0, #33	@ 0x21
+   331b8:	add	r0, r4, r0
+   331bc:	bl	4bfc <IO_WRITE8@plt>
+   331c0:	ldrb	r1, [r5, #192]	@ 0xc0
+   331c4:	movw	r0, #8392	@ 0x20c8
+   331c8:	movt	r0, #33	@ 0x21
+   331cc:	add	r0, r4, r0
+   331d0:	and	r1, r1, #63	@ 0x3f
+   331d4:	bl	4bfc <IO_WRITE8@plt>
+   331d8:	ldrb	r1, [r5, #208]	@ 0xd0
+   331dc:	movw	r0, #8408	@ 0x20d8
+   331e0:	movt	r0, #33	@ 0x21
+   331e4:	add	r0, r4, r0
+   331e8:	bl	4bfc <IO_WRITE8@plt>
+   331ec:	ldrb	r1, [r5, #224]	@ 0xe0
+   331f0:	movw	r0, #8424	@ 0x20e8
+   331f4:	movt	r0, #33	@ 0x21
+   331f8:	add	r0, r4, r0
+   331fc:	bl	4bfc <IO_WRITE8@plt>
+   33200:	ldrb	r1, [r5, #240]	@ 0xf0
+   33204:	mov	r0, #9920	@ 0x26c0
+   33208:	movt	r0, #33	@ 0x21
+   3320c:	add	r0, r4, r0
+   33210:	bl	4bfc <IO_WRITE8@plt>
+   33214:	mov	r3, #0
+   33218:	mov	r2, r5
+   3321c:	mov	sl, r3
+   33220:	mov	r1, r3
+   33224:	ldrb	ip, [r2, #256]	@ 0x100
+   33228:	add	r2, r2, #16
+   3322c:	ldrb	r0, [r2, #304]	@ 0x130
+   33230:	orr	r1, r1, ip, lsl r3
+   33234:	orr	sl, sl, r0, lsl r3
+   33238:	add	r3, r3, #8
+   3323c:	cmp	r3, #32
+   33240:	bne	33224 <HI_MPI_ISP_SetYuvSharpenAttr+0x260>
+   33244:	cmp	r6, #0
+   33248:	beq	33498 <HI_MPI_ISP_SetYuvSharpenAttr+0x4d4>
+   3324c:	lsl	fp, r4, #2
+   33250:	add	r0, fp, #2162688	@ 0x210000
+   33254:	add	r0, r0, #9728	@ 0x2600
+   33258:	bl	4dc4 <IO_WRITE32@plt>
+   3325c:	mov	r0, #9792	@ 0x2640
+   33260:	movt	r0, #33	@ 0x21
+   33264:	add	r0, fp, r0
+   33268:	mov	r1, sl
+   3326c:	add	r4, r4, #1
+   33270:	bl	4dc4 <IO_WRITE32@plt>
+   33274:	cmp	r4, #16
+   33278:	add	r5, r5, #1
+   3327c:	add	r8, r8, #4
+   33280:	bne	3312c <HI_MPI_ISP_SetYuvSharpenAttr+0x168>
+   33284:	ldrb	r1, [r7, #12]
+   33288:	cmp	r6, #0
+   3328c:	beq	3358c <HI_MPI_ISP_SetYuvSharpenAttr+0x5c8>
+   33290:	movw	r0, #8260	@ 0x2044
+   33294:	movt	r0, #33	@ 0x21
+   33298:	bl	4bfc <IO_WRITE8@plt>
+   3329c:	ldrb	r1, [r7, #13]
+   332a0:	movw	r0, #8261	@ 0x2045
+   332a4:	movt	r0, #33	@ 0x21
+   332a8:	bl	4bfc <IO_WRITE8@plt>
+   332ac:	ldrb	r1, [r7, #14]
+   332b0:	movw	r0, #8262	@ 0x2046
+   332b4:	movt	r0, #33	@ 0x21
+   332b8:	bl	4bfc <IO_WRITE8@plt>
+   332bc:	ldrb	r1, [r7, #15]
+   332c0:	movw	r0, #8263	@ 0x2047
+   332c4:	movt	r0, #33	@ 0x21
+   332c8:	bl	4bfc <IO_WRITE8@plt>
+   332cc:	ldrb	r4, [r7, #8]
+   332d0:	movw	r0, #8264	@ 0x2048
+   332d4:	movt	r0, #33	@ 0x21
+   332d8:	and	r4, r4, #1
+   332dc:	bl	50c4 <IO_READ8@plt>
+   332e0:	and	r1, r0, #254	@ 0xfe
+   332e4:	movw	r0, #8264	@ 0x2048
+   332e8:	movt	r0, #33	@ 0x21
+   332ec:	orr	r1, r1, r4
+   332f0:	bl	4bfc <IO_WRITE8@plt>
+   332f4:	ldrb	r1, [r7, #16]
+   332f8:	movw	r0, #8265	@ 0x2049
+   332fc:	movt	r0, #33	@ 0x21
+   33300:	bl	4bfc <IO_WRITE8@plt>
+   33304:	ldrb	r1, [r7, #17]
+   33308:	movw	r0, #8266	@ 0x204a
+   3330c:	movt	r0, #33	@ 0x21
+   33310:	bl	4bfc <IO_WRITE8@plt>
+   33314:	ldrb	r1, [r7, #18]
+   33318:	movw	r0, #8267	@ 0x204b
+   3331c:	movt	r0, #33	@ 0x21
+   33320:	and	r1, r1, #63	@ 0x3f
+   33324:	bl	4bfc <IO_WRITE8@plt>
+   33328:	ldrb	r1, [r7, #19]
+   3332c:	movw	r0, #8268	@ 0x204c
+   33330:	movt	r0, #33	@ 0x21
+   33334:	bl	4bfc <IO_WRITE8@plt>
+   33338:	ldrb	r1, [r7, #20]
+   3333c:	movw	r0, #8269	@ 0x204d
+   33340:	movt	r0, #33	@ 0x21
+   33344:	bl	4bfc <IO_WRITE8@plt>
+   33348:	ldrb	r1, [r7, #21]
+   3334c:	movw	r0, #8270	@ 0x204e
+   33350:	movt	r0, #33	@ 0x21
+   33354:	add	r7, r7, #25
+   33358:	bl	4bfc <IO_WRITE8@plt>
+   3335c:	mov	r3, #0
+   33360:	mov	r4, r3
+   33364:	mov	r1, r3
+   33368:	ldrb	r0, [r7, #-3]
+   3336c:	ldrb	r2, [r7, #1]!
+   33370:	orr	r1, r1, r0, lsl r3
+   33374:	orr	r4, r4, r2, lsl r3
+   33378:	add	r3, r3, #8
+   3337c:	cmp	r3, #32
+   33380:	bne	33368 <HI_MPI_ISP_SetYuvSharpenAttr+0x3a4>
+   33384:	cmp	r6, #0
+   33388:	beq	336a8 <HI_MPI_ISP_SetYuvSharpenAttr+0x6e4>
+   3338c:	movw	r0, #8272	@ 0x2050
+   33390:	movt	r0, #33	@ 0x21
+   33394:	bl	4dc4 <IO_WRITE32@plt>
+   33398:	movw	r0, #8276	@ 0x2054
+   3339c:	movt	r0, #33	@ 0x21
+   333a0:	mov	r1, r4
+   333a4:	bl	4dc4 <IO_WRITE32@plt>
+   333a8:	mov	r0, #0
+   333ac:	b	333f4 <HI_MPI_ISP_SetYuvSharpenAttr+0x430>
+   333b0:	ldr	r1, [pc, #1356]	@ 33904 <HI_MPI_ISP_SetYuvSharpenAttr+0x940>
+   333b4:	movw	r3, #1994	@ 0x7ca
+   333b8:	ldr	r2, [pc, #1352]	@ 33908 <HI_MPI_ISP_SetYuvSharpenAttr+0x944>
+   333bc:	add	r4, r4, #8
+   333c0:	ldr	r5, [r5, r1]
+   333c4:	ldr	r1, [pc, #1344]	@ 3390c <HI_MPI_ISP_SetYuvSharpenAttr+0x948>
+   333c8:	add	r2, pc, r2
+   333cc:	add	r1, pc, r1
+   333d0:	ldr	r0, [r5]
+   333d4:	bl	4b6c <fprintf@plt>
+   333d8:	ldr	r1, [pc, #1328]	@ 33910 <HI_MPI_ISP_SetYuvSharpenAttr+0x94c>
+   333dc:	ldr	r0, [r5]
+   333e0:	add	r1, pc, r1
+   333e4:	ldr	r2, [r7, r4, lsl #2]
+   333e8:	bl	4b6c <fprintf@plt>
+   333ec:	movw	r0, #32771	@ 0x8003
+   333f0:	movt	r0, #40988	@ 0xa01c
+   333f4:	add	sp, sp, #12
+   333f8:	ldrd	r4, [sp]
+   333fc:	ldrd	r6, [sp, #8]
+   33400:	ldrd	r8, [sp, #16]
+   33404:	ldrd	sl, [sp, #24]
+   33408:	add	sp, sp, #32
+   3340c:	pop	{pc}		@ (ldr pc, [sp], #4)
+   33410:	ldr	r1, [pc, #1260]	@ 33904 <HI_MPI_ISP_SetYuvSharpenAttr+0x940>
+   33414:	movw	r3, #2001	@ 0x7d1
+   33418:	ldr	r2, [pc, #1268]	@ 33914 <HI_MPI_ISP_SetYuvSharpenAttr+0x950>
+   3341c:	ldr	r5, [r5, r1]
+   33420:	ldr	r1, [pc, #1264]	@ 33918 <HI_MPI_ISP_SetYuvSharpenAttr+0x954>
+   33424:	add	r2, pc, r2
+   33428:	add	r1, pc, r1
+   3342c:	ldr	r0, [r5]
+   33430:	add	r4, r7, r4
+   33434:	bl	4b6c <fprintf@plt>
+   33438:	ldr	r1, [pc, #1244]	@ 3391c <HI_MPI_ISP_SetYuvSharpenAttr+0x958>
+   3343c:	ldr	r0, [r5]
+   33440:	ldrb	r2, [r4, #192]	@ 0xc0
+   33444:	add	r1, pc, r1
+   33448:	bl	4b6c <fprintf@plt>
+   3344c:	movw	r0, #32771	@ 0x8003
+   33450:	movt	r0, #40988	@ 0xa01c
+   33454:	b	333f4 <HI_MPI_ISP_SetYuvSharpenAttr+0x430>
+   33458:	mov	r0, #20992	@ 0x5200
+   3345c:	movt	r0, #4412	@ 0x113c
+   33460:	bl	4ec0 <IO_READ32@plt>
+   33464:	bic	r1, r0, #1
+   33468:	mov	r0, #20992	@ 0x5200
+   3346c:	movt	r0, #4412	@ 0x113c
+   33470:	orr	r1, r1, r8
+   33474:	bl	4dc4 <IO_WRITE32@plt>
+   33478:	ldrb	r4, [r7, #4]
+   3347c:	movw	r0, #8258	@ 0x2042
+   33480:	movt	r0, #32
+   33484:	bl	4824 <IO_READ16@plt>
+   33488:	mov	r3, r0
+   3348c:	movw	r0, #8258	@ 0x2042
+   33490:	movt	r0, #32
+   33494:	b	33108 <HI_MPI_ISP_SetYuvSharpenAttr+0x144>
+   33498:	lsl	fp, r4, #2
+   3349c:	add	r0, fp, #2097152	@ 0x200000
+   334a0:	add	r0, r0, #9728	@ 0x2600
+   334a4:	bl	4dc4 <IO_WRITE32@plt>
+   334a8:	mov	r0, #9792	@ 0x2640
+   334ac:	movt	r0, #32
+   334b0:	b	33264 <HI_MPI_ISP_SetYuvSharpenAttr+0x2a0>
+   334b4:	movw	r0, #8280	@ 0x2058
+   334b8:	movt	r0, #32
+   334bc:	add	r0, r4, r0
+   334c0:	bl	4bfc <IO_WRITE8@plt>
+   334c4:	ldrb	r1, [r5, #112]	@ 0x70
+   334c8:	movw	r0, #8296	@ 0x2068
+   334cc:	movt	r0, #32
+   334d0:	add	r0, r4, r0
+   334d4:	bl	4bfc <IO_WRITE8@plt>
+   334d8:	ldrb	r1, [r5, #128]	@ 0x80
+   334dc:	movw	r0, #8312	@ 0x2078
+   334e0:	movt	r0, #32
+   334e4:	add	r0, r4, r0
+   334e8:	bl	4bfc <IO_WRITE8@plt>
+   334ec:	ldrb	r1, [r5, #144]	@ 0x90
+   334f0:	movw	r0, #8328	@ 0x2088
+   334f4:	movt	r0, #32
+   334f8:	add	r0, r4, r0
+   334fc:	bl	4bfc <IO_WRITE8@plt>
+   33500:	ldrb	r1, [r8]
+   33504:	movw	r0, #8344	@ 0x2098
+   33508:	movt	r0, #32
+   3350c:	add	r0, r4, r0
+   33510:	bl	4bfc <IO_WRITE8@plt>
+   33514:	ldrb	r1, [r5, #160]	@ 0xa0
+   33518:	movw	r0, #8360	@ 0x20a8
+   3351c:	movt	r0, #32
+   33520:	add	r0, r4, r0
+   33524:	bl	4bfc <IO_WRITE8@plt>
+   33528:	ldrb	r1, [r5, #176]	@ 0xb0
+   3352c:	movw	r0, #8376	@ 0x20b8
+   33530:	movt	r0, #32
+   33534:	add	r0, r4, r0
+   33538:	bl	4bfc <IO_WRITE8@plt>
+   3353c:	ldrb	r1, [r5, #192]	@ 0xc0
+   33540:	movw	r0, #8392	@ 0x20c8
+   33544:	movt	r0, #32
+   33548:	add	r0, r4, r0
+   3354c:	and	r1, r1, #63	@ 0x3f
+   33550:	bl	4bfc <IO_WRITE8@plt>
+   33554:	ldrb	r1, [r5, #208]	@ 0xd0
+   33558:	movw	r0, #8408	@ 0x20d8
+   3355c:	movt	r0, #32
+   33560:	add	r0, r4, r0
+   33564:	bl	4bfc <IO_WRITE8@plt>
+   33568:	ldrb	r1, [r5, #224]	@ 0xe0
+   3356c:	movw	r0, #8424	@ 0x20e8
+   33570:	movt	r0, #32
+   33574:	add	r0, r4, r0
+   33578:	bl	4bfc <IO_WRITE8@plt>
+   3357c:	ldrb	r1, [r5, #240]	@ 0xf0
+   33580:	mov	r0, #9920	@ 0x26c0
+   33584:	movt	r0, #32
+   33588:	b	3320c <HI_MPI_ISP_SetYuvSharpenAttr+0x248>
+   3358c:	movw	r0, #8260	@ 0x2044
+   33590:	movt	r0, #32
+   33594:	bl	4bfc <IO_WRITE8@plt>
+   33598:	ldrb	r1, [r7, #13]
+   3359c:	movw	r0, #8261	@ 0x2045
+   335a0:	movt	r0, #32
+   335a4:	bl	4bfc <IO_WRITE8@plt>
+   335a8:	ldrb	r1, [r7, #14]
+   335ac:	movw	r0, #8262	@ 0x2046
+   335b0:	movt	r0, #32
+   335b4:	bl	4bfc <IO_WRITE8@plt>
+   335b8:	ldrb	r1, [r7, #15]
+   335bc:	movw	r0, #8263	@ 0x2047
+   335c0:	movt	r0, #32
+   335c4:	bl	4bfc <IO_WRITE8@plt>
+   335c8:	ldrb	r4, [r7, #8]
+   335cc:	movw	r0, #8264	@ 0x2048
+   335d0:	movt	r0, #32
+   335d4:	and	r4, r4, #1
+   335d8:	bl	50c4 <IO_READ8@plt>
+   335dc:	and	r1, r0, #254	@ 0xfe
+   335e0:	movw	r0, #8264	@ 0x2048
+   335e4:	movt	r0, #32
+   335e8:	orr	r1, r1, r4
+   335ec:	bl	4bfc <IO_WRITE8@plt>
+   335f0:	ldrb	r1, [r7, #16]
+   335f4:	movw	r0, #8265	@ 0x2049
+   335f8:	movt	r0, #32
+   335fc:	bl	4bfc <IO_WRITE8@plt>
+   33600:	ldrb	r1, [r7, #17]
+   33604:	movw	r0, #8266	@ 0x204a
+   33608:	movt	r0, #32
+   3360c:	bl	4bfc <IO_WRITE8@plt>
+   33610:	ldrb	r1, [r7, #18]
+   33614:	movw	r0, #8267	@ 0x204b
+   33618:	movt	r0, #32
+   3361c:	and	r1, r1, #63	@ 0x3f
+   33620:	bl	4bfc <IO_WRITE8@plt>
+   33624:	ldrb	r1, [r7, #19]
+   33628:	movw	r0, #8268	@ 0x204c
+   3362c:	movt	r0, #32
+   33630:	bl	4bfc <IO_WRITE8@plt>
+   33634:	ldrb	r1, [r7, #20]
+   33638:	movw	r0, #8269	@ 0x204d
+   3363c:	movt	r0, #32
+   33640:	bl	4bfc <IO_WRITE8@plt>
+   33644:	ldrb	r1, [r7, #21]
+   33648:	movw	r0, #8270	@ 0x204e
+   3364c:	movt	r0, #32
+   33650:	b	33354 <HI_MPI_ISP_SetYuvSharpenAttr+0x390>
+   33654:	ldr	r0, [pc, #708]	@ 33920 <HI_MPI_ISP_SetYuvSharpenAttr+0x95c>
+   33658:	mov	r1, #0
+   3365c:	str	r6, [sp, #4]
+   33660:	add	r0, pc, r0
+   33664:	bl	5040 <open@plt>
+   33668:	str	r0, [r9, r6, lsl #2]
+   3366c:	cmp	r0, #0
+   33670:	blt	338e8 <HI_MPI_ISP_SetYuvSharpenAttr+0x924>
+   33674:	mov	r1, #18688	@ 0x4900
+   33678:	movt	r1, #16388	@ 0x4004
+   3367c:	add	r2, sp, #4
+   33680:	bl	4878 <ioctl@plt>
+   33684:	cmp	r0, #0
+   33688:	beq	33010 <HI_MPI_ISP_SetYuvSharpenAttr+0x4c>
+   3368c:	ldr	r0, [r9, r6, lsl #2]
+   33690:	bl	50b8 <close@plt>
+   33694:	mvn	r3, #0
+   33698:	str	r3, [r9, r6, lsl #2]
+   3369c:	movw	r0, #32832	@ 0x8040
+   336a0:	movt	r0, #40988	@ 0xa01c
+   336a4:	b	333f4 <HI_MPI_ISP_SetYuvSharpenAttr+0x430>
+   336a8:	movw	r0, #8272	@ 0x2050
+   336ac:	movt	r0, #32
+   336b0:	bl	4dc4 <IO_WRITE32@plt>
+   336b4:	movw	r0, #8276	@ 0x2054
+   336b8:	movt	r0, #32
+   336bc:	b	333a0 <HI_MPI_ISP_SetYuvSharpenAttr+0x3dc>
+   336c0:	ldr	r1, [pc, #572]	@ 33904 <HI_MPI_ISP_SetYuvSharpenAttr+0x940>
+   336c4:	movw	r3, #1988	@ 0x7c4
+   336c8:	ldr	r2, [pc, #596]	@ 33924 <HI_MPI_ISP_SetYuvSharpenAttr+0x960>
+   336cc:	ldr	r5, [r5, r1]
+   336d0:	ldr	r1, [pc, #592]	@ 33928 <HI_MPI_ISP_SetYuvSharpenAttr+0x964>
+   336d4:	add	r2, pc, r2
+   336d8:	add	r1, pc, r1
+   336dc:	ldr	r0, [r5]
+   336e0:	bl	4b6c <fprintf@plt>
+   336e4:	ldr	r1, [pc, #576]	@ 3392c <HI_MPI_ISP_SetYuvSharpenAttr+0x968>
+   336e8:	mov	r2, r6
+   336ec:	ldr	r0, [r5]
+   336f0:	ldr	r3, [r8, r4]
+   336f4:	add	r1, pc, r1
+   336f8:	bl	4b6c <fprintf@plt>
+   336fc:	movw	r0, #32833	@ 0x8041
+   33700:	movt	r0, #40988	@ 0xa01c
+   33704:	b	333f4 <HI_MPI_ISP_SetYuvSharpenAttr+0x430>
+   33708:	ldr	r1, [pc, #500]	@ 33904 <HI_MPI_ISP_SetYuvSharpenAttr+0x940>
+   3370c:	movw	r3, #1985	@ 0x7c1
+   33710:	ldr	r2, [pc, #536]	@ 33930 <HI_MPI_ISP_SetYuvSharpenAttr+0x96c>
+   33714:	ldr	r4, [r5, r1]
+   33718:	ldr	r1, [pc, #532]	@ 33934 <HI_MPI_ISP_SetYuvSharpenAttr+0x970>
+   3371c:	add	r2, pc, r2
+   33720:	add	r1, pc, r1
+   33724:	ldr	r0, [r4]
+   33728:	bl	4b6c <fprintf@plt>
+   3372c:	ldr	r1, [pc, #516]	@ 33938 <HI_MPI_ISP_SetYuvSharpenAttr+0x974>
+   33730:	mov	r2, r6
+   33734:	ldr	r0, [r4]
+   33738:	add	r1, pc, r1
+   3373c:	bl	4b6c <fprintf@plt>
+   33740:	movw	r0, #32771	@ 0x8003
+   33744:	movt	r0, #40988	@ 0xa01c
+   33748:	b	333f4 <HI_MPI_ISP_SetYuvSharpenAttr+0x430>
+   3374c:	ldr	r1, [pc, #432]	@ 33904 <HI_MPI_ISP_SetYuvSharpenAttr+0x940>
+   33750:	movw	r3, #1989	@ 0x7c5
+   33754:	ldr	r2, [pc, #480]	@ 3393c <HI_MPI_ISP_SetYuvSharpenAttr+0x978>
+   33758:	ldr	r4, [r5, r1]
+   3375c:	ldr	r1, [pc, #476]	@ 33940 <HI_MPI_ISP_SetYuvSharpenAttr+0x97c>
+   33760:	add	r2, pc, r2
+   33764:	add	r1, pc, r1
+   33768:	ldr	r0, [r4]
+   3376c:	bl	4b6c <fprintf@plt>
+   33770:	ldr	r1, [pc, #460]	@ 33944 <HI_MPI_ISP_SetYuvSharpenAttr+0x980>
+   33774:	ldr	r0, [r4]
+   33778:	ldr	r2, [r7]
+   3377c:	add	r1, pc, r1
+   33780:	bl	4b6c <fprintf@plt>
+   33784:	movw	r0, #32771	@ 0x8003
+   33788:	movt	r0, #40988	@ 0xa01c
+   3378c:	b	333f4 <HI_MPI_ISP_SetYuvSharpenAttr+0x430>
+   33790:	ldr	r1, [pc, #364]	@ 33904 <HI_MPI_ISP_SetYuvSharpenAttr+0x940>
+   33794:	movw	r3, #1990	@ 0x7c6
+   33798:	ldr	r2, [pc, #424]	@ 33948 <HI_MPI_ISP_SetYuvSharpenAttr+0x984>
+   3379c:	ldr	r4, [r5, r1]
+   337a0:	ldr	r1, [pc, #420]	@ 3394c <HI_MPI_ISP_SetYuvSharpenAttr+0x988>
+   337a4:	add	r2, pc, r2
+   337a8:	add	r1, pc, r1
+   337ac:	ldr	r0, [r4]
+   337b0:	bl	4b6c <fprintf@plt>
+   337b4:	ldr	r1, [pc, #404]	@ 33950 <HI_MPI_ISP_SetYuvSharpenAttr+0x98c>
+   337b8:	ldr	r0, [r4]
+   337bc:	ldr	r2, [r7, #8]
+   337c0:	add	r1, pc, r1
+   337c4:	bl	4b6c <fprintf@plt>
+   337c8:	movw	r0, #32771	@ 0x8003
+   337cc:	movt	r0, #40988	@ 0xa01c
+   337d0:	b	333f4 <HI_MPI_ISP_SetYuvSharpenAttr+0x430>
+   337d4:	ldr	r1, [pc, #296]	@ 33904 <HI_MPI_ISP_SetYuvSharpenAttr+0x940>
+   337d8:	movw	r3, #2014	@ 0x7de
+   337dc:	ldr	r2, [pc, #368]	@ 33954 <HI_MPI_ISP_SetYuvSharpenAttr+0x990>
+   337e0:	ldr	r4, [r5, r1]
+   337e4:	ldr	r1, [pc, #364]	@ 33958 <HI_MPI_ISP_SetYuvSharpenAttr+0x994>
+   337e8:	add	r2, pc, r2
+   337ec:	add	r1, pc, r1
+   337f0:	ldr	r0, [r4]
+   337f4:	bl	4b6c <fprintf@plt>
+   337f8:	ldr	r1, [pc, #348]	@ 3395c <HI_MPI_ISP_SetYuvSharpenAttr+0x998>
+   337fc:	ldr	r0, [r4]
+   33800:	ldr	r2, [r7, #4]
+   33804:	add	r1, pc, r1
+   33808:	bl	4b6c <fprintf@plt>
+   3380c:	movw	r0, #32771	@ 0x8003
+   33810:	movt	r0, #40988	@ 0xa01c
+   33814:	b	333f4 <HI_MPI_ISP_SetYuvSharpenAttr+0x430>
+   33818:	ldr	r1, [pc, #228]	@ 33904 <HI_MPI_ISP_SetYuvSharpenAttr+0x940>
+   3381c:	movw	r3, #1988	@ 0x7c4
+   33820:	ldr	r2, [pc, #312]	@ 33960 <HI_MPI_ISP_SetYuvSharpenAttr+0x99c>
+   33824:	ldr	r4, [r5, r1]
+   33828:	ldr	r1, [pc, #308]	@ 33964 <HI_MPI_ISP_SetYuvSharpenAttr+0x9a0>
+   3382c:	add	r2, pc, r2
+   33830:	add	r1, pc, r1
+   33834:	ldr	r0, [r4]
+   33838:	bl	4b6c <fprintf@plt>
+   3383c:	ldr	r1, [pc, #292]	@ 33968 <HI_MPI_ISP_SetYuvSharpenAttr+0x9a4>
+   33840:	mov	r2, r6
+   33844:	ldr	r0, [r4]
+   33848:	add	r1, pc, r1
+   3384c:	bl	4b6c <fprintf@plt>
+   33850:	movw	r0, #32833	@ 0x8041
+   33854:	movt	r0, #40988	@ 0xa01c
+   33858:	b	333f4 <HI_MPI_ISP_SetYuvSharpenAttr+0x430>
+   3385c:	ldr	r1, [pc, #160]	@ 33904 <HI_MPI_ISP_SetYuvSharpenAttr+0x940>
+   33860:	movw	r3, #2008	@ 0x7d8
+   33864:	ldr	r2, [pc, #256]	@ 3396c <HI_MPI_ISP_SetYuvSharpenAttr+0x9a8>
+   33868:	ldr	r4, [r5, r1]
+   3386c:	ldr	r1, [pc, #252]	@ 33970 <HI_MPI_ISP_SetYuvSharpenAttr+0x9ac>
+   33870:	add	r2, pc, r2
+   33874:	add	r1, pc, r1
+   33878:	ldr	r0, [r4]
+   3387c:	bl	4b6c <fprintf@plt>
+   33880:	ldr	r1, [pc, #236]	@ 33974 <HI_MPI_ISP_SetYuvSharpenAttr+0x9b0>
+   33884:	ldr	r0, [r4]
+   33888:	ldrb	r2, [r7, #18]
+   3388c:	add	r1, pc, r1
+   33890:	bl	4b6c <fprintf@plt>
+   33894:	movw	r0, #32771	@ 0x8003
+   33898:	movt	r0, #40988	@ 0xa01c
+   3389c:	b	333f4 <HI_MPI_ISP_SetYuvSharpenAttr+0x430>
+   338a0:	ldr	r1, [pc, #92]	@ 33904 <HI_MPI_ISP_SetYuvSharpenAttr+0x940>
+   338a4:	movw	r3, #1986	@ 0x7c2
+   338a8:	ldr	r2, [pc, #200]	@ 33978 <HI_MPI_ISP_SetYuvSharpenAttr+0x9b4>
+   338ac:	ldr	r4, [r5, r1]
+   338b0:	ldr	r1, [pc, #196]	@ 3397c <HI_MPI_ISP_SetYuvSharpenAttr+0x9b8>
+   338b4:	add	r2, pc, r2
+   338b8:	add	r1, pc, r1
+   338bc:	ldr	r0, [r4]
+   338c0:	bl	4b6c <fprintf@plt>
+   338c4:	ldr	r0, [pc, #180]	@ 33980 <HI_MPI_ISP_SetYuvSharpenAttr+0x9bc>
+   338c8:	mov	r2, #14
+   338cc:	ldr	r3, [r4]
+   338d0:	mov	r1, #1
+   338d4:	add	r0, pc, r0
+   338d8:	bl	4f08 <fwrite@plt>
+   338dc:	movw	r0, #32774	@ 0x8006
+   338e0:	movt	r0, #40988	@ 0xa01c
+   338e4:	b	333f4 <HI_MPI_ISP_SetYuvSharpenAttr+0x430>
+   338e8:	ldr	r0, [pc, #148]	@ 33984 <HI_MPI_ISP_SetYuvSharpenAttr+0x9c0>
+   338ec:	add	r0, pc, r0
+   338f0:	bl	4a34 <perror@plt>
+   338f4:	b	3369c <HI_MPI_ISP_SetYuvSharpenAttr+0x6d8>
+   338f8:	.word	0x0002b014
+   338fc:	.word	0x0000043c
+   33900:	.word	0x0000040c
+   33904:	.word	0x00000420
+   33908:	.word	0x000170c4
+   3390c:	.word	0x000147d4
+   33910:	.word	0x000147dc
+   33914:	.word	0x00017068
+   33918:	.word	0x00014778
+   3391c:	.word	0x000183f0
+   33920:	.word	0x00014518
+   33924:	.word	0x00016db8
+   33928:	.word	0x000144c8
+   3392c:	.word	0x00017520
+   33930:	.word	0x00016d70
+   33934:	.word	0x00014480
+   33938:	.word	0x00016854
+   3393c:	.word	0x00016d2c
+   33940:	.word	0x0001443c
+   33944:	.word	0x00014440
+   33948:	.word	0x00016ce8
+   3394c:	.word	0x000143f8
+   33950:	.word	0x000143fc
+   33954:	.word	0x00016ca4
+   33958:	.word	0x000143b4
+   3395c:	.word	0x00018050
+   33960:	.word	0x00016c60
+   33964:	.word	0x00014370
+   33968:	.word	0x000173ac
+   3396c:	.word	0x00016c1c
+   33970:	.word	0x0001432c
+   33974:	.word	0x00017fa8
+   33978:	.word	0x00016bd8
+   3397c:	.word	0x000142e8
+   33980:	.word	0x00014520
+   33984:	.word	0x0001429c

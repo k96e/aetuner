@@ -7,11 +7,10 @@
  *   - V1.0.5.0 SDK header (GitHub openhisilicon/HIVIEW mod/mpp/3519/inc/hisisdk)
  *   - OpenIPC openhisilicon libraries/isp/arch/hi3519v101/include/hi_comm_isp.h, i.e.
  *     the header the open libisp source (mpi_isp.c) of this chip is built with.
- * Unlike the AE structures (ae_abi.h) these layouts were NOT re-derived from the
- * device's own libisp.so (not available offline).  aetuner therefore never trusts
- * them blindly: every Get goes into a buffer with guard bytes (isp_mod.c) and a
- * module whose Get writes past sizeof() or returns implausible values is disabled.
- * See ABI_CHECK.md section 11 for how to verify them against the device library.
+ * Every offset aetuner relies on was then checked against the disassembly of the
+ * device's own /app/lib/libisp.so (HI_MPI_ISP_Get{NR,DP,YuvSharpen,BayerSharpen}Attr):
+ * src/isp_abi_expect.h, ABI_CHECK.md section 11.  The guarded Get of isp_mod.c (guard
+ * bytes, probe, plausibility) still runs, as protection against other firmware.
  */
 #ifndef ISP_ABI_H
 #define ISP_ABI_H
@@ -126,18 +125,13 @@ typedef struct hiISP_BAYER_SHARPEN_ATTR_S {
     ISP_BAYER_SHARPEN_AUTO_ATTR_S   stAuto;
 } ISP_BAYER_SHARPEN_ATTR_S;
 
-/* Layout of the SDK header (computed by gcc -fno-short-enums for ARM EABI and checked on
- * the host build as well).  Only the offsets of the fields aetuner writes matter for the
- * correctness of a Set; the sizes matter for the Get buffer (guarded at run time). */
-_Static_assert(sizeof(ISP_NR_ATTR_S) == 28, "ISP_NR_ATTR_S size");
-_Static_assert(offsetof(ISP_NR_ATTR_S, enOpType) == 4, "NR enOpType");
-_Static_assert(offsetof(ISP_NR_ATTR_S, stManual.u8Thresh) == 8, "NR u8Thresh");
-_Static_assert(sizeof(ISP_DP_ATTR_S) == 32788, "ISP_DP_ATTR_S size");
-_Static_assert(offsetof(ISP_DP_ATTR_S, stStaticAttr) == 16, "DP stStaticAttr");
-_Static_assert(sizeof(ISP_YUV_SHARPEN_ATTR_S) == 384, "ISP_YUV_SHARPEN_ATTR_S size");
-_Static_assert(offsetof(ISP_YUV_SHARPEN_ATTR_S, stManual.u8TextureSt) == 12, "YUV shp u8TextureSt");
-_Static_assert(offsetof(ISP_YUV_SHARPEN_ATTR_S, stManual.u8EdgeSt) == 13, "YUV shp u8EdgeSt");
-_Static_assert(sizeof(ISP_BAYER_SHARPEN_ATTR_S) == 148, "ISP_BAYER_SHARPEN_ATTR_S size");
-_Static_assert(offsetof(ISP_BAYER_SHARPEN_ATTR_S, enOpType) == 8, "Bayer shp enOpType");
+/* Layout checked against the device's own libisp.so (src/isp_abi_expect.h, from the
+ * disassembly of HI_MPI_ISP_Get*Attr; ABI_CHECK.md section 11).  The run-time guard of
+ * isp_mod.c stays in place for other firmware versions. */
+#define AE_OFS(T, m, v, why)  _Static_assert(offsetof(T, m) == (v), "ABI mismatch: " #T "." #m " " why);
+#define AE_SIZE(T, v, why)     _Static_assert(sizeof(T) == (v), "ABI mismatch: sizeof " #T " " why);
+#include "isp_abi_expect.h"
+#undef AE_OFS
+#undef AE_SIZE
 
 #endif

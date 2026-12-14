@@ -3,7 +3,7 @@
 #  * proc extraction helpers against the real /proc/umap/isp sample
 #  * 04_install.sh / 99_rollback.sh on a sandbox copy of the device's app_start.sh
 # usage: busybox sh tests/onsite_selftest.sh <repo> <rootfs>
-REPO=$(cd "${1:-.}" && pwd); ROOTFS=${2:-$REPO/../rootfs}
+REPO=$(cd "${1:-.}" && pwd); ROOTFS=${2:-$REPO/devroot}
 SB=$(mktemp -d /tmp/aetuner_sb.XXXXXX)
 fails=0
 ok()  { echo "  ok   $*"; }

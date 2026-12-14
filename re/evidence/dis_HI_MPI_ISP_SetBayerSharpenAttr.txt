@@ -1,0 +1,544 @@
+# HI_MPI_ISP_SetBayerSharpenAttr  (device /app/lib/libisp.so md5 4d4e6518036dcd8836339efa4d43feb0, 0x0003223c, 2164 bytes)
+# arm-linux-gnueabi-objdump -d --no-show-raw-insn --start-address=0x0003223c --stop-address=0x32ab0
+0003223c <HI_MPI_ISP_SetBayerSharpenAttr>:
+   3223c:	strd	r4, [sp, #-28]!	@ 0xffffffe4
+   32240:	str	lr, [sp, #24]
+   32244:	cmp	r0, #1
+   32248:	strd	r8, [sp, #16]
+   3224c:	ldr	r8, [pc, #2008]	@ 32a2c <HI_MPI_ISP_SetBayerSharpenAttr+0x7f0>
+   32250:	strd	r6, [sp, #8]
+   32254:	add	r8, pc, r8
+   32258:	sub	sp, sp, #12
+   3225c:	mov	r6, r0
+   32260:	bhi	328c4 <HI_MPI_ISP_SetBayerSharpenAttr+0x688>
+   32264:	cmp	r1, #0
+   32268:	mov	r7, r1
+   3226c:	beq	329d4 <HI_MPI_ISP_SetBayerSharpenAttr+0x798>
+   32270:	ldr	r3, [r1]
+   32274:	cmp	r3, #1
+   32278:	bhi	32908 <HI_MPI_ISP_SetBayerSharpenAttr+0x6cc>
+   3227c:	ldr	r3, [pc, #1964]	@ 32a30 <HI_MPI_ISP_SetBayerSharpenAttr+0x7f4>
+   32280:	ldr	r9, [r8, r3]
+   32284:	ldr	r3, [r9, r0, lsl #2]
+   32288:	cmp	r3, #0
+   3228c:	blt	327a0 <HI_MPI_ISP_SetBayerSharpenAttr+0x564>
+   32290:	ldr	r3, [pc, #1948]	@ 32a34 <HI_MPI_ISP_SetBayerSharpenAttr+0x7f8>
+   32294:	movw	r4, #1884	@ 0x75c
+   32298:	mul	r4, r4, r6
+   3229c:	ldr	r5, [r8, r3]
+   322a0:	ldr	r3, [r5, r4]
+   322a4:	add	r2, r5, r4
+   322a8:	cmp	r3, #1
+   322ac:	beq	322d4 <HI_MPI_ISP_SetBayerSharpenAttr+0x98>
+   322b0:	ldr	r0, [r9, r6, lsl #2]
+   322b4:	movw	r1, #18716	@ 0x491c
+   322b8:	movt	r1, #32772	@ 0x8004
+   322bc:	bl	4878 <ioctl@plt>
+   322c0:	cmp	r0, #0
+   322c4:	bne	32990 <HI_MPI_ISP_SetBayerSharpenAttr+0x754>
+   322c8:	ldr	r3, [r5, r4]
+   322cc:	cmp	r3, #1
+   322d0:	bne	32838 <HI_MPI_ISP_SetBayerSharpenAttr+0x5fc>
+   322d4:	mov	r5, r7
+   322d8:	mov	r3, r7
+   322dc:	mov	r4, #0
+   322e0:	ldrh	r2, [r3, #22]
+   322e4:	add	r3, r3, #4
+   322e8:	cmp	r2, #4096	@ 0x1000
+   322ec:	bcs	32600 <HI_MPI_ISP_SetBayerSharpenAttr+0x3c4>
+   322f0:	add	r4, r4, #1
+   322f4:	cmp	r4, #16
+   322f8:	bne	322e0 <HI_MPI_ISP_SetBayerSharpenAttr+0xa4>
+   322fc:	ldrh	r3, [r7, #14]
+   32300:	cmp	r3, #4096	@ 0x1000
+   32304:	bcs	3294c <HI_MPI_ISP_SetBayerSharpenAttr+0x710>
+   32308:	ldr	r3, [r7, #8]
+   3230c:	cmp	r3, #1
+   32310:	bhi	327f4 <HI_MPI_ISP_SetBayerSharpenAttr+0x5b8>
+   32314:	ldr	r3, [r7, #4]
+   32318:	cmp	r3, #1
+   3231c:	bhi	32880 <HI_MPI_ISP_SetBayerSharpenAttr+0x644>
+   32320:	ldrh	r4, [r7]
+   32324:	cmp	r6, #0
+   32328:	beq	32648 <HI_MPI_ISP_SetBayerSharpenAttr+0x40c>
+   3232c:	mov	r0, #8192	@ 0x2000
+   32330:	movt	r0, #33	@ 0x21
+   32334:	and	r4, r4, #1
+   32338:	bl	4824 <IO_READ16@plt>
+   3233c:	bic	r0, r0, #1
+   32340:	orr	r1, r0, r4
+   32344:	mov	r0, #8192	@ 0x2000
+   32348:	movt	r0, #33	@ 0x21
+   3234c:	uxth	r1, r1
+   32350:	bl	4f14 <IO_WRITE16@plt>
+   32354:	ldrb	r4, [r7, #8]
+   32358:	mov	r0, #8192	@ 0x2000
+   3235c:	movt	r0, #33	@ 0x21
+   32360:	bl	4824 <IO_READ16@plt>
+   32364:	bic	r3, r0, #2
+   32368:	and	r1, r4, #1
+   3236c:	mov	r0, #8192	@ 0x2000
+   32370:	movt	r0, #33	@ 0x21
+   32374:	orr	r1, r3, r1, lsl #1
+   32378:	uxth	r1, r1
+   3237c:	bl	4f14 <IO_WRITE16@plt>
+   32380:	ldrb	r4, [r7, #4]
+   32384:	movw	r0, #8197	@ 0x2005
+   32388:	movt	r0, #33	@ 0x21
+   3238c:	bl	50c4 <IO_READ8@plt>
+   32390:	mov	r3, r0
+   32394:	movw	r0, #8197	@ 0x2005
+   32398:	movt	r0, #33	@ 0x21
+   3239c:	and	r1, r4, #1
+   323a0:	and	r3, r3, #254	@ 0xfe
+   323a4:	orr	r1, r3, r1
+   323a8:	mov	r4, #0
+   323ac:	bl	4bfc <IO_WRITE8@plt>
+   323b0:	b	32444 <HI_MPI_ISP_SetBayerSharpenAttr+0x208>
+   323b4:	bl	4bfc <IO_WRITE8@plt>
+   323b8:	ldrb	r1, [r5, #21]
+   323bc:	movw	r0, #9014	@ 0x2336
+   323c0:	movt	r0, #33	@ 0x21
+   323c4:	add	r0, r4, r0
+   323c8:	bl	4bfc <IO_WRITE8@plt>
+   323cc:	ldrh	r1, [r5, #22]
+   323d0:	lsl	r0, r4, #1
+   323d4:	ubfx	r1, r1, #0, #12
+   323d8:	add	r0, r0, #2162688	@ 0x210000
+   323dc:	add	r0, r0, #9856	@ 0x2680
+   323e0:	bl	4f14 <IO_WRITE16@plt>
+   323e4:	ldrb	r1, [r5, #84]	@ 0x54
+   323e8:	movw	r0, #8206	@ 0x200e
+   323ec:	movt	r0, #33	@ 0x21
+   323f0:	add	r0, r4, r0
+   323f4:	bl	4bfc <IO_WRITE8@plt>
+   323f8:	ldrb	r1, [r5, #85]	@ 0x55
+   323fc:	movw	r0, #8222	@ 0x201e
+   32400:	movt	r0, #33	@ 0x21
+   32404:	add	r0, r4, r0
+   32408:	bl	4bfc <IO_WRITE8@plt>
+   3240c:	ldrb	r1, [r5, #86]	@ 0x56
+   32410:	movw	r0, #8238	@ 0x202e
+   32414:	movt	r0, #33	@ 0x21
+   32418:	add	r0, r4, r0
+   3241c:	bl	4bfc <IO_WRITE8@plt>
+   32420:	ldrb	r1, [r5, #87]	@ 0x57
+   32424:	movw	r0, #9904	@ 0x26b0
+   32428:	movt	r0, #33	@ 0x21
+   3242c:	add	r0, r4, r0
+   32430:	add	r4, r4, #1
+   32434:	add	r5, r5, #4
+   32438:	bl	4bfc <IO_WRITE8@plt>
+   3243c:	cmp	r4, #16
+   32440:	beq	324ec <HI_MPI_ISP_SetBayerSharpenAttr+0x2b0>
+   32444:	ldrb	r3, [r5, #20]
+   32448:	cmp	r6, #0
+   3244c:	movw	r0, #8998	@ 0x2326
+   32450:	movt	r0, #33	@ 0x21
+   32454:	add	r0, r4, r0
+   32458:	mov	r1, r3
+   3245c:	bne	323b4 <HI_MPI_ISP_SetBayerSharpenAttr+0x178>
+   32460:	movw	r0, #8998	@ 0x2326
+   32464:	movt	r0, #32
+   32468:	add	r0, r4, r0
+   3246c:	mov	r1, r3
+   32470:	bl	4bfc <IO_WRITE8@plt>
+   32474:	ldrb	r1, [r5, #21]
+   32478:	movw	r0, #9014	@ 0x2336
+   3247c:	movt	r0, #32
+   32480:	add	r0, r4, r0
+   32484:	bl	4bfc <IO_WRITE8@plt>
+   32488:	ldrh	r1, [r5, #22]
+   3248c:	lsl	r0, r4, #1
+   32490:	ubfx	r1, r1, #0, #12
+   32494:	add	r0, r0, #2097152	@ 0x200000
+   32498:	add	r0, r0, #9856	@ 0x2680
+   3249c:	bl	4f14 <IO_WRITE16@plt>
+   324a0:	ldrb	r1, [r5, #84]	@ 0x54
+   324a4:	movw	r0, #8206	@ 0x200e
+   324a8:	movt	r0, #32
+   324ac:	add	r0, r4, r0
+   324b0:	bl	4bfc <IO_WRITE8@plt>
+   324b4:	ldrb	r1, [r5, #85]	@ 0x55
+   324b8:	movw	r0, #8222	@ 0x201e
+   324bc:	movt	r0, #32
+   324c0:	add	r0, r4, r0
+   324c4:	bl	4bfc <IO_WRITE8@plt>
+   324c8:	ldrb	r1, [r5, #86]	@ 0x56
+   324cc:	movw	r0, #8238	@ 0x202e
+   324d0:	movt	r0, #32
+   324d4:	add	r0, r4, r0
+   324d8:	bl	4bfc <IO_WRITE8@plt>
+   324dc:	ldrb	r1, [r5, #87]	@ 0x57
+   324e0:	movw	r0, #9904	@ 0x26b0
+   324e4:	movt	r0, #32
+   324e8:	b	3242c <HI_MPI_ISP_SetBayerSharpenAttr+0x1f0>
+   324ec:	ldrb	r4, [r7, #12]
+   324f0:	cmp	r6, #0
+   324f4:	beq	326bc <HI_MPI_ISP_SetBayerSharpenAttr+0x480>
+   324f8:	movw	r0, #8194	@ 0x2002
+   324fc:	movt	r0, #33	@ 0x21
+   32500:	bl	4824 <IO_READ16@plt>
+   32504:	uxtb	r1, r0
+   32508:	movw	r0, #8194	@ 0x2002
+   3250c:	movt	r0, #33	@ 0x21
+   32510:	orr	r1, r1, r4, lsl #8
+   32514:	bl	4f14 <IO_WRITE16@plt>
+   32518:	ldrb	r4, [r7, #13]
+   3251c:	movw	r0, #8196	@ 0x2004
+   32520:	movt	r0, #33	@ 0x21
+   32524:	bl	4824 <IO_READ16@plt>
+   32528:	and	r1, r0, #65280	@ 0xff00
+   3252c:	movw	r0, #8196	@ 0x2004
+   32530:	movt	r0, #33	@ 0x21
+   32534:	orr	r1, r1, r4
+   32538:	bl	4f14 <IO_WRITE16@plt>
+   3253c:	ldrh	r1, [r7, #14]
+   32540:	movw	r0, #9936	@ 0x26d0
+   32544:	movt	r0, #33	@ 0x21
+   32548:	ubfx	r1, r1, #0, #12
+   3254c:	bl	4f14 <IO_WRITE16@plt>
+   32550:	ldrb	r4, [r7, #16]
+   32554:	movw	r0, #8198	@ 0x2006
+   32558:	movt	r0, #33	@ 0x21
+   3255c:	bl	4824 <IO_READ16@plt>
+   32560:	and	r1, r0, #65280	@ 0xff00
+   32564:	movw	r0, #8198	@ 0x2006
+   32568:	movt	r0, #33	@ 0x21
+   3256c:	orr	r1, r1, r4
+   32570:	bl	4f14 <IO_WRITE16@plt>
+   32574:	ldrb	r4, [r7, #17]
+   32578:	movw	r0, #8200	@ 0x2008
+   3257c:	movt	r0, #33	@ 0x21
+   32580:	bl	4824 <IO_READ16@plt>
+   32584:	and	r1, r0, #65280	@ 0xff00
+   32588:	movw	r0, #8200	@ 0x2008
+   3258c:	movt	r0, #33	@ 0x21
+   32590:	orr	r1, r1, r4
+   32594:	bl	4f14 <IO_WRITE16@plt>
+   32598:	ldrb	r4, [r7, #18]
+   3259c:	movw	r0, #8202	@ 0x200a
+   325a0:	movt	r0, #33	@ 0x21
+   325a4:	bl	4824 <IO_READ16@plt>
+   325a8:	and	r1, r0, #65280	@ 0xff00
+   325ac:	movw	r0, #8202	@ 0x200a
+   325b0:	movt	r0, #33	@ 0x21
+   325b4:	orr	r1, r1, r4
+   325b8:	bl	4f14 <IO_WRITE16@plt>
+   325bc:	ldrb	r4, [r7, #19]
+   325c0:	movw	r0, #8204	@ 0x200c
+   325c4:	movt	r0, #33	@ 0x21
+   325c8:	bl	4824 <IO_READ16@plt>
+   325cc:	mov	r3, r0
+   325d0:	movw	r0, #8204	@ 0x200c
+   325d4:	movt	r0, #33	@ 0x21
+   325d8:	and	r1, r3, #65280	@ 0xff00
+   325dc:	orr	r1, r1, r4
+   325e0:	bl	4f14 <IO_WRITE16@plt>
+   325e4:	mov	r0, #0
+   325e8:	add	sp, sp, #12
+   325ec:	ldrd	r4, [sp]
+   325f0:	ldrd	r6, [sp, #8]
+   325f4:	ldrd	r8, [sp, #16]
+   325f8:	add	sp, sp, #24
+   325fc:	pop	{pc}		@ (ldr pc, [sp], #4)
+   32600:	ldr	r1, [pc, #1072]	@ 32a38 <HI_MPI_ISP_SetBayerSharpenAttr+0x7fc>
+   32604:	movw	r3, #1896	@ 0x768
+   32608:	ldr	r2, [pc, #1068]	@ 32a3c <HI_MPI_ISP_SetBayerSharpenAttr+0x800>
+   3260c:	ldr	r5, [r8, r1]
+   32610:	ldr	r1, [pc, #1064]	@ 32a40 <HI_MPI_ISP_SetBayerSharpenAttr+0x804>
+   32614:	add	r2, pc, r2
+   32618:	add	r1, pc, r1
+   3261c:	ldr	r0, [r5]
+   32620:	add	r4, r7, r4, lsl #2
+   32624:	bl	4b6c <fprintf@plt>
+   32628:	ldr	r1, [pc, #1044]	@ 32a44 <HI_MPI_ISP_SetBayerSharpenAttr+0x808>
+   3262c:	ldr	r0, [r5]
+   32630:	ldrh	r2, [r4, #22]
+   32634:	add	r1, pc, r1
+   32638:	bl	4b6c <fprintf@plt>
+   3263c:	movw	r0, #32771	@ 0x8003
+   32640:	movt	r0, #40988	@ 0xa01c
+   32644:	b	325e8 <HI_MPI_ISP_SetBayerSharpenAttr+0x3ac>
+   32648:	mov	r0, #8192	@ 0x2000
+   3264c:	movt	r0, #32
+   32650:	and	r4, r4, #1
+   32654:	bl	4824 <IO_READ16@plt>
+   32658:	bic	r0, r0, #1
+   3265c:	orr	r1, r0, r4
+   32660:	mov	r0, #8192	@ 0x2000
+   32664:	movt	r0, #32
+   32668:	uxth	r1, r1
+   3266c:	bl	4f14 <IO_WRITE16@plt>
+   32670:	ldrb	r4, [r7, #8]
+   32674:	mov	r0, #8192	@ 0x2000
+   32678:	movt	r0, #32
+   3267c:	bl	4824 <IO_READ16@plt>
+   32680:	bic	r3, r0, #2
+   32684:	and	r1, r4, #1
+   32688:	mov	r0, #8192	@ 0x2000
+   3268c:	movt	r0, #32
+   32690:	orr	r1, r3, r1, lsl #1
+   32694:	uxth	r1, r1
+   32698:	bl	4f14 <IO_WRITE16@plt>
+   3269c:	ldrb	r4, [r7, #4]
+   326a0:	movw	r0, #8197	@ 0x2005
+   326a4:	movt	r0, #32
+   326a8:	bl	50c4 <IO_READ8@plt>
+   326ac:	mov	r3, r0
+   326b0:	movw	r0, #8197	@ 0x2005
+   326b4:	movt	r0, #32
+   326b8:	b	3239c <HI_MPI_ISP_SetBayerSharpenAttr+0x160>
+   326bc:	movw	r0, #8194	@ 0x2002
+   326c0:	movt	r0, #32
+   326c4:	bl	4824 <IO_READ16@plt>
+   326c8:	uxtb	r1, r0
+   326cc:	movw	r0, #8194	@ 0x2002
+   326d0:	movt	r0, #32
+   326d4:	orr	r1, r1, r4, lsl #8
+   326d8:	bl	4f14 <IO_WRITE16@plt>
+   326dc:	ldrb	r4, [r7, #13]
+   326e0:	movw	r0, #8196	@ 0x2004
+   326e4:	movt	r0, #32
+   326e8:	bl	4824 <IO_READ16@plt>
+   326ec:	and	r1, r0, #65280	@ 0xff00
+   326f0:	movw	r0, #8196	@ 0x2004
+   326f4:	movt	r0, #32
+   326f8:	orr	r1, r1, r4
+   326fc:	bl	4f14 <IO_WRITE16@plt>
+   32700:	ldrh	r1, [r7, #14]
+   32704:	movw	r0, #9936	@ 0x26d0
+   32708:	movt	r0, #32
+   3270c:	ubfx	r1, r1, #0, #12
+   32710:	bl	4f14 <IO_WRITE16@plt>
+   32714:	ldrb	r4, [r7, #16]
+   32718:	movw	r0, #8198	@ 0x2006
+   3271c:	movt	r0, #32
+   32720:	bl	4824 <IO_READ16@plt>
+   32724:	and	r1, r0, #65280	@ 0xff00
+   32728:	movw	r0, #8198	@ 0x2006
+   3272c:	movt	r0, #32
+   32730:	orr	r1, r1, r4
+   32734:	bl	4f14 <IO_WRITE16@plt>
+   32738:	ldrb	r4, [r7, #17]
+   3273c:	movw	r0, #8200	@ 0x2008
+   32740:	movt	r0, #32
+   32744:	bl	4824 <IO_READ16@plt>
+   32748:	and	r1, r0, #65280	@ 0xff00
+   3274c:	movw	r0, #8200	@ 0x2008
+   32750:	movt	r0, #32
+   32754:	orr	r1, r1, r4
+   32758:	bl	4f14 <IO_WRITE16@plt>
+   3275c:	ldrb	r4, [r7, #18]
+   32760:	movw	r0, #8202	@ 0x200a
+   32764:	movt	r0, #32
+   32768:	bl	4824 <IO_READ16@plt>
+   3276c:	and	r1, r0, #65280	@ 0xff00
+   32770:	movw	r0, #8202	@ 0x200a
+   32774:	movt	r0, #32
+   32778:	orr	r1, r1, r4
+   3277c:	bl	4f14 <IO_WRITE16@plt>
+   32780:	ldrb	r4, [r7, #19]
+   32784:	movw	r0, #8204	@ 0x200c
+   32788:	movt	r0, #32
+   3278c:	bl	4824 <IO_READ16@plt>
+   32790:	mov	r3, r0
+   32794:	movw	r0, #8204	@ 0x200c
+   32798:	movt	r0, #32
+   3279c:	b	325d8 <HI_MPI_ISP_SetBayerSharpenAttr+0x39c>
+   327a0:	ldr	r0, [pc, #672]	@ 32a48 <HI_MPI_ISP_SetBayerSharpenAttr+0x80c>
+   327a4:	mov	r1, #0
+   327a8:	str	r6, [sp, #4]
+   327ac:	add	r0, pc, r0
+   327b0:	bl	5040 <open@plt>
+   327b4:	str	r0, [r9, r6, lsl #2]
+   327b8:	cmp	r0, #0
+   327bc:	blt	32a1c <HI_MPI_ISP_SetBayerSharpenAttr+0x7e0>
+   327c0:	mov	r1, #18688	@ 0x4900
+   327c4:	movt	r1, #16388	@ 0x4004
+   327c8:	add	r2, sp, #4
+   327cc:	bl	4878 <ioctl@plt>
+   327d0:	cmp	r0, #0
+   327d4:	beq	32290 <HI_MPI_ISP_SetBayerSharpenAttr+0x54>
+   327d8:	ldr	r0, [r9, r6, lsl #2]
+   327dc:	bl	50b8 <close@plt>
+   327e0:	mvn	r3, #0
+   327e4:	str	r3, [r9, r6, lsl #2]
+   327e8:	movw	r0, #32832	@ 0x8040
+   327ec:	movt	r0, #40988	@ 0xa01c
+   327f0:	b	325e8 <HI_MPI_ISP_SetBayerSharpenAttr+0x3ac>
+   327f4:	ldr	r1, [pc, #572]	@ 32a38 <HI_MPI_ISP_SetBayerSharpenAttr+0x7fc>
+   327f8:	movw	r3, #1909	@ 0x775
+   327fc:	ldr	r2, [pc, #584]	@ 32a4c <HI_MPI_ISP_SetBayerSharpenAttr+0x810>
+   32800:	ldr	r4, [r8, r1]
+   32804:	ldr	r1, [pc, #580]	@ 32a50 <HI_MPI_ISP_SetBayerSharpenAttr+0x814>
+   32808:	add	r2, pc, r2
+   3280c:	add	r1, pc, r1
+   32810:	ldr	r0, [r4]
+   32814:	bl	4b6c <fprintf@plt>
+   32818:	ldr	r1, [pc, #564]	@ 32a54 <HI_MPI_ISP_SetBayerSharpenAttr+0x818>
+   3281c:	ldr	r0, [r4]
+   32820:	ldr	r2, [r7, #8]
+   32824:	add	r1, pc, r1
+   32828:	bl	4b6c <fprintf@plt>
+   3282c:	movw	r0, #32771	@ 0x8003
+   32830:	movt	r0, #40988	@ 0xa01c
+   32834:	b	325e8 <HI_MPI_ISP_SetBayerSharpenAttr+0x3ac>
+   32838:	ldr	r1, [pc, #504]	@ 32a38 <HI_MPI_ISP_SetBayerSharpenAttr+0x7fc>
+   3283c:	movw	r3, #1890	@ 0x762
+   32840:	ldr	r2, [pc, #528]	@ 32a58 <HI_MPI_ISP_SetBayerSharpenAttr+0x81c>
+   32844:	ldr	r7, [r8, r1]
+   32848:	ldr	r1, [pc, #524]	@ 32a5c <HI_MPI_ISP_SetBayerSharpenAttr+0x820>
+   3284c:	add	r2, pc, r2
+   32850:	add	r1, pc, r1
+   32854:	ldr	r0, [r7]
+   32858:	bl	4b6c <fprintf@plt>
+   3285c:	ldr	r1, [pc, #508]	@ 32a60 <HI_MPI_ISP_SetBayerSharpenAttr+0x824>
+   32860:	mov	r2, r6
+   32864:	ldr	r0, [r7]
+   32868:	ldr	r3, [r5, r4]
+   3286c:	add	r1, pc, r1
+   32870:	bl	4b6c <fprintf@plt>
+   32874:	movw	r0, #32833	@ 0x8041
+   32878:	movt	r0, #40988	@ 0xa01c
+   3287c:	b	325e8 <HI_MPI_ISP_SetBayerSharpenAttr+0x3ac>
+   32880:	ldr	r1, [pc, #432]	@ 32a38 <HI_MPI_ISP_SetBayerSharpenAttr+0x7fc>
+   32884:	movw	r3, #1915	@ 0x77b
+   32888:	ldr	r2, [pc, #468]	@ 32a64 <HI_MPI_ISP_SetBayerSharpenAttr+0x828>
+   3288c:	ldr	r4, [r8, r1]
+   32890:	ldr	r1, [pc, #464]	@ 32a68 <HI_MPI_ISP_SetBayerSharpenAttr+0x82c>
+   32894:	add	r2, pc, r2
+   32898:	add	r1, pc, r1
+   3289c:	ldr	r0, [r4]
+   328a0:	bl	4b6c <fprintf@plt>
+   328a4:	ldr	r1, [pc, #448]	@ 32a6c <HI_MPI_ISP_SetBayerSharpenAttr+0x830>
+   328a8:	ldr	r0, [r4]
+   328ac:	ldr	r2, [r7, #4]
+   328b0:	add	r1, pc, r1
+   328b4:	bl	4b6c <fprintf@plt>
+   328b8:	movw	r0, #32771	@ 0x8003
+   328bc:	movt	r0, #40988	@ 0xa01c
+   328c0:	b	325e8 <HI_MPI_ISP_SetBayerSharpenAttr+0x3ac>
+   328c4:	ldr	r1, [pc, #364]	@ 32a38 <HI_MPI_ISP_SetBayerSharpenAttr+0x7fc>
+   328c8:	movw	r3, #1886	@ 0x75e
+   328cc:	ldr	r2, [pc, #412]	@ 32a70 <HI_MPI_ISP_SetBayerSharpenAttr+0x834>
+   328d0:	ldr	r4, [r8, r1]
+   328d4:	ldr	r1, [pc, #408]	@ 32a74 <HI_MPI_ISP_SetBayerSharpenAttr+0x838>
+   328d8:	add	r2, pc, r2
+   328dc:	add	r1, pc, r1
+   328e0:	ldr	r0, [r4]
+   328e4:	bl	4b6c <fprintf@plt>
+   328e8:	ldr	r1, [pc, #392]	@ 32a78 <HI_MPI_ISP_SetBayerSharpenAttr+0x83c>
+   328ec:	mov	r2, r6
+   328f0:	ldr	r0, [r4]
+   328f4:	add	r1, pc, r1
+   328f8:	bl	4b6c <fprintf@plt>
+   328fc:	movw	r0, #32771	@ 0x8003
+   32900:	movt	r0, #40988	@ 0xa01c
+   32904:	b	325e8 <HI_MPI_ISP_SetBayerSharpenAttr+0x3ac>
+   32908:	ldr	r1, [pc, #296]	@ 32a38 <HI_MPI_ISP_SetBayerSharpenAttr+0x7fc>
+   3290c:	mov	r3, #1888	@ 0x760
+   32910:	ldr	r2, [pc, #356]	@ 32a7c <HI_MPI_ISP_SetBayerSharpenAttr+0x840>
+   32914:	ldr	r4, [r8, r1]
+   32918:	ldr	r1, [pc, #352]	@ 32a80 <HI_MPI_ISP_SetBayerSharpenAttr+0x844>
+   3291c:	add	r2, pc, r2
+   32920:	add	r1, pc, r1
+   32924:	ldr	r0, [r4]
+   32928:	bl	4b6c <fprintf@plt>
+   3292c:	ldr	r1, [pc, #336]	@ 32a84 <HI_MPI_ISP_SetBayerSharpenAttr+0x848>
+   32930:	ldr	r0, [r4]
+   32934:	ldr	r2, [r7]
+   32938:	add	r1, pc, r1
+   3293c:	bl	4b6c <fprintf@plt>
+   32940:	movw	r0, #32771	@ 0x8003
+   32944:	movt	r0, #40988	@ 0xa01c
+   32948:	b	325e8 <HI_MPI_ISP_SetBayerSharpenAttr+0x3ac>
+   3294c:	ldr	r1, [pc, #228]	@ 32a38 <HI_MPI_ISP_SetBayerSharpenAttr+0x7fc>
+   32950:	movw	r3, #1903	@ 0x76f
+   32954:	ldr	r2, [pc, #300]	@ 32a88 <HI_MPI_ISP_SetBayerSharpenAttr+0x84c>
+   32958:	ldr	r4, [r8, r1]
+   3295c:	ldr	r1, [pc, #296]	@ 32a8c <HI_MPI_ISP_SetBayerSharpenAttr+0x850>
+   32960:	add	r2, pc, r2
+   32964:	add	r1, pc, r1
+   32968:	ldr	r0, [r4]
+   3296c:	bl	4b6c <fprintf@plt>
+   32970:	ldr	r1, [pc, #280]	@ 32a90 <HI_MPI_ISP_SetBayerSharpenAttr+0x854>
+   32974:	ldr	r0, [r4]
+   32978:	ldrh	r2, [r7, #14]
+   3297c:	add	r1, pc, r1
+   32980:	bl	4b6c <fprintf@plt>
+   32984:	movw	r0, #32771	@ 0x8003
+   32988:	movt	r0, #40988	@ 0xa01c
+   3298c:	b	325e8 <HI_MPI_ISP_SetBayerSharpenAttr+0x3ac>
+   32990:	ldr	r1, [pc, #160]	@ 32a38 <HI_MPI_ISP_SetBayerSharpenAttr+0x7fc>
+   32994:	movw	r3, #1890	@ 0x762
+   32998:	ldr	r2, [pc, #244]	@ 32a94 <HI_MPI_ISP_SetBayerSharpenAttr+0x858>
+   3299c:	ldr	r4, [r8, r1]
+   329a0:	ldr	r1, [pc, #240]	@ 32a98 <HI_MPI_ISP_SetBayerSharpenAttr+0x85c>
+   329a4:	add	r2, pc, r2
+   329a8:	add	r1, pc, r1
+   329ac:	ldr	r0, [r4]
+   329b0:	bl	4b6c <fprintf@plt>
+   329b4:	ldr	r1, [pc, #224]	@ 32a9c <HI_MPI_ISP_SetBayerSharpenAttr+0x860>
+   329b8:	mov	r2, r6
+   329bc:	ldr	r0, [r4]
+   329c0:	add	r1, pc, r1
+   329c4:	bl	4b6c <fprintf@plt>
+   329c8:	movw	r0, #32833	@ 0x8041
+   329cc:	movt	r0, #40988	@ 0xa01c
+   329d0:	b	325e8 <HI_MPI_ISP_SetBayerSharpenAttr+0x3ac>
+   329d4:	ldr	r1, [pc, #92]	@ 32a38 <HI_MPI_ISP_SetBayerSharpenAttr+0x7fc>
+   329d8:	movw	r3, #1887	@ 0x75f
+   329dc:	ldr	r2, [pc, #188]	@ 32aa0 <HI_MPI_ISP_SetBayerSharpenAttr+0x864>
+   329e0:	ldr	r4, [r8, r1]
+   329e4:	ldr	r1, [pc, #184]	@ 32aa4 <HI_MPI_ISP_SetBayerSharpenAttr+0x868>
+   329e8:	add	r2, pc, r2
+   329ec:	add	r1, pc, r1
+   329f0:	ldr	r0, [r4]
+   329f4:	bl	4b6c <fprintf@plt>
+   329f8:	ldr	r0, [pc, #168]	@ 32aa8 <HI_MPI_ISP_SetBayerSharpenAttr+0x86c>
+   329fc:	mov	r2, #14
+   32a00:	ldr	r3, [r4]
+   32a04:	mov	r1, #1
+   32a08:	add	r0, pc, r0
+   32a0c:	bl	4f08 <fwrite@plt>
+   32a10:	movw	r0, #32774	@ 0x8006
+   32a14:	movt	r0, #40988	@ 0xa01c
+   32a18:	b	325e8 <HI_MPI_ISP_SetBayerSharpenAttr+0x3ac>
+   32a1c:	ldr	r0, [pc, #136]	@ 32aac <HI_MPI_ISP_SetBayerSharpenAttr+0x870>
+   32a20:	add	r0, pc, r0
+   32a24:	bl	4a34 <perror@plt>
+   32a28:	b	327e8 <HI_MPI_ISP_SetBayerSharpenAttr+0x5ac>
+   32a2c:	.word	0x0002bda4
+   32a30:	.word	0x0000043c
+   32a34:	.word	0x0000040c
+   32a38:	.word	0x00000420
+   32a3c:	.word	0x0001855c
+   32a40:	.word	0x00015588
+   32a44:	.word	0x000191a4
+   32a48:	.word	0x000153cc
+   32a4c:	.word	0x00018368
+   32a50:	.word	0x00015394
+   32a54:	.word	0x00018fd0
+   32a58:	.word	0x00018324
+   32a5c:	.word	0x00015350
+   32a60:	.word	0x000183a8
+   32a64:	.word	0x000182dc
+   32a68:	.word	0x00015308
+   32a6c:	.word	0x00018f64
+   32a70:	.word	0x00018298
+   32a74:	.word	0x000152c4
+   32a78:	.word	0x00017698
+   32a7c:	.word	0x00018254
+   32a80:	.word	0x00015280
+   32a84:	.word	0x00015284
+   32a88:	.word	0x00018210
+   32a8c:	.word	0x0001523c
+   32a90:	.word	0x00018e5c
+   32a94:	.word	0x000181cc
+   32a98:	.word	0x000151f8
+   32a9c:	.word	0x00018234
+   32aa0:	.word	0x00018188
+   32aa4:	.word	0x000151b4
+   32aa8:	.word	0x000153ec
+   32aac:	.word	0x00015168

@@ -16,10 +16,10 @@ aetuner 是一个常驻进程。它通过设备上的海思 MPI 库，从 robcat
 | 手动曝光 | 无（只能限制 AE 的范围） | 新键 `exp_op`（enOpType）、`me_exp_us`、`me_again`、`me_dgain`、`me_ispdgain`（stManual）。数字 = 该分量手动并写入数值；`auto` = 该分量交给 AE；`keep` = 不动。mpi 后端走 `SetExposureAttr`（只改这些字段）；vreg 后端按 lib_hiae 的布局写 V+0x05c..0x068 和 V+0x056 的位 0/3/9/10/11 |
 | 手动曝光核对 | — | 每 5 秒用 Query 的 `u32ExpTime` / `u32AGain` 和目标比较（快门容差 2 行或 1%，增益 3%），`/api/status` 的 `manual_ok`、`manual_msg`；固定帧率下手动快门超过一帧会在 `note` 和 `manual_msg` 里提示改用 `ae_mode=slowshutter` |
 | 降噪 / 坏点 / 锐化 | 无 | 新键 `nr_enable`、`nr_thresh`（HI_MPI_ISP_SetNRAttr）、`dpc_dynamic`（SetDPAttr 的动态坏点校正，静态坏点表不动）、`sharpen_enable`、`sharpen_texture`、`sharpen_edge`（SetYuvSharpenAttr）、`bayer_sharpen_enable`（SetBayerSharpenAttr）。与曝光相同：Get → 只改受控字段 → 复刻 Set 的校验 → Set → 读回；按 `isp_watch_interval_ms`（3 s）轮询，robcat 改回就重写，并记入基线和写入历史（状态文件里的 `isp.bl.*` / `isp.hist.*`），退出和 restore 时写回 robcat 的值 |
-| ISP 结构体的保护 | — | 这 4 个结构体**没有**像 AE 那样从设备 libisp 反推（见 ABI_CHECK §11），所以：函数用 `dlsym` 在运行时查找（缺符号只停用该模块）；每次 Get 都读进带 1024 字节保护区的缓冲区，**写过界、受控字段没被写到（首次两种填充探测）、或读回的值连它自己的 Set 都不接受**，就停用该模块并在 `/api/status` 的 `isp.<模块>.error` 里说明。模块故障不影响曝光接管，也不计入连续失败次数；`POST /api/enable?on=1` 会重新尝试 |
+| ISP 结构体的保护 | — | 这 4 个结构体的偏移已对照设备 `/app/lib/libisp.so` 的反汇编逐项核对（44 项，`src/isp_abi_expect.h`，ABI_CHECK §11）。运行时仍有保护，以防别的固件版本：函数用 `dlsym` 在运行时查找（缺符号只停用该模块）；每次 Get 都读进带 1024 字节保护区的缓冲区，**写过界、受控字段没被写到（首次两种填充探测）、或读回的值连它自己的 Set 都不接受**，就停用该模块并在 `/api/status` 的 `isp.<模块>.error` 里说明。模块故障不影响曝光接管，也不计入连续失败次数；`POST /api/enable?on=1` 会重新尝试 |
 | 其他 | | `GET /api/isp`（只读，各模块完整结构体）；`/api/orig` 含 ISP 基线；`--once` 的结果多了 `MANUAL:` / `ISP:` 行，有模块没生效时为 `RESULT: PARTIAL`、退出码 1；`make native-test`（宿主机 gcc，不需要 ARM 工具链和 rootfs） |
 
-**注意**：发布包里 `bin/` 下的 ARM 二进制仍是 1.1.0，本次改动只在源码里，需要按第 7 节用设备 rootfs 重新 `make`。传感器 HCG（0x3009 bit4）不在本版范围内。
+`bin/` 下是用 [BUILD.md](BUILD.md) 的工具链编出的 1.2.0 二进制（编译所需的设备库在 `devroot/`）。传感器 HCG（0x3009 bit4）不在本版范围内。
 
 星空推荐起点（`conf/aetuner.conf` 开头也有）：
 
@@ -164,7 +164,7 @@ curl -X POST http://192.168.1.138:8899/api/restore
 - **1.2.0 待现场确认**：
   1. 手动曝光在慢快门模式下能否超过一帧（SDK 文档没有写明 AE 在手动模式下是否降帧）。看 `manual_ok`：如果快门停在一帧（约 39.9ms），说明需要另外降帧（例如 `HI_MPI_ISP_SetPubAttr` 的帧率，本版没有做）；
   2. 手动快门是否被 `ExpTimeRange` 限制（`note` 会提示，必要时把 `slow_exp_max_us` 也设到同样的值）；
-  3. 4 个 ISP 结构体与设备 libisp 是否一致。首次使用时日志里有 `ISP module xx: ... ok (N bytes, guard intact)`；不一致时模块自动停用，按 ABI_CHECK §11 核对；
+  3. 4 个 ISP 结构体已对照设备 libisp.so 的反汇编核对一致（ABI_CHECK §11）。上机后日志里应有 `ISP module xx: ... ok (N bytes, guard intact)`；如果设备固件和导出的库不是同一版本，运行时保护会停用不一致的模块；
   4. robcat 夜间模式是否还会改写 YUV 锐化（白天模式的 ISO 线程每 40ms 写一次，若夜间也写，`overwrites` 会持续增加，日志里每次都有 WARN）。
 - **待现场确认（离线无法验证）**：
   1. `/dev/isp_dev` 的 `ISP_DEV_SET_FD` 由第二个进程调用时，内核侧是否有副作用。按 SDK 惯例只是绑定 fd 的私有数据，01 的探针会验证；
@@ -174,40 +174,34 @@ curl -X POST http://192.168.1.138:8899/api/restore
 
 ## 7. 构建
 
-**工具链**：没有找到 `arm-hisiv500-linux`（SDK 包和 GitHub 上都没有），按规格 6.1 的替代方案处理。uClibc 的 kconfig 和 make 属于外部代码，在本环境里不允许执行，所以采用以下组合，全部可以复现：
-
-| 组成 | 来源 |
-|---|---|
-| 编译器 | Ubuntu 24.04 的 `gcc-arm-linux-gnueabi`（gcc 13.2，binutils 2.42） |
-| 头文件 | uClibc **v0.9.33.2** 源码（GitHub `kraj/uClibc` 镜像，tag `v0.9.33.2`）。按其 `install_headers` 规则只**复制头文件**（`toolchain/mksysroot.sh`，用 unifdef 去掉 `_LIBC` 块和 `*_hidden_proto` 行）。`bits/uClibc_config.h` 是手写的（`toolchain/uClibc_config.h`），对照设备 libc 导出的符号重建：NPTL+TLS、LFS、IPv6、SSP、无 locale、关闭 `GETC_MACRO/PUTC_MACRO`（FILE 结构对调用方不透明）、无 fortify |
-| 启动代码 | 手写的 `toolchain/crt1.S`，对应 uClibc ARM `crt1.S` 的 MMU 路径：`__uClibc_main(main, argc, argv, NULL, NULL, rtld_fini, stack_end)`。可执行文件的 init_array 由 ld-uClibc 的 `_dl_app_init_array` 负责执行 |
-| 链接 | `-nostdlib -Wl,-nostdlib`，**只链接设备上的真实库**（`rootfs/lib`、`rootfs/app/lib`），所以每个未定义符号都在设备库里有定义；libgcc.a 静态链接；`-fno-stack-protector -fno-pie -no-pie` |
-
-已在 qemu-arm 上用设备的 ld-uClibc 和 libc 验证：构造函数、信号、stat、errno、浮点 printf、退出码都正常。
+完整步骤、工具链组成、实测结果和常见问题见 **[BUILD.md](BUILD.md)**。简要流程（Ubuntu 24.04）：
 
 ```sh
-mkdir rootfs && tar -xf device_files.tar -C rootfs          # 设备文件（sysroot）
-git clone https://github.com/kraj/uClibc ext/uClibc && (cd ext/uClibc && git checkout v0.9.33.2)
-apt install gcc-arm-linux-gnueabi qemu-user unifdef patchelf busybox
-sh toolchain/mksysroot.sh            # 路径写在脚本开头，按需修改
+sudo apt install gcc-arm-linux-gnueabi qemu-user unifdef patchelf busybox git python3
+sh toolchain/bootstrap.sh --hiview   # 拉 uClibc v0.9.33.2 头文件（和 HIVIEW），生成 toolchain/sysroot
 make                                 # → build/ 和 bin/（已 strip）
-make test ROOTFS=<qemu 根目录>        # 单元测试 + qemu 集成测试
-make abicheck SDK_INC=<Hi3519V101 mpp/include>
-busybox sh tests/onsite_selftest.sh . rootfs
-sh tests/onsite_flow.sh . rootfs 3     # 02/03 现场脚本的离线全流程（mock + 伪造 robcat/554/proc，约 5 分钟）
+make test                            # qemu-arm -L devroot：单元测试 + 集成测试
+make abicheck SDK_INC=$PWD/ext/HIVIEW/mod/mpp/3519/inc/hisisdk
+busybox sh tests/onsite_selftest.sh .
+sh tests/onsite_flow.sh . devroot 3  # 02/03 现场脚本的离线全流程（约 5 分钟）
 ```
 
-使用 hisiv500 工具链时，直接 `make CC=arm-hisiv500-linux-gcc STRIP=arm-hisiv500-linux-strip` 即可。sysroot 相关参数都在 `toolchain/armuc-gcc` 包装脚本里，不在 Makefile 里。但 `MPILIBS` 用到的 `toolchain/sysroot/linkabs`（绝对路径 SONAME 的链接用副本）仍需先用 `mksysroot.sh` 生成。
+编译和测试用到的设备文件（uClibc 运行库、7 个海思库、`app_start.sh`）已放在 `devroot/`，清单和 md5 见 `devroot/README.md`。用一份新的设备导出时，先用 `toolchain/prep_rootfs.sh` 解包。zip 包会把 `libc.so.0` 等符号链接变成空文件，这个脚本会把它们还原。
 
-## 8a. 离线测试结果（1.2.0，宿主机 x86 gcc，`make native-test`）
+工具链：Ubuntu 的 `gcc-arm-linux-gnueabi`（gcc 13），`-mcpu=cortex-a7 -mfloat-abi=softfp`。头文件取自 uClibc 0.9.33.2 源码，`bits/uClibc_config.h` 和启动代码 `crt1.S` 是手写的。链接时只用设备上的原件（uClibc、海思 MPI/ISP/AE 库），不碰宿主机的 glibc；libgcc 静态链入。设备的 `ld-uClibc` 不认 RUNPATH，所以链接用的海思库副本把 SONAME 改成了 `/app/lib/` 下的绝对路径（`patchelf`）。用这套脚本重新编译 1.1.0 的源码，结果与 1.1.0 发布包的 `bin/` 逐字节相同。
 
-本环境没有设备 rootfs，无法生成 ARM 二进制，也就没跑 qemu。以下结果是宿主机编译的单元测试和 aetuner-mock（结构体全部是自然对齐的 32 位类型，布局和 ARM EABI 相同，`_Static_assert` 两边都检查）：
+## 8a. 离线测试结果（1.2.0）
+
+ARM 二进制按 BUILD.md 编译，在 qemu-arm 里用 `devroot` 中设备自己的 uClibc 和海思库运行：
 
 | 测试 | 结果 |
 |---|---|
 | `ae_unittest` | **187/187 通过**（新增 51 项：新配置键和范围、慢快门截断到 65533 行、手动曝光字段映射 / 应用 / MPI 校验 / diff / 写回、固定帧率提示、ISP 目标生成、apply/diff/validate、带保护区的 Get（越界、取值异常、缺符号、后端错误、首次探测发现未写字段）、状态文件里 ISP 基线和历史的往返） |
-| `tests/qemu_integration.py --native` | **124/124 通过**（第 1–4c 节原有测试全部通过；新增第 6 节 24 项：2 s 截断、手动 1.5 s / Again 31744 生效且降帧、robcat 改回后手动仍有效、固定帧率下 `manual_ok=0`、ISP 四个模块生效且静态坏点表不变、robcat 改回动态坏点后重写、退出后 ISP 恢复成 robcat 的值、ISP 基线由状态文件纠正、结构体越界和缺符号只停用对应模块）。第 5 节需要 ARM 二进制，跳过 |
+| `tests/qemu_integration.py`（qemu） | **130/130 通过**（第 1–5 节原有测试全部通过；`--native` 模式下跳过第 5 节，为 124/124。新增第 6 节 24 项：2 s 截断、手动 1.5 s / Again 31744 生效且降帧、robcat 改回后手动仍有效、固定帧率下 `manual_ok=0`、ISP 四个模块生效且静态坏点表不变、robcat 改回动态坏点后重写、退出后 ISP 恢复成 robcat 的值、ISP 基线由状态文件纠正、结构体越界和缺符号只停用对应模块） |
 | 网页 | headless Chromium 打开内嵌页面，无脚本错误；手动曝光 / ISP 输入框能读出和提交配置 |
+| `make abicheck` | 通过：HIVIEW V1.0.5.0 头文件与设备库反汇编得到的 65 项 AE 偏移、44 项 ISP 偏移全部一致 |
+| `onsite_selftest.sh` / `onsite_flow.sh` | 0 失败 |
+| ELF | 解释器 `/lib/ld-uClibc.so.0`；海思库 NEEDED 为 `/app/lib/` 绝对路径；无 `GLIBC_` 版本；aeprobe 不引用任何 Set 符号 |
 
 ## 8. 离线测试结果（1.1.0）
 
@@ -226,9 +220,11 @@ sh tests/onsite_flow.sh . rootfs 3     # 02/03 现场脚本的离线全流程（
 bin/        aetuner aeprobe aetuner-mock（ARM，uClibc，已 strip）
 conf/       aetuner.conf
 onsite/     ONSITE_TEST.md fetch.sh common.sh 01_probe.sh 02_once.sh 03_daemon.sh 04_install.sh 99_rollback.sh collect.sh
-src/        ae_abi.h abi_expect.h aetuner.c aeprobe.c ae_logic.[ch] be_mpi.c be_vreg.c be_mock.c vreg_map.[ch] config.[ch] http.[ch] isp_proc.[ch] util.[ch] webui.h backends.c backend.h
+src/        ae_abi.h abi_expect.h isp_abi.h isp_abi_expect.h isp_mod.[ch] aetuner.c aeprobe.c ae_logic.[ch] be_mpi.c be_vreg.c be_mock.c vreg_map.[ch] config.[ch] http.[ch] isp_proc.[ch] util.[ch] webui.h backends.c backend.h
 tests/      unittest.c qemu_integration.py onsite_selftest.sh onsite_flow.sh abi_sdkcheck.c proc_umap_isp.txt
-toolchain/  armuc-gcc crt1.S uClibc_config.h mksysroot.sh
+toolchain/  bootstrap.sh prep_rootfs.sh mksysroot.sh armuc-gcc crt1.S uClibc_config.h（见 BUILD.md）
+devroot/    编译和 qemu 测试用的设备文件：uClibc 运行库、7 个海思库、app_start.sh（清单见 devroot/README.md）
+BUILD.md    编译指南
 re/         逆向脚本 + evidence/（反汇编片段、字段映射、调用图、robcat 比对、robcat ISO 查找表）
 tools/      交接包里的现场工具（tn.py recv.py vreg_dump.sh snap.sh onvif.py），未改动
 MD5SUMS.device  fetch.sh 使用的下载清单；SHA256SUMS 是发布包的校验和
