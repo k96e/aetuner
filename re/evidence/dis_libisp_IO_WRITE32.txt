@@ -1,0 +1,19 @@
+000473e0 <IO_WRITE32>:
+   473e0:	strd	r4, [sp, #-16]!
+   473e4:	str	r6, [sp, #8]
+   473e8:	mov	r5, r1
+   473ec:	str	lr, [sp, #12]
+   473f0:	mov	r6, r0
+   473f4:	bl	4cc8 <VReg_GetVirtAddr@plt>
+   473f8:	subs	r4, r0, #0
+   473fc:	beq	47410 <IO_WRITE32+0x30>
+   47400:	mov	r0, r6
+   47404:	bl	489c <VReg_GetAddrOffset@plt>
+   47408:	bic	r0, r0, #3
+   4740c:	str	r5, [r0, r4]
+   47410:	ldrd	r4, [sp]
+   47414:	ldr	r6, [sp, #8]
+   47418:	add	sp, sp, #12
+   4741c:	mov	r0, #0
+   47420:	pop	{pc}		@ (ldr pc, [sp], #4)
+

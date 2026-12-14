@@ -1,0 +1,55 @@
+/* config.h - aetuner configuration (key=value file, HTTP API uses the same keys) */
+#ifndef AE_CONFIG_H
+#define AE_CONFIG_H
+
+#include "ae_abi.h"
+#include "util.h"
+
+#define CFG_KEEP  (-1L)     /* leave robcat's value untouched */
+#define CFG_AUTO  (-2L)     /* derived (sysgain_max = product of the three maxima) */
+
+enum { AEM_FIXFPS = AE_MODE_FIX_FRAME_RATE, AEM_SLOW = AE_MODE_SLOW_SHUTTER };
+enum { RM_AUTO = 0, RM_SDK = 1, RM_CUSTOM = 2, RM_KEEP = 3 };
+
+typedef struct {
+    long enable;
+    long exp_min_us, exp_max_us;
+    long again_max, dgain_max, ispdgain_max, sysgain_max;
+    long ae_mode;
+    long slow_gain_threshold, slow_exp_max_us;
+    long antiflicker_en, antiflicker_freq, antiflicker_mode;
+    long compensation, ev_bias, speed, tolerance, strategy;
+    long route_mode;
+    char route[512];
+    long watch_interval_ms, settle_delay_s, restore_on_exit;
+    long http_port;
+    char http_token[64];
+    char http_bind[32];
+    char orig_file[256];
+    char log_file[256];
+    long isp_ready_timeout_s;
+    long mock_revert_s;
+    long fps_cap;              /* 1: cap exposure below one frame time in fixfps when antiflicker is on */
+    long hist_ratio_slope, max_hist_offset;   /* optional, robcat changes them per ISO class */
+    long hold_ms, hold_max_ms; /* after a write: keep verifying until stable for hold_ms (robcat stale-Set race) */
+    char state_file[128];      /* tmpfs: baseline + values aetuner wrote this boot */
+    char ctl_socket[128];      /* local AF_UNIX control socket (works with lo down); empty = none */
+    long mock_race;            /* mock: next N Sets are reverted by an emulated stale robcat Set */
+} ae_cfg_t;
+
+void cfg_defaults(ae_cfg_t *c);
+/* set one key; returns 0 or -1 with message in err */
+int  cfg_set(ae_cfg_t *c, const char *key, const char *val, char *err, size_t errlen);
+/* cross-field validation; returns 0 or -1 */
+int  cfg_validate(const ae_cfg_t *c, char *err, size_t errlen);
+/* load file (missing file = defaults, returns 1); 0 ok; -1 parse error */
+int  cfg_load(ae_cfg_t *c, const char *path, char *err, size_t errlen);
+int  cfg_save(const ae_cfg_t *c, const char *path);
+void cfg_to_text(const ae_cfg_t *c, sbuf_t *b);
+void cfg_to_json(const ae_cfg_t *c, sbuf_t *b);
+/* value of one key as text ("keep", "auto", enum name or number) */
+void cfg_get_text(const ae_cfg_t *c, const char *key, char *out, size_t n);
+int  cfg_is_key(const char *key);
+const char *cfg_key_at(int i);
+
+#endif

@@ -1,0 +1,1760 @@
+21274:	strd	r4, [sp, #-36]!	@ 0xffffffdc
+21278:	strd	r6, [sp, #8]
+2127c:	str	lr, [sp, #32]
+21280:	movw	r5, #31572	@ 0x7b54
+21284:	movt	r5, #67	@ 0x43   ; 0x437b54
+21288:	strd	r8, [sp, #16]
+2128c:	strd	sl, [sp, #24]
+21290:	ldr	r3, [r5]
+21294:	sub	sp, sp, #36352	@ 0x8e00
+21298:	ldr	r1, [pc, #2972]	@ 21e3c <_start+0xafa0>
+2129c:	sub	sp, sp, #52	@ 0x34
+212a0:	add	r2, sp, #36352	@ 0x8e00
+212a4:	add	r4, sp, #496	@ 0x1f0
+212a8:	add	r2, r2, #44	@ 0x2c
+212ac:	sub	r4, r4, #4
+212b0:	str	r3, [r2]
+212b4:	movw	r3, #36256	@ 0x8da0
+212b8:	movt	r3, #67	@ 0x43   ; 0x438da0
+212bc:	mov	r6, #0
+212c0:	mov	r2, #255	@ 0xff
+212c4:	str	r6, [r3]
+212c8:	mov	r0, r4
+212cc:	bl	15588 <memcpy@plt>
+212d0:	add	r1, sp, #1472	@ 0x5c0
+212d4:	mov	r0, r6
+212d8:	add	r1, r1, #8
+212dc:	bl	39c320 <ae_piris_close_set+0xd98>
+212e0:	subs	r6, r0, #0
+212e4:	beq	21754 <_start+0xa8b8>
+212e8:	str	r6, [sp, #8]
+212ec:	movw	r2, #1553	@ 0x611
+212f0:	movw	r3, #6444	@ 0x192c
+212f4:	movt	r3, #60	@ 0x3c   ; 0x3c192c 'HI_MPI_ISP_GetExposureAttr err 0x%x\tline = %d\n'
+212f8:	str	r3, [sp, #4]
+212fc:	str	r2, [sp, #12]
+21300:	movw	r3, #3792	@ 0xed0
+21304:	movt	r3, #60	@ 0x3c   ; 0x3c0ed0 'Sony385_SetDayParam'
+21308:	str	r2, [sp]
+2130c:	movw	r0, #13716	@ 0x3594
+21310:	movt	r0, #67	@ 0x43   ; 0x433594 '/xparam/customized/robcat.log'
+21314:	movw	r2, #5424	@ 0x1530
+21318:	movt	r2, #60	@ 0x3c   ; 0x3c1530 'media/platform/HI3519V101/sensor_imx385.c'
+2131c:	mov	r1, #8
+21320:	bl	2d73dc <hd_push_device_log+0x288958>
+21324:	add	r1, sp, #1888	@ 0x760
+21328:	mov	r0, #0
+2132c:	add	r1, r1, #8
+21330:	bl	358580 <ResetG726Decoder+0x55f4>
+21334:	subs	r3, r0, #0
+21338:	beq	21d30 <_start+0xae94>
+2133c:	str	r3, [sp, #8]
+21340:	movw	r2, #1579	@ 0x62b
+21344:	movw	r3, #6492	@ 0x195c
+21348:	movt	r3, #60	@ 0x3c   ; 0x3c195c 'HI_MPI_ISP_GetDPAttr err 0x%x\t line = %d\n'
+2134c:	str	r3, [sp, #4]
+21350:	str	r2, [sp, #12]
+21354:	movw	r3, #3792	@ 0xed0
+21358:	movt	r3, #60	@ 0x3c   ; 0x3c0ed0 'Sony385_SetDayParam'
+2135c:	str	r2, [sp]
+21360:	movw	r0, #13716	@ 0x3594
+21364:	movt	r0, #67	@ 0x43   ; 0x433594 '/xparam/customized/robcat.log'
+21368:	movw	r2, #5424	@ 0x1530
+2136c:	movt	r2, #60	@ 0x3c   ; 0x3c1530 'media/platform/HI3519V101/sensor_imx385.c'
+21370:	mov	r1, #8
+21374:	bl	2d73dc <hd_push_device_log+0x288958>
+21378:	add	r1, sp, #1088	@ 0x440
+2137c:	mov	r0, #0
+21380:	add	r1, r1, #4
+21384:	bl	39e1ec <ae_piris_close_set+0x2c64>
+21388:	subs	r3, r0, #0
+2138c:	beq	21c6c <_start+0xadd0>
+21390:	str	r3, [sp, #8]
+21394:	movw	r2, #1596	@ 0x63c
+21398:	movw	r3, #6580	@ 0x19b4
+2139c:	movt	r3, #60	@ 0x3c   ; 0x3c19b4 'HI_MPI_ISP_GetAERouteAttr err 0x%x\t line = %d\n'
+213a0:	str	r3, [sp, #4]
+213a4:	str	r2, [sp, #12]
+213a8:	movw	r3, #3792	@ 0xed0
+213ac:	movt	r3, #60	@ 0x3c   ; 0x3c0ed0 'Sony385_SetDayParam'
+213b0:	str	r2, [sp]
+213b4:	movw	r0, #13716	@ 0x3594
+213b8:	movt	r0, #67	@ 0x43   ; 0x433594 '/xparam/customized/robcat.log'
+213bc:	movw	r2, #5424	@ 0x1530
+213c0:	movt	r2, #60	@ 0x3c   ; 0x3c1530 'media/platform/HI3519V101/sensor_imx385.c'
+213c4:	mov	r1, #8
+213c8:	bl	2d73dc <hd_push_device_log+0x288958>
+213cc:	mov	r0, #0
+213d0:	add	r1, sp, #748	@ 0x2ec
+213d4:	bl	3624c8 <ResetG726Decoder+0xf53c>
+213d8:	subs	r3, r0, #0
+213dc:	beq	21c3c <_start+0xada0>
+213e0:	str	r3, [sp, #8]
+213e4:	mov	r2, #1648	@ 0x670
+213e8:	movw	r3, #6680	@ 0x1a18
+213ec:	movt	r3, #60	@ 0x3c   ; 0x3c1a18 'HI_MPI_ISP_GetStatisticsConfig err 0x%x\tline = %d\n'
+213f0:	str	r3, [sp, #4]
+213f4:	str	r2, [sp, #12]
+213f8:	movw	r3, #3792	@ 0xed0
+213fc:	movt	r3, #60	@ 0x3c   ; 0x3c0ed0 'Sony385_SetDayParam'
+21400:	str	r2, [sp]
+21404:	movw	r0, #13716	@ 0x3594
+21408:	movt	r0, #67	@ 0x43   ; 0x433594 '/xparam/customized/robcat.log'
+2140c:	movw	r2, #5424	@ 0x1530
+21410:	movt	r2, #60	@ 0x3c   ; 0x3c1530 'media/platform/HI3519V101/sensor_imx385.c'
+21414:	mov	r1, #8
+21418:	bl	2d73dc <hd_push_device_log+0x288958>
+2141c:	add	r0, sp, #34560	@ 0x8700
+21420:	mov	r2, #384	@ 0x180
+21424:	mov	r1, #0
+21428:	add	r0, r0, #156	@ 0x9c
+2142c:	bl	152d0 <memset@plt>
+21430:	add	r1, sp, #34560	@ 0x8700
+21434:	mov	r0, #0
+21438:	add	r1, r1, #156	@ 0x9c
+2143c:	bl	35b18c <ResetG726Decoder+0x8200>
+21440:	subs	r3, r0, #0
+21444:	beq	21954 <_start+0xaab8>
+21448:	str	r3, [sp, #8]
+2144c:	movw	r2, #1665	@ 0x681
+21450:	movw	r3, #5884	@ 0x16fc
+21454:	movt	r3, #60	@ 0x3c   ; 0x3c16fc 'HI_MPI_ISP_GetYuvSharpenAttr err 0x%x\tline = %d\n'
+21458:	str	r3, [sp, #4]
+2145c:	str	r2, [sp, #12]
+21460:	movw	r3, #3792	@ 0xed0
+21464:	movt	r3, #60	@ 0x3c   ; 0x3c0ed0 'Sony385_SetDayParam'
+21468:	str	r2, [sp]
+2146c:	movw	r0, #13716	@ 0x3594
+21470:	movt	r0, #67	@ 0x43   ; 0x433594 '/xparam/customized/robcat.log'
+21474:	movw	r2, #5424	@ 0x1530
+21478:	movt	r2, #60	@ 0x3c   ; 0x3c1530 'media/platform/HI3519V101/sensor_imx385.c'
+2147c:	mov	r1, #8
+21480:	bl	2d73dc <hd_push_device_log+0x288958>
+21484:	mov	r0, #0
+21488:	add	r1, sp, #344	@ 0x158
+2148c:	bl	35a2b4 <ResetG726Decoder+0x7328>
+21490:	subs	r3, r0, #0
+21494:	beq	2187c <_start+0xa9e0>
+21498:	str	r3, [sp, #8]
+2149c:	movw	r2, #1745	@ 0x6d1
+214a0:	movw	r3, #6732	@ 0x1a4c
+214a4:	movt	r3, #60	@ 0x3c   ; 0x3c1a4c 'HI_MPI_ISP_GetSharpenAttr err 0x%x  line = %d\n'
+214a8:	str	r3, [sp, #4]
+214ac:	str	r2, [sp, #12]
+214b0:	movw	r3, #3792	@ 0xed0
+214b4:	movt	r3, #60	@ 0x3c   ; 0x3c0ed0 'Sony385_SetDayParam'
+214b8:	str	r2, [sp]
+214bc:	movw	r0, #13716	@ 0x3594
+214c0:	movt	r0, #67	@ 0x43   ; 0x433594 '/xparam/customized/robcat.log'
+214c4:	movw	r2, #5424	@ 0x1530
+214c8:	movt	r2, #60	@ 0x3c   ; 0x3c1530 'media/platform/HI3519V101/sensor_imx385.c'
+214cc:	mov	r1, #8
+214d0:	bl	2d73dc <hd_push_device_log+0x288958>
+214d4:	add	r1, sp, #34560	@ 0x8700
+214d8:	mov	r0, #0
+214dc:	add	r1, r1, #124	@ 0x7c
+214e0:	bl	35c410 <ResetG726Decoder+0x9484>
+214e4:	subs	r3, r0, #0
+214e8:	beq	21830 <_start+0xa994>
+214ec:	str	r3, [sp, #8]
+214f0:	mov	r2, #1792	@ 0x700
+214f4:	movw	r3, #6828	@ 0x1aac
+214f8:	movt	r3, #60	@ 0x3c   ; 0x3c1aac 'HI_MPI_ISP_GetDemosaicAttr err 0x%x line = %d\n'
+214fc:	str	r3, [sp, #4]
+21500:	str	r2, [sp, #12]
+21504:	movw	r3, #3792	@ 0xed0
+21508:	movt	r3, #60	@ 0x3c   ; 0x3c0ed0 'Sony385_SetDayParam'
+2150c:	str	r2, [sp]
+21510:	movw	r0, #13716	@ 0x3594
+21514:	movt	r0, #67	@ 0x43   ; 0x433594 '/xparam/customized/robcat.log'
+21518:	movw	r2, #5424	@ 0x1530
+2151c:	movt	r2, #60	@ 0x3c   ; 0x3c1530 'media/platform/HI3519V101/sensor_imx385.c'
+21520:	mov	r1, #8
+21524:	bl	2d73dc <hd_push_device_log+0x288958>
+21528:	mov	r0, #0
+2152c:	add	r1, sp, #24
+21530:	strb	r0, [sp, #24]
+21534:	bl	35b910 <ResetG726Decoder+0x8984>
+21538:	cmp	r0, #0
+2153c:	beq	2157c <_start+0xa6e0>
+21540:	str	r0, [sp, #8]
+21544:	movw	r2, #1811	@ 0x713
+21548:	str	r2, [sp, #12]
+2154c:	movw	r3, #6924	@ 0x1b0c
+21550:	movt	r3, #60	@ 0x3c   ; 0x3c1b0c 'HI_MPI_ISP_SetAntiFalseColorAttr err 0x%x  line = %d\n'
+21554:	str	r3, [sp, #4]
+21558:	movw	r0, #13716	@ 0x3594
+2155c:	movt	r0, #67	@ 0x43   ; 0x433594 '/xparam/customized/robcat.log'
+21560:	str	r2, [sp]
+21564:	movw	r3, #3792	@ 0xed0
+21568:	movt	r3, #60	@ 0x3c   ; 0x3c0ed0 'Sony385_SetDayParam'
+2156c:	movw	r2, #5424	@ 0x1530
+21570:	movt	r2, #60	@ 0x3c   ; 0x3c1530 'media/platform/HI3519V101/sensor_imx385.c'
+21574:	mov	r1, #8
+21578:	bl	2d73dc <hd_push_device_log+0x288958>
+2157c:	ldr	r1, [pc, #2236]	@ 21e40 <_start+0xafa4>
+21580:	add	r6, sp, #32
+21584:	sub	r6, r6, #4
+21588:	add	r3, sp, #3632	@ 0xe30
+2158c:	mov	r2, #8
+21590:	mov	r0, r6
+21594:	sub	r4, r3, #3536	@ 0xdd0
+21598:	bl	15588 <memcpy@plt>
+2159c:	ldr	r3, [pc, #2208]	@ 21e44 <_start+0xafa8>
+215a0:	ldrd	r0, [r3, #8]
+215a4:	ldrd	r8, [r3]
+215a8:	strd	r0, [r4, #8]
+215ac:	ldrd	r2, [r3, #16]
+215b0:	add	r1, sp, #35072	@ 0x8900
+215b4:	mov	r0, #0
+215b8:	add	r1, r1, #28
+215bc:	strd	r8, [r4]
+215c0:	strd	r2, [r4, #16]
+215c4:	bl	3a5438 <HI_MPI_AWB_SensorUnRegCallBack+0x1d14>
+215c8:	subs	r8, r0, #0
+215cc:	beq	217c0 <_start+0xa924>
+215d0:	str	r8, [sp, #8]
+215d4:	movw	r2, #1076	@ 0x434
+215d8:	movw	r3, #6980	@ 0x1b44
+215dc:	movt	r3, #60	@ 0x3c   ; 0x3c1b44 'HI_MPI_ISP_GetWBAttr err 0x%x line = %d\n'
+215e0:	str	r3, [sp, #4]
+215e4:	str	r2, [sp, #12]
+215e8:	movw	r3, #7908	@ 0x1ee4
+215ec:	movt	r3, #60	@ 0x3c   ; 0x3c1ee4 'Sony385_SetAwbCcm'
+215f0:	str	r2, [sp]
+215f4:	movw	r0, #13716	@ 0x3594
+215f8:	movt	r0, #67	@ 0x43   ; 0x433594 '/xparam/customized/robcat.log'
+215fc:	movw	r2, #5424	@ 0x1530
+21600:	movt	r2, #60	@ 0x3c   ; 0x3c1530 'media/platform/HI3519V101/sensor_imx385.c'
+21604:	mov	r1, #8
+21608:	bl	2d73dc <hd_push_device_log+0x288958>
+2160c:	ldr	r1, [pc, #2100]	@ 21e48 <_start+0xafac>
+21610:	add	r3, sp, #3632	@ 0xe30
+21614:	add	r4, sp, #36	@ 0x24
+21618:	add	r7, sp, #64	@ 0x40
+2161c:	sub	r6, r3, #3552	@ 0xde0
+21620:	mov	r2, #18
+21624:	mov	r0, r4
+21628:	sub	r7, r7, #8
+2162c:	sub	r6, r6, #4
+21630:	bl	15588 <memcpy@plt>
+21634:	ldr	r1, [pc, #2064]	@ 21e4c <_start+0xafb0>
+21638:	mov	r2, #18
+2163c:	mov	r0, r7
+21640:	bl	15588 <memcpy@plt>
+21644:	ldr	r1, [pc, #2052]	@ 21e50 <_start+0xafb4>
+21648:	mov	r2, #18
+2164c:	mov	r0, r6
+21650:	bl	15588 <memcpy@plt>
+21654:	add	r1, sp, #120	@ 0x78
+21658:	mov	r0, #0
+2165c:	bl	3a6de4 <HI_MPI_AWB_SensorUnRegCallBack+0x36c0>
+21660:	subs	r8, r0, #0
+21664:	bne	21e08 <_start+0xaf6c>
+21668:	str	r8, [sp, #120]	@ 0x78
+2166c:	add	r3, sp, #128	@ 0x80
+21670:	str	r8, [sp, #148]	@ 0x94
+21674:	movw	r2, #4900	@ 0x1324
+21678:	strh	r2, [r3, #28]
+2167c:	movw	r2, #3770	@ 0xeba
+21680:	strh	r2, [r3, #48]	@ 0x30
+21684:	add	r0, sp, #160	@ 0xa0
+21688:	mov	r2, #2640	@ 0xa50
+2168c:	mov	r1, r4
+21690:	strh	r2, [r3, #68]	@ 0x44
+21694:	sub	r0, r0, #2
+21698:	mov	r3, #1
+2169c:	mov	r2, #18
+216a0:	str	r3, [sp, #152]	@ 0x98
+216a4:	bl	15588 <memcpy@plt>
+216a8:	add	r0, sp, #192	@ 0xc0
+216ac:	mov	r1, r7
+216b0:	mov	r2, #18
+216b4:	sub	r0, r0, #14
+216b8:	bl	15588 <memcpy@plt>
+216bc:	add	r0, sp, #208	@ 0xd0
+216c0:	mov	r1, r6
+216c4:	mov	r2, #18
+216c8:	sub	r0, r0, #10
+216cc:	bl	15588 <memcpy@plt>
+216d0:	add	r1, sp, #120	@ 0x78
+216d4:	mov	r0, r8
+216d8:	bl	3a66ac <HI_MPI_AWB_SensorUnRegCallBack+0x2f88>
+216dc:	subs	r3, r0, #0
+216e0:	bne	21d68 <_start+0xaecc>
+216e4:	add	r3, sp, #216	@ 0xd8
+216e8:	str	r3, [sp, #20]
+216ec:	mov	r1, r3
+216f0:	bl	3a6218 <HI_MPI_AWB_SensorUnRegCallBack+0x2af4>
+216f4:	subs	r3, r0, #0
+216f8:	bne	21e20 <_start+0xaf84>
+216fc:	ldr	r1, [sp, #20]
+21700:	add	r3, sp, #224	@ 0xe0
+21704:	movw	r2, #5000	@ 0x1388
+21708:	strh	r2, [r3, #52]	@ 0x34
+2170c:	movw	r2, #4500	@ 0x1194
+21710:	strh	r2, [r3, #54]	@ 0x36
+21714:	movw	r2, #6500	@ 0x1964
+21718:	strh	r2, [r3, #56]	@ 0x38
+2171c:	movw	r2, #8200	@ 0x2008
+21720:	strh	r2, [r3, #58]	@ 0x3a
+21724:	movw	r3, #34464	@ 0x86a0
+21728:	movt	r3, #1   ; 0x186a0
+2172c:	str	r3, [sp, #272]	@ 0x110
+21730:	bl	3a5a4c <HI_MPI_AWB_SensorUnRegCallBack+0x2328>
+21734:	cmp	r0, #0
+21738:	beq	21da4 <_start+0xaf08>
+2173c:	str	r0, [sp, #8]
+21740:	movw	r3, #7200	@ 0x1c20
+21744:	movt	r3, #60	@ 0x3c   ; 0x3c1c20 'HI_MPI_ISP_SetAWBAttrEx err 0x%x line = %d\n'
+21748:	str	r3, [sp, #4]
+2174c:	movw	r2, #1162	@ 0x48a
+21750:	b	21d7c <_start+0xaee0>
+21754:	mov	r3, #1
+21758:	add	r0, sp, #1648	@ 0x670
+2175c:	str	r3, [sp, #1496]	@ 0x5d8
+21760:	mov	r3, #64	@ 0x40
+21764:	strb	r3, [sp, #1576]	@ 0x628
+21768:	movw	r3, #10000	@ 0x2710
+2176c:	str	r3, [sp, #1532]	@ 0x5fc
+21770:	mov	r3, #16
+21774:	strb	r3, [sp, #1590]	@ 0x636
+21778:	mov	r1, r4
+2177c:	mov	r3, #68	@ 0x44
+21780:	mov	r2, #255	@ 0xff
+21784:	strb	r3, [sp, #1581]	@ 0x62d
+21788:	sub	r0, r0, #10
+2178c:	bl	15588 <memcpy@plt>
+21790:	add	r1, sp, #1472	@ 0x5c0
+21794:	mov	r0, r6
+21798:	add	r1, r1, #8
+2179c:	bl	39b700 <ae_piris_close_set+0x178>
+217a0:	cmp	r0, #0
+217a4:	beq	21324 <_start+0xa488>
+217a8:	str	r0, [sp, #8]
+217ac:	movw	r3, #6444	@ 0x192c
+217b0:	movt	r3, #60	@ 0x3c   ; 0x3c192c 'HI_MPI_ISP_GetExposureAttr err 0x%x\tline = %d\n'
+217b4:	str	r3, [sp, #4]
+217b8:	movw	r2, #1570	@ 0x622
+217bc:	b	212fc <_start+0xa460>
+217c0:	add	r7, sp, #35072	@ 0x8900
+
+21c6c:	mov	r3, #5
+21c70:	mov	r2, #1024	@ 0x400
+21c74:	str	r3, [sp, #1092]	@ 0x444
+21c78:	mov	r3, #30
+21c7c:	str	r3, [sp, #1096]	@ 0x448
+21c80:	add	r1, sp, #1088	@ 0x440
+21c84:	str	r3, [sp, #1120]	@ 0x460
+21c88:	mov	r3, #16384	@ 0x4000
+21c8c:	str	r2, [sp, #1100]	@ 0x44c
+21c90:	movw	ip, #10000	@ 0x2710
+21c94:	str	r2, [sp, #1104]	@ 0x450
+21c98:	movw	lr, #40000	@ 0x9c40
+21c9c:	str	r2, [sp, #1108]	@ 0x454
+21ca0:	add	r1, r1, #4
+21ca4:	str	r2, [sp, #1128]	@ 0x468
+21ca8:	mov	r4, #4096	@ 0x1000
+21cac:	str	r2, [sp, #1132]	@ 0x46c
+21cb0:	str	r2, [sp, #1152]	@ 0x480
+21cb4:	str	r2, [sp, #1156]	@ 0x484
+21cb8:	str	r2, [sp, #1180]	@ 0x49c
+21cbc:	str	r2, [sp, #1228]	@ 0x4cc
+21cc0:	movw	r2, #20013	@ 0x4e2d
+21cc4:	str	r3, [sp, #1124]	@ 0x464
+21cc8:	str	r3, [sp, #1148]	@ 0x47c
+21ccc:	str	r3, [sp, #1172]	@ 0x494
+21cd0:	str	r3, [sp, #1176]	@ 0x498
+21cd4:	str	r3, [sp, #1196]	@ 0x4ac
+21cd8:	str	r3, [sp, #1200]	@ 0x4b0
+21cdc:	str	r3, [sp, #1220]	@ 0x4c4
+21ce0:	str	r3, [sp, #1224]	@ 0x4c8
+21ce4:	str	r3, [sp, #1244]	@ 0x4dc
+21ce8:	mov	r3, #2048	@ 0x800
+21cec:	str	ip, [sp, #1144]	@ 0x478
+21cf0:	str	ip, [sp, #1168]	@ 0x490
+21cf4:	str	ip, [sp, #1192]	@ 0x4a8
+21cf8:	str	r4, [sp, #1204]	@ 0x4b4
+21cfc:	str	lr, [sp, #1216]	@ 0x4c0
+21d00:	str	lr, [sp, #1240]	@ 0x4d8
+21d04:	str	r2, [sp, #1248]	@ 0x4e0
+21d08:	str	r3, [sp, #1252]	@ 0x4e4
+21d0c:	bl	39de18 <ae_piris_close_set+0x2890>
+21d10:	cmp	r0, #0
+21d14:	beq	213cc <_start+0xa530>
+21d18:	str	r0, [sp, #8]
+21d1c:	movw	r3, #6628	@ 0x19e4
+21d20:	movt	r3, #60	@ 0x3c   ; 0x3c19e4 'HI_MPI_ISP_SetAERouteAttrEx err 0x%x\t line = %d\n'
+21d24:	str	r3, [sp, #4]
+21d28:	movw	r2, #1639	@ 0x667
+21d2c:	b	213a4 <_start+0xa508>
+21d30:	add	r3, sp, #1904	@ 0x770
+21d34:	add	r1, sp, #1888	@ 0x760
+
+21e54:	strd	r4, [sp, #-24]!	@ 0xffffffe8
+21e58:	str	r8, [sp, #16]
+21e5c:	movw	r4, #31572	@ 0x7b54
+21e60:	movt	r4, #67	@ 0x43   ; 0x437b54
+21e64:	strd	r6, [sp, #8]
+21e68:	str	lr, [sp, #20]
+21e6c:	sub	sp, sp, #824	@ 0x338
+21e70:	ldr	r2, [r4]
+21e74:	movw	r3, #36256	@ 0x8da0
+21e78:	movt	r3, #67	@ 0x43   ; 0x438da0
+21e7c:	str	r2, [sp, #820]	@ 0x334
+21e80:	add	r1, sp, #20
+21e84:	mov	r2, #2
+21e88:	mov	r0, #0
+21e8c:	str	r2, [r3]
+21e90:	bl	39c320 <ae_piris_close_set+0xd98>
+21e94:	subs	r3, r0, #0
+21e98:	beq	22030 <_start+0xb194>
+21e9c:	str	r3, [sp, #8]
+21ea0:	movw	r2, #1837	@ 0x72d
+21ea4:	movw	r3, #7244	@ 0x1c4c
+21ea8:	movt	r3, #60	@ 0x3c   ; 0x3c1c4c 'HI_MPI_ISP_GetAEAttr err 0x%x\tline = %d\n'
+21eac:	str	r3, [sp, #4]
+21eb0:	str	r2, [sp, #12]
+21eb4:	movw	r3, #5400	@ 0x1518
+21eb8:	movt	r3, #60	@ 0x3c   ; 0x3c1518 'Sony385_SetNightParam'
+21ebc:	str	r2, [sp]
+21ec0:	movw	r0, #13716	@ 0x3594
+21ec4:	movt	r0, #67	@ 0x43   ; 0x433594 '/xparam/customized/robcat.log'
+21ec8:	movw	r2, #5424	@ 0x1530
+21ecc:	movt	r2, #60	@ 0x3c   ; 0x3c1530 'media/platform/HI3519V101/sensor_imx385.c'
+21ed0:	mov	r1, #8
+21ed4:	bl	2d73dc <hd_push_device_log+0x288958>
+21ed8:	mov	r0, #0
+21edc:	add	r1, sp, #436	@ 0x1b4
+21ee0:	bl	35b18c <ResetG726Decoder+0x8200>
+21ee4:	subs	r3, r0, #0
+21ee8:	bne	220e4 <_start+0xb248>
+21eec:	mov	r2, #88	@ 0x58
+21ef0:	mov	r5, #86	@ 0x56
+21ef4:	strb	r2, [sp, #533]	@ 0x215
+21ef8:	mov	lr, #84	@ 0x54
+21efc:	strb	r2, [sp, #549]	@ 0x225
+21f00:	mov	r3, #82	@ 0x52
+21f04:	strb	r5, [sp, #534]	@ 0x216
+21f08:	mov	r2, #78	@ 0x4e
+21f0c:	strb	r5, [sp, #550]	@ 0x226
+21f10:	mov	r8, #72	@ 0x48
+21f14:	strb	lr, [sp, #535]	@ 0x217
+21f18:	mov	r5, #56	@ 0x38
+21f1c:	strb	lr, [sp, #551]	@ 0x227
+21f20:	mov	r7, #63	@ 0x3f
+21f24:	strb	r3, [sp, #536]	@ 0x218
+21f28:	mov	ip, #90	@ 0x5a
+21f2c:	strb	r3, [sp, #552]	@ 0x228
+21f30:	mov	lr, #64	@ 0x40
+21f34:	strb	r2, [sp, #537]	@ 0x219
+21f38:	mov	r3, #70	@ 0x46
+21f3c:	strb	r2, [sp, #553]	@ 0x229
+21f40:	mov	r6, #80	@ 0x50
+21f44:	strb	r8, [sp, #538]	@ 0x21a
+21f48:	mov	r2, #100	@ 0x64
+21f4c:	strb	r7, [sp, #539]	@ 0x21b
+21f50:	mov	r8, #120	@ 0x78
+21f54:	strb	r5, [sp, #540]	@ 0x21c
+21f58:	mvn	r7, #105	@ 0x69
+21f5c:	strb	r5, [sp, #541]	@ 0x21d
+21f60:	add	r1, sp, #436	@ 0x1b4
+21f64:	strb	r5, [sp, #542]	@ 0x21e
+21f68:	strb	r5, [sp, #543]	@ 0x21f
+21f6c:	strb	r5, [sp, #544]	@ 0x220
+21f70:	mvn	r5, #125	@ 0x7d
+21f74:	strb	ip, [sp, #532]	@ 0x214
+21f78:	strb	ip, [sp, #548]	@ 0x224
+21f7c:	strb	ip, [sp, #568]	@ 0x238
+21f80:	strb	lr, [sp, #554]	@ 0x22a
+21f84:	strb	lr, [sp, #555]	@ 0x22b
+21f88:	strb	lr, [sp, #556]	@ 0x22c
+21f8c:	strb	lr, [sp, #557]	@ 0x22d
+21f90:	strb	lr, [sp, #564]	@ 0x234
+21f94:	strb	r3, [sp, #565]	@ 0x235
+21f98:	strb	r3, [sp, #566]	@ 0x236
+21f9c:	strb	r2, [sp, #569]	@ 0x239
+21fa0:	strb	r2, [sp, #570]	@ 0x23a
+21fa4:	strb	r2, [sp, #571]	@ 0x23b
+21fa8:	strb	r2, [sp, #572]	@ 0x23c
+21fac:	strb	r6, [sp, #567]	@ 0x237
+21fb0:	strb	r2, [sp, #573]	@ 0x23d
+21fb4:	strb	lr, [sp, #580]	@ 0x244
+21fb8:	strb	r2, [sp, #574]	@ 0x23e
+21fbc:	strb	ip, [sp, #575]	@ 0x23f
+21fc0:	strb	r6, [sp, #576]	@ 0x240
+21fc4:	strb	r3, [sp, #577]	@ 0x241
+21fc8:	strb	r3, [sp, #581]	@ 0x245
+21fcc:	strb	r3, [sp, #582]	@ 0x246
+21fd0:	strb	r3, [sp, #583]	@ 0x247
+21fd4:	strb	ip, [sp, #584]	@ 0x248
+21fd8:	strb	r2, [sp, #590]	@ 0x24e
+21fdc:	strb	ip, [sp, #591]	@ 0x24f
+21fe0:	strb	r6, [sp, #592]	@ 0x250
+21fe4:	strb	r3, [sp, #593]	@ 0x251
+21fe8:	strb	r8, [sp, #585]	@ 0x249
+21fec:	strb	r8, [sp, #589]	@ 0x24d
+21ff0:	strb	r7, [sp, #586]	@ 0x24a
+21ff4:	strb	r7, [sp, #587]	@ 0x24b
+21ff8:	strb	r5, [sp, #588]	@ 0x24c
+21ffc:	bl	35a7c8 <ResetG726Decoder+0x783c>
+22000:	cmp	r0, #0
+22004:	bne	220a4 <_start+0xb208>
+22008:	ldr	r2, [sp, #820]	@ 0x334
+2200c:	ldr	r3, [r4]
+22010:	cmp	r2, r3
+22014:	bne	220fc <_start+0xb260>
+22018:	add	sp, sp, #824	@ 0x338
+2201c:	ldrd	r4, [sp]
+22020:	ldrd	r6, [sp, #8]
+22024:	ldr	r8, [sp, #16]
+22028:	add	sp, sp, #20
+2202c:	pop	{pc}		@ (ldr pc, [sp], #4)
+22030:	str	r3, [sp, #124]	@ 0x7c
+22034:	movw	r3, #52672	@ 0xcdc0
+22038:	movt	r3, #6   ; 0x6cdc0
+2203c:	str	r3, [sp, #104]	@ 0x68
+22040:	movw	r3, #17088	@ 0x42c0
+22044:	movt	r3, #22   ; 0x1642c0
+22048:	str	r3, [sp, #112]	@ 0x70
+2204c:	mov	r3, #64	@ 0x40
+22050:	strb	r3, [sp, #116]	@ 0x74
+22054:	mov	r3, #1024	@ 0x400
+22058:	str	r3, [sp, #96]	@ 0x60
+2205c:	mov	r3, #900	@ 0x384
+22060:	strh	r3, [sp, #122]	@ 0x7a
+22064:	mvn	r3, #127	@ 0x7f
+22068:	strb	r3, [sp, #130]	@ 0x82
+2206c:	mov	r3, #128	@ 0x80
+22070:	strh	r3, [sp, #128]	@ 0x80
+22074:	add	r1, sp, #20
+22078:	mov	r3, #39	@ 0x27
+2207c:	strb	r3, [sp, #121]	@ 0x79
+22080:	bl	39b700 <ae_piris_close_set+0x178>
+22084:	cmp	r0, #0
+22088:	beq	21ed8 <_start+0xb03c>
+2208c:	str	r0, [sp, #8]
+22090:	movw	r3, #6444	@ 0x192c
+22094:	movt	r3, #60	@ 0x3c   ; 0x3c192c 'HI_MPI_ISP_GetExposureAttr err 0x%x\tline = %d\n'
+22098:	str	r3, [sp, #4]
+2209c:	movw	r2, #1855	@ 0x73f
+220a0:	b	21eb0 <_start+0xb014>
+220a4:	str	r0, [sp, #8]
+
+201e0:	ldr	r3, [r8]
+201e4:	movw	r8, #38140	@ 0x94fc
+201e8:	movt	r8, #66	@ 0x42   ; 0x4294fc
+201ec:	cmp	r3, #0
+201f0:	addeq	r6, sp, #1504	@ 0x5e0
+201f4:	addeq	r6, r6, #12
+201f8:	beq	2022c <_start+0x9390>
+201fc:	ldr	r3, [r7]
+20200:	add	r6, sp, #1504	@ 0x5e0
+20204:	movw	r7, #36256	@ 0x8da0
+20208:	movt	r7, #67	@ 0x43   ; 0x438da0
+2020c:	cmp	r3, #2
+20210:	add	r6, r6, #12
+20214:	beq	2022c <_start+0x9390>
+20218:	mov	r0, #0
+2021c:	mov	r1, r6
+20220:	bl	39c320 <ae_piris_close_set+0xd98>
+20224:	cmp	r0, #0
+20228:	beq	206a8 <_start+0x980c>
+2022c:	add	r3, sp, #44	@ 0x2c
+
+206cc:	sub	r2, r3, #1520	@ 0x5f0
+206d0:	movw	r3, #9999	@ 0x270f
+206d4:	cmp	r1, r3
+206d8:	sub	r2, r2, #12
+206dc:	ldrh	r3, [r2, #108]	@ 0x6c
+206e0:	bgt	20918 <_start+0x9a7c>
+206e4:	ldr	r2, [sp, #1620]	@ 0x654
+206e8:	cmp	r2, #0
+206ec:	beq	20b00 <_start+0x9c64>
+206f0:	cmp	r3, #128	@ 0x80
+206f4:	beq	20740 <_start+0x98a4>
+206f8:	ldr	r1, [sp, #32]
+206fc:	movw	r2, #8999	@ 0x2327
+20700:	cmp	r1, r2
+20704:	cmple	r3, #64	@ 0x40
+20708:	beq	20740 <_start+0x98a4>
+2070c:	sub	r2, r3, #48	@ 0x30
+20710:	bic	r2, r2, #16
+20714:	uxth	r2, r2
+20718:	cmp	r2, #0
+2071c:	beq	20990 <_start+0x9af4>
+20720:	cmp	r3, #32
+20724:	beq	20ba4 <_start+0x9d08>
+20728:	cmp	r3, #20
+2072c:	beq	20ca8 <_start+0x9e0c>
+20730:	cmp	r3, #10
+20734:	beq	20b00 <_start+0x9c64>
+20738:	cmp	r3, #0
+2073c:	beq	20c14 <_start+0x9d78>
+20740:	add	r3, sp, #3040	@ 0xbe0
+20744:	mov	r2, #128	@ 0x80
+20748:	add	r3, r3, #8
+2074c:	sub	r3, r3, #1520	@ 0x5f0
+20750:	strh	r2, [r3, #96]	@ 0x60
+20754:	movw	r3, #8444	@ 0x20fc
+20758:	movt	r3, #60	@ 0x3c   ; 0x3c20fc
+2075c:	mov	r2, #1
+20760:	ldr	r3, [r3, r4, lsl #2]
+20764:	str	r2, [sp, #1620]	@ 0x654
+20768:	strb	r3, [sp, #1626]	@ 0x65a
+2076c:	movw	r3, #4844	@ 0x12ec
+20770:	movt	r3, #60	@ 0x3c   ; 0x3c12ec
+20774:	mov	r7, #1
+20778:	ldr	r2, [r3, r4, lsl #2]
+2077c:	add	r3, sp, #3040	@ 0xbe0
+20780:	add	r3, r3, #8
+20784:	strb	r2, [sp, #1617]	@ 0x651
+20788:	sub	r3, r3, #1520	@ 0x5f0
+2078c:	mov	r2, #1024	@ 0x400
+20790:	strh	r2, [r3, #90]	@ 0x5a
+20794:	b	20814 <_start+0x9978>
+20798:	ldr	ip, [sp, #32]
+2079c:	movw	r3, #9536	@ 0x2540
+207a0:	movt	r3, #60	@ 0x3c   ; 0x3c2540
+207a4:	ldr	r7, [sp, #1620]	@ 0x654
+207a8:	movw	r2, #4844	@ 0x12ec
+207ac:	movt	r2, #60	@ 0x3c   ; 0x3c12ec
+207b0:	ldr	r1, [r3, r4, lsl #2]
+207b4:	movw	r3, #3728	@ 0xe90
+207b8:	movt	r3, #60	@ 0x3c   ; 0x3c0e90
+207bc:	ldr	r2, [r2, r4, lsl #2]
+207c0:	ldr	r0, [r3, r4, lsl #2]
+207c4:	add	r3, sp, #3040	@ 0xbe0
+207c8:	strb	r2, [sp, #1617]	@ 0x651
+207cc:	add	r3, r3, #8
+207d0:	str	r1, [sp, #1620]	@ 0x654
+207d4:	sub	r3, r3, #1520	@ 0x5f0
+207d8:	movw	r2, #9999	@ 0x270f
+207dc:	sub	r3, r3, #12
+207e0:	cmp	ip, r2
+207e4:	strh	r0, [r3, #108]	@ 0x6c
+207e8:	movwle	r2, #1400	@ 0x578
+207ec:	strhle	r2, [r3, #102]	@ 0x66
+207f0:	ble	207fc <_start+0x9960>
+207f4:	mov	r2, #1024	@ 0x400
+207f8:	strh	r2, [r3, #102]	@ 0x66
+207fc:	subs	r7, r7, r1
+20800:	movw	r3, #8444	@ 0x20fc
+20804:	movt	r3, #60	@ 0x3c   ; 0x3c20fc
+20808:	movne	r7, #1
+2080c:	ldr	r3, [r3, r4, lsl #2]
+20810:	strb	r3, [sp, #1626]	@ 0x65a
+20814:	ldr	r8, [fp]
+20818:	movw	r5, #36240	@ 0x8d90
+2081c:	movt	r5, #67	@ 0x43   ; 0x438d90
+20820:	cmp	r8, #0
+20824:	bne	208dc <_start+0x9a40>
+20828:	ldr	r3, [sp, #16]
+2082c:	movw	r5, #36236	@ 0x8d8c
+20830:	movt	r5, #67	@ 0x43   ; 0x438d8c
+20834:	ldr	r1, [r3]
+20838:	cmp	r1, #0
+2083c:	bne	20a20 <_start+0x9b84>
+20840:	mov	r1, r6
+20844:	mov	r0, #0
+20848:	bl	39b700 <ae_piris_close_set+0x178>
+2084c:	cmp	r0, #0
+20850:	bne	208cc <_start+0x9a30>
+20854:	cmp	r7, #0
+20858:	beq	2022c <_start+0x9390>
+2085c:	movw	r0, #20000	@ 0x4e20
+20860:	bl	155a0 <usleep@plt>
+20864:	mov	r1, r6
+20868:	mov	r0, #0
+2086c:	bl	39b700 <ae_piris_close_set+0x178>
+20870:	cmp	r0, #0
+20874:	beq	2022c <_start+0x9390>
+20878:	movw	r0, #5752	@ 0x1678
+2087c:	movt	r0, #60	@ 0x3c   ; 0x3c1678 'HI_MPI_ISP_SetExposureAttr failed'
+20880:	bl	15048 <puts@plt>
+20884:	b	2022c <_start+0x9390>
+20888:	ldr	ip, [sp, #24]
+
+20dd4:	str	r4, [sp, #-8]!
+20dd8:	str	lr, [sp, #4]
+20ddc:	bl	1f95c <_start+0x8ac0>
+20de0:	movw	r0, #40000	@ 0x9c40
+20de4:	bl	155a0 <usleep@plt>
+20de8:	b	20ddc <_start+0x9f40>
+
+1c578:	strd	r4, [sp, #-16]!
+1c57c:	str	r6, [sp, #8]
+1c580:	movw	r4, #35576	@ 0x8af8
+1c584:	movt	r4, #67	@ 0x43   ; 0x438af8
+1c588:	str	lr, [sp, #12]
+1c58c:	mov	r5, r0
+1c590:	ldr	r3, [r4]
+1c594:	cmp	r0, r3
+1c598:	beq	1c5ac <_start+0x5710>
+1c59c:	movw	r1, #35592	@ 0x8b08
+1c5a0:	movt	r1, #67	@ 0x43   ; 0x438b08
+1c5a4:	mov	r0, #1
+1c5a8:	bl	1563c <clock_gettime@plt>
+1c5ac:	cmp	r5, #0
+1c5b0:	bne	1c5d4 <_start+0x5738>
+1c5b4:	bl	1f650 <_start+0x87b4>
+1c5b8:	mov	r0, r5
+1c5bc:	bl	1a8c0 <_start+0x3a24>
+1c5c0:	str	r5, [r4]
+1c5c4:	ldr	r6, [sp, #8]
+1c5c8:	ldrd	r4, [sp]
+1c5cc:	add	sp, sp, #12
+1c5d0:	pop	{pc}		@ (ldr pc, [sp], #4)
+1c5d4:	bl	1f634 <_start+0x8798>
+1c5d8:	b	1c5b8 <_start+0x571c>
+1c5dc:	movw	r3, #61424	@ 0xeff0
+
+1d26c:	bl	1f58c <_start+0x86f0>
+1d270:	movw	r3, #35576	@ 0x8af8
+1d274:	movt	r3, #67	@ 0x43   ; 0x438af8
+1d278:	ldr	r4, [r3]
+1d27c:	cmp	r4, #0
+1d280:	bne	1d544 <_start+0x66a8>
+1d284:	bl	1f650 <_start+0x87b4>
+1d288:	mov	r0, #1
+1d28c:	bl	1f66c <_start+0x87d0>
+1d290:	mov	r0, r4
+1d294:	bl	1a8c0 <_start+0x3a24>
+1d298:	mov	r3, #0
+1d29c:	mov	r0, sl
+1d2a0:	str	r3, [sp, #512]	@ 0x200
+
+1d520:	cmp	r3, #0
+1d524:	beq	1d508 <_start+0x666c>
+1d528:	ldr	r3, [r4, #228]	@ 0xe4
+1d52c:	ldr	r0, [r4, #232]	@ 0xe8
+1d530:	str	r3, [r6, r5, lsl #2]
+1d534:	bl	2220c <_start+0xb370>
+1d538:	add	r3, sp, #20
+1d53c:	str	r0, [r3, r5, lsl #2]
+1d540:	b	1d508 <_start+0x666c>
+1d544:	bl	1f634 <_start+0x8798>
+1d548:	movw	r3, #252	@ 0xfc
+1d54c:	movt	r3, #60	@ 0x3c   ; 0x3c00fc 'switch image to night mode...\n'
+1d550:	str	r3, [sp, #4]
+1d554:	movw	r3, #397	@ 0x18d
+1d558:	str	r3, [sp]
+1d55c:	movw	r2, #62456	@ 0xf3f8
+1d560:	movt	r2, #59	@ 0x3b   ; 0x3bf3f8 'media/platform/HI3519V101/media.c'
+
+1f58c:	movw	r3, #36168	@ 0x8d48
+1f590:	movt	r3, #67	@ 0x43   ; 0x438d48
+1f594:	movw	r2, #8448	@ 0x2100
+1f598:	movt	r2, #2   ; 0x22100
+1f59c:	str	r2, [r3]
+1f5a0:	movw	r2, #7764	@ 0x1e54
+1f5a4:	movt	r2, #2   ; 0x21e54
+1f5a8:	str	r2, [r3, #4]
+1f5ac:	movw	r2, #4724	@ 0x1274
+1f5b0:	movt	r2, #2   ; 0x21274
+1f5b4:	str	r2, [r3, #8]
+1f5b8:	movw	r2, #63340	@ 0xf76c
+1f5bc:	movt	r2, #1   ; 0x1f76c
+1f5c0:	str	r2, [r3, #12]
+1f5c4:	movw	r2, #4080	@ 0xff0
+1f5c8:	movt	r2, #2   ; 0x20ff0
+1f5cc:	str	r2, [r3, #16]
+1f5d0:	movw	r2, #8492	@ 0x212c
+1f5d4:	movt	r2, #2   ; 0x2212c
+1f5d8:	str	r2, [r3, #20]
+1f5dc:	movw	r2, #8556	@ 0x216c
+1f5e0:	movt	r2, #2   ; 0x2216c
+1f5e4:	str	r2, [r3, #24]
+1f5e8:	movw	r2, #8644	@ 0x21c4
+1f5ec:	movt	r2, #2   ; 0x221c4
+1f5f0:	str	r2, [r3, #28]
+1f5f4:	movw	r2, #8700	@ 0x21fc
+1f5f8:	movt	r2, #2   ; 0x221fc
+1f5fc:	str	r2, [r3, #32]
+1f600:	movw	r2, #8572	@ 0x217c
+1f604:	movt	r2, #2   ; 0x2217c
+1f608:	str	r2, [r3, #36]	@ 0x24
+1f60c:	movw	r2, #8628	@ 0x21b4
+1f610:	movt	r2, #2   ; 0x221b4
+1f614:	str	r2, [r3, #40]	@ 0x28
+1f618:	movw	r2, #3564	@ 0xdec
+1f61c:	movt	r2, #2   ; 0x20dec
+1f620:	str	r2, [r3, #44]	@ 0x2c
+1f624:	movw	r2, #4064	@ 0xfe0
+1f628:	movt	r2, #2   ; 0x20fe0
+1f62c:	str	r2, [r3, #48]	@ 0x30
+1f630:	b	22100 <_start+0xb264>
+1f634:	movw	r3, #36168	@ 0x8d48
+
+1dd68:	str	r4, [sp, #-8]!
+1dd6c:	mov	r4, r0
+1dd70:	str	lr, [sp, #4]
+1dd74:	sub	sp, sp, #432	@ 0x1b0
+1dd78:	mov	r0, #0
+1dd7c:	add	r1, sp, #16
+1dd80:	bl	39c320 <ae_piris_close_set+0xd98>
+1dd84:	cmp	r0, #0
+1dd88:	bne	1de58 <_start+0x6fbc>
+1dd8c:	ldr	r3, [r4]
+1dd90:	cmp	r3, #0
+1dd94:	beq	1ddec <_start+0x6f50>
+1dd98:	ldr	r0, [r4, #4]
+1dd9c:	mov	r3, #1
+1dda0:	ldr	r1, [r4, #16]
+1dda4:	mov	r2, #1024	@ 0x400
+1dda8:	str	r3, [sp, #20]
+1ddac:	strd	r0, [sp, #52]	@ 0x34
+1ddb0:	str	r3, [sp, #36]	@ 0x24
+1ddb4:	str	r3, [sp, #40]	@ 0x28
+1ddb8:	str	r3, [sp, #44]	@ 0x2c
+1ddbc:	str	r3, [sp, #48]	@ 0x30
+1ddc0:	str	r2, [sp, #60]	@ 0x3c
+1ddc4:	str	r2, [sp, #64]	@ 0x40
+1ddc8:	add	r1, sp, #16
+1ddcc:	mov	r0, #0
+1ddd0:	bl	39b700 <ae_piris_close_set+0x178>
+1ddd4:	cmp	r0, #0
+1ddd8:	bne	1de04 <_start+0x6f68>
+1dddc:	add	sp, sp, #432	@ 0x1b0
+1dde0:	ldr	r4, [sp]
+1dde4:	add	sp, sp, #4
+1dde8:	pop	{pc}		@ (ldr pc, [sp], #4)
+1ddec:	ldr	r1, [r4, #12]
+1ddf0:	ldr	r2, [r4, #8]
+1ddf4:	str	r3, [sp, #20]
+1ddf8:	str	r1, [sp, #72]	@ 0x48
+1ddfc:	str	r2, [sp, #68]	@ 0x44
+1de00:	b	1ddc8 <_start+0x6f2c>
+
+19d6c:	strd	r4, [sp, #-20]!	@ 0xffffffec
+19d70:	str	lr, [sp, #16]
+19d74:	movw	r4, #31572	@ 0x7b54
+19d78:	movt	r4, #67	@ 0x43   ; 0x437b54
+19d7c:	strd	r6, [sp, #8]
+19d80:	ldr	r2, [r4]
+19d84:	sub	sp, sp, #44	@ 0x2c
+19d88:	movw	r3, #60776	@ 0xed68
+19d8c:	movt	r3, #59	@ 0x3b   ; 0x3bed68 'hisi_ae_lib'
+19d90:	str	r2, [sp, #36]	@ 0x24
+19d94:	add	r1, sp, #40	@ 0x28
+19d98:	ldrd	r6, [r3]
+19d9c:	ldr	r3, [r3, #8]
+19da0:	str	r0, [r1, #-28]!	@ 0xffffffe4
+19da4:	strd	r6, [sp, #16]
+19da8:	str	r3, [sp, #24]
+19dac:	bl	38fb00 <AeInit+0x408>
+19db0:	subs	r5, r0, #0
+19db4:	beq	19ddc <_start+0x2f40>
+19db8:	str	r5, [sp]
+19dbc:	movw	r2, #62096	@ 0xf290
+19dc0:	movt	r2, #59	@ 0x3b   ; 0x3bf290 'ISP_Aelib_Callback'
+19dc4:	movw	r1, #60788	@ 0xed74
+19dc8:	movt	r1, #59	@ 0x3b   ; 0x3bed74 'aelib register call back'
+19dcc:	movw	r0, #60816	@ 0xed90
+19dd0:	movt	r0, #59	@ 0x3b   ; 0x3bed90
+19dd4:	mov	r3, #90	@ 0x5a
+19dd8:	bl	14eb0 <printf@plt>
+19ddc:	ldr	r2, [sp, #36]	@ 0x24
+19de0:	mov	r0, r5
+19de4:	ldr	r3, [r4]
+19de8:	cmp	r2, r3
+19dec:	bne	19e04 <_start+0x2f68>
+19df0:	add	sp, sp, #44	@ 0x2c
+19df4:	ldrd	r4, [sp]
+19df8:	ldrd	r6, [sp, #8]
+19dfc:	add	sp, sp, #16
+19e00:	pop	{pc}		@ (ldr pc, [sp], #4)
+19e04:	bl	151c8 <__stack_chk_fail@plt>
+19e08:	strd	r4, [sp, #-20]!	@ 0xffffffec
+19e0c:	str	lr, [sp, #16]
+19e10:	movw	r4, #31572	@ 0x7b54
+19e14:	movt	r4, #67	@ 0x43   ; 0x437b54
+19e18:	strd	r6, [sp, #8]
+19e1c:	ldr	r2, [r4]
+19e20:	sub	sp, sp, #44	@ 0x2c
+19e24:	movw	r3, #60776	@ 0xed68
+19e28:	movt	r3, #59	@ 0x3b   ; 0x3bed68 'hisi_ae_lib'
+19e2c:	str	r2, [sp, #36]	@ 0x24
+19e30:	add	r1, sp, #40	@ 0x28
+19e34:	ldrd	r6, [r3]
+19e38:	ldr	r3, [r3, #8]
+19e3c:	str	r0, [r1, #-28]!	@ 0xffffffe4
+19e40:	strd	r6, [sp, #16]
+19e44:	str	r3, [sp, #24]
+19e48:	bl	38fd6c <AeInit+0x674>
+19e4c:	subs	r5, r0, #0
+19e50:	beq	19e78 <_start+0x2fdc>
+19e54:	str	r5, [sp]
+19e58:	movw	r2, #62116	@ 0xf2a4
+19e5c:	movt	r2, #59	@ 0x3b   ; 0x3bf2a4 'ISP_Aelib_UnCallback'
+19e60:	movw	r1, #60868	@ 0xedc4
+19e64:	movt	r1, #59	@ 0x3b   ; 0x3bedc4 'aelib unregister call back'
+19e68:	movw	r0, #60816	@ 0xed90
+19e6c:	movt	r0, #59	@ 0x3b   ; 0x3bed90
+19e70:	mov	r3, #100	@ 0x64
+19e74:	bl	14eb0 <printf@plt>
+19e78:	ldr	r2, [sp, #36]	@ 0x24
+19e7c:	mov	r0, r5
+19e80:	ldr	r3, [r4]
+19e84:	cmp	r2, r3
+19e88:	bne	19ea0 <_start+0x3004>
+19e8c:	add	sp, sp, #44	@ 0x2c
+19e90:	ldrd	r4, [sp]
+19e94:	ldrd	r6, [sp, #8]
+19e98:	add	sp, sp, #16
+19e9c:	pop	{pc}		@ (ldr pc, [sp], #4)
+19ea0:	bl	151c8 <__stack_chk_fail@plt>
+19ea4:	strd	r4, [sp, #-20]!	@ 0xffffffec
+19ea8:	str	lr, [sp, #16]
+19eac:	movw	r4, #31572	@ 0x7b54
+19eb0:	movt	r4, #67	@ 0x43   ; 0x437b54
+19eb4:	strd	r6, [sp, #8]
+19eb8:	ldr	r2, [r4]
+19ebc:	sub	sp, sp, #44	@ 0x2c
+19ec0:	movw	r3, #60896	@ 0xede0
+19ec4:	movt	r3, #59	@ 0x3b   ; 0x3bede0 'hisi_awb_lib'
+19ec8:	str	r2, [sp, #36]	@ 0x24
+19ecc:	add	r1, sp, #40	@ 0x28
+19ed0:	ldrd	r6, [r3]
+19ed4:	ldr	r2, [r3, #8]
+19ed8:	ldrb	r3, [r3, #12]
+19edc:	str	r0, [r1, #-28]!	@ 0xffffffe4
+19ee0:	strd	r6, [sp, #16]
+19ee4:	str	r2, [sp, #24]
+19ee8:	strb	r3, [sp, #28]
+19eec:	bl	3a2fa0 <AwbCtrl+0xc8>
+19ef0:	subs	r5, r0, #0
+19ef4:	beq	19f1c <_start+0x3080>
+19ef8:	str	r5, [sp]
+19efc:	movw	r2, #62140	@ 0xf2bc
+19f00:	movt	r2, #59	@ 0x3b   ; 0x3bf2bc 'ISP_Awblib_Callback'
+19f04:	movw	r1, #60912	@ 0xedf0
+19f08:	movt	r1, #59	@ 0x3b   ; 0x3bedf0 'awblib register call back'
+19f0c:	movw	r0, #60816	@ 0xed90
+19f10:	movt	r0, #59	@ 0x3b   ; 0x3bed90
+19f14:	mov	r3, #110	@ 0x6e
+19f18:	bl	14eb0 <printf@plt>
+19f1c:	ldr	r2, [sp, #36]	@ 0x24
+19f20:	mov	r0, r5
+19f24:	ldr	r3, [r4]
+19f28:	cmp	r2, r3
+19f2c:	bne	19f44 <_start+0x30a8>
+19f30:	add	sp, sp, #44	@ 0x2c
+19f34:	ldrd	r4, [sp]
+19f38:	ldrd	r6, [sp, #8]
+19f3c:	add	sp, sp, #16
+19f40:	pop	{pc}		@ (ldr pc, [sp], #4)
+19f44:	bl	151c8 <__stack_chk_fail@plt>
+19f48:	strd	r4, [sp, #-20]!	@ 0xffffffec
+19f4c:	str	lr, [sp, #16]
+19f50:	movw	r4, #31572	@ 0x7b54
+19f54:	movt	r4, #67	@ 0x43   ; 0x437b54
+19f58:	strd	r6, [sp, #8]
+19f5c:	ldr	r2, [r4]
+19f60:	sub	sp, sp, #44	@ 0x2c
+19f64:	movw	r3, #60896	@ 0xede0
+19f68:	movt	r3, #59	@ 0x3b   ; 0x3bede0 'hisi_awb_lib'
+19f6c:	str	r2, [sp, #36]	@ 0x24
+19f70:	add	r1, sp, #40	@ 0x28
+19f74:	ldrd	r6, [r3]
+19f78:	ldr	r2, [r3, #8]
+19f7c:	ldrb	r3, [r3, #12]
+19f80:	str	r0, [r1, #-28]!	@ 0xffffffe4
+19f84:	strd	r6, [sp, #16]
+19f88:	str	r2, [sp, #24]
+19f8c:	strb	r3, [sp, #28]
+19f90:	bl	3a320c <AwbCtrl+0x334>
+19f94:	subs	r5, r0, #0
+19f98:	beq	19fc0 <_start+0x3124>
+19f9c:	str	r5, [sp]
+19fa0:	movw	r2, #60608	@ 0xecc0
+19fa4:	movt	r2, #59	@ 0x3b   ; 0x3becc0 'ISP_Awblib_UnCallback'
+19fa8:	movw	r1, #60940	@ 0xee0c
+19fac:	movt	r1, #59	@ 0x3b   ; 0x3bee0c 'awblib unregister call back'
+19fb0:	movw	r0, #60816	@ 0xed90
+19fb4:	movt	r0, #59	@ 0x3b   ; 0x3bed90
+19fb8:	mov	r3, #120	@ 0x78
+19fbc:	bl	14eb0 <printf@plt>
+19fc0:	ldr	r2, [sp, #36]	@ 0x24
+19fc4:	mov	r0, r5
+19fc8:	ldr	r3, [r4]
+19fcc:	cmp	r2, r3
+19fd0:	bne	19fe8 <_start+0x314c>
+19fd4:	add	sp, sp, #44	@ 0x2c
+19fd8:	ldrd	r4, [sp]
+19fdc:	ldrd	r6, [sp, #8]
+19fe0:	add	sp, sp, #16
+19fe4:	pop	{pc}		@ (ldr pc, [sp], #4)
+19fe8:	bl	151c8 <__stack_chk_fail@plt>
+19fec:	strd	r4, [sp, #-20]!	@ 0xffffffec
+19ff0:	str	lr, [sp, #16]
+19ff4:	movw	r4, #31572	@ 0x7b54
+19ff8:	movt	r4, #67	@ 0x43   ; 0x437b54
+19ffc:	strd	r6, [sp, #8]
+1a000:	ldr	r2, [r4]
+1a004:	sub	sp, sp, #44	@ 0x2c
+1a008:	movw	r3, #60968	@ 0xee28
+1a00c:	movt	r3, #59	@ 0x3b   ; 0x3bee28 'hisi_af_lib'
+1a010:	str	r2, [sp, #36]	@ 0x24
+1a014:	add	r1, sp, #40	@ 0x28
+1a018:	ldrd	r6, [r3]
+1a01c:	ldr	r3, [r3, #8]
+1a020:	str	r0, [r1, #-28]!	@ 0xffffffe4
+1a024:	strd	r6, [sp, #16]
+1a028:	str	r3, [sp, #24]
+1a02c:	bl	3ae26c <AfCtrl+0xfc>
+1a030:	subs	r5, r0, #0
+1a034:	beq	1a05c <_start+0x31c0>
+1a038:	str	r5, [sp]
+1a03c:	movw	r2, #60632	@ 0xecd8
+1a040:	movt	r2, #59	@ 0x3b   ; 0x3becd8 'ISP_Aflib_Callback'
+1a044:	movw	r1, #60980	@ 0xee34
+1a048:	movt	r1, #59	@ 0x3b   ; 0x3bee34 'aflib register call back'
+1a04c:	movw	r0, #60816	@ 0xed90
+1a050:	movt	r0, #59	@ 0x3b   ; 0x3bed90
+1a054:	mov	r3, #130	@ 0x82
+1a058:	bl	14eb0 <printf@plt>
+1a05c:	ldr	r2, [sp, #36]	@ 0x24
+1a060:	mov	r0, r5
+1a064:	ldr	r3, [r4]
+1a068:	cmp	r2, r3
+1a06c:	bne	1a084 <_start+0x31e8>
+1a070:	add	sp, sp, #44	@ 0x2c
+1a074:	ldrd	r4, [sp]
+1a078:	ldrd	r6, [sp, #8]
+1a07c:	add	sp, sp, #16
+1a080:	pop	{pc}		@ (ldr pc, [sp], #4)
+1a084:	bl	151c8 <__stack_chk_fail@plt>
+1a088:	strd	r4, [sp, #-20]!	@ 0xffffffec
+1a08c:	str	lr, [sp, #16]
+1a090:	movw	r4, #31572	@ 0x7b54
+1a094:	movt	r4, #67	@ 0x43   ; 0x437b54
+1a098:	strd	r6, [sp, #8]
+1a09c:	ldr	r2, [r4]
+1a0a0:	sub	sp, sp, #44	@ 0x2c
+1a0a4:	movw	r3, #60968	@ 0xee28
+1a0a8:	movt	r3, #59	@ 0x3b   ; 0x3bee28 'hisi_af_lib'
+1a0ac:	str	r2, [sp, #36]	@ 0x24
+1a0b0:	add	r1, sp, #40	@ 0x28
+1a0b4:	ldrd	r6, [r3]
+1a0b8:	ldr	r3, [r3, #8]
+1a0bc:	str	r0, [r1, #-28]!	@ 0xffffffe4
+1a0c0:	strd	r6, [sp, #16]
+1a0c4:	str	r3, [sp, #24]
+1a0c8:	bl	3ae474 <AfCtrl+0x304>
+1a0cc:	subs	r5, r0, #0
+1a0d0:	beq	1a0f8 <_start+0x325c>
+1a0d4:	str	r5, [sp]
+1a0d8:	movw	r2, #60696	@ 0xed18
+1a0dc:	movt	r2, #59	@ 0x3b   ; 0x3bed18 'ISP_Aflib_UnCallback'
+1a0e0:	movw	r1, #61008	@ 0xee50
+1a0e4:	movt	r1, #59	@ 0x3b   ; 0x3bee50 'aflib unregister call back'
+1a0e8:	movw	r0, #60816	@ 0xed90
+1a0ec:	movt	r0, #59	@ 0x3b   ; 0x3bed90
+1a0f0:	mov	r3, #140	@ 0x8c
+1a0f4:	bl	14eb0 <printf@plt>
+1a0f8:	ldr	r2, [sp, #36]	@ 0x24
+1a0fc:	mov	r0, r5
+1a100:	ldr	r3, [r4]
+1a104:	cmp	r2, r3
+1a108:	bne	1a120 <_start+0x3284>
+1a10c:	add	sp, sp, #44	@ 0x2c
+1a110:	ldrd	r4, [sp]
+1a114:	ldrd	r6, [sp, #8]
+1a118:	add	sp, sp, #16
+1a11c:	pop	{pc}		@ (ldr pc, [sp], #4)
+1a120:	bl	151c8 <__stack_chk_fail@plt>
+1a124:	strd	r4, [sp, #-28]!	@ 0xffffffe4
+1a128:	str	lr, [sp, #24]
+1a12c:	movw	r5, #31572	@ 0x7b54
+1a130:	movt	r5, #67	@ 0x43   ; 0x437b54
+1a134:	strd	r6, [sp, #8]
+1a138:	strd	r8, [sp, #16]
+1a13c:	ldr	r3, [r5]
+1a140:	sub	sp, sp, #84	@ 0x54
+1a144:	cmp	r1, #1
+1a148:	mov	r6, r1
+1a14c:	str	r3, [sp, #76]	@ 0x4c
+1a150:	bhi	1a270 <_start+0x33d4>
+1a154:	movw	r3, #36888	@ 0x9018
+1a158:	movt	r3, #66	@ 0x42   ; 0x429018 '0{C'
+1a15c:	ldr	r1, [r3, r1, lsl #2]
+1a160:	cmp	r1, #0
+1a164:	beq	1a290 <_start+0x33f4>
+1a168:	str	r0, [sp, #4]
+1a16c:	movw	r2, #60776	@ 0xed68
+1a170:	movt	r2, #59	@ 0x3b   ; 0x3bed68 'hisi_ae_lib'
+1a174:	str	r0, [sp, #28]
+1a178:	movw	r3, #60896	@ 0xede0
+1a17c:	movt	r3, #59	@ 0x3b   ; 0x3bede0 'hisi_awb_lib'
+1a180:	ldrd	r8, [r2]
+1a184:	ldr	ip, [r3, #8]
+1a188:	mov	r4, r0
+1a18c:	ldr	r2, [r2, #8]
+1a190:	strd	r8, [sp, #8]
+1a194:	ldrd	r8, [r3]
+1a198:	ldrb	r3, [r3, #12]
+1a19c:	str	r2, [sp, #16]
+1a1a0:	movw	r2, #60968	@ 0xee28
+1a1a4:	movt	r2, #59	@ 0x3b   ; 0x3bee28 'hisi_af_lib'
+1a1a8:	strd	r8, [sp, #32]
+1a1ac:	str	ip, [sp, #40]	@ 0x28
+1a1b0:	strb	r3, [sp, #44]	@ 0x2c
+1a1b4:	ldr	r3, [r1]
+1a1b8:	ldrd	r8, [r2]
+1a1bc:	ldr	r2, [r2, #8]
+1a1c0:	cmp	r3, #0
+1a1c4:	str	r0, [sp, #52]	@ 0x34
+1a1c8:	strd	r8, [sp, #56]	@ 0x38
+1a1cc:	str	r2, [sp, #64]	@ 0x40
+1a1d0:	beq	1a258 <_start+0x33bc>
+1a1d4:	add	r2, sp, #28
+1a1d8:	add	r1, sp, #4
+1a1dc:	blx	r3
+1a1e0:	subs	r7, r0, #0
+1a1e4:	bne	1a238 <_start+0x339c>
+1a1e8:	movw	r3, #36880	@ 0x9010
+1a1ec:	movt	r3, #66	@ 0x42   ; 0x429010
+1a1f0:	mov	r2, r4
+1a1f4:	movw	r1, #60720	@ 0xed30
+1a1f8:	movt	r1, #59	@ 0x3b   ; 0x3bed30 'ISP_Sensor_Regiter_callback'
+1a1fc:	str	r6, [r3, r4, lsl #2]
+1a200:	movw	r0, #61192	@ 0xef08
+1a204:	movt	r0, #59	@ 0x3b   ; 0x3bef08 '%s isp_dev = %d\n'
+1a208:	bl	14eb0 <printf@plt>
+1a20c:	mov	r0, #0
+1a210:	ldr	r2, [sp, #76]	@ 0x4c
+1a214:	ldr	r3, [r5]
+1a218:	cmp	r2, r3
+1a21c:	bne	1a2b0 <_start+0x3414>
+1a220:	add	sp, sp, #84	@ 0x54
+1a224:	ldrd	r4, [sp]
+1a228:	ldrd	r6, [sp, #8]
+1a22c:	ldrd	r8, [sp, #16]
+1a230:	add	sp, sp, #24
+1a234:	pop	{pc}		@ (ldr pc, [sp], #4)
+1a238:	movw	r1, #60720	@ 0xed30
+1a23c:	movt	r1, #59	@ 0x3b   ; 0x3bed30 'ISP_Sensor_Regiter_callback'
+1a240:	movw	r0, #61092	@ 0xeea4
+1a244:	movt	r0, #59	@ 0x3b   ; 0x3beea4 '%s: sensor_register_callback failed with %#x!\n'
+1a248:	mov	r2, r7
+1a24c:	bl	14eb0 <printf@plt>
+1a250:	mov	r0, r7
+1a254:	b	1a210 <_start+0x3374>
+1a258:	movw	r1, #60720	@ 0xed30
+1a25c:	movt	r1, #59	@ 0x3b   ; 0x3bed30 'ISP_Sensor_Regiter_callback'
+1a260:	movw	r0, #61140	@ 0xeed4
+1a264:	movt	r0, #59	@ 0x3b   ; 0x3beed4 '%s: sensor_register_callback failed with HI_NULL!\n'
+1a268:	bl	14eb0 <printf@plt>
+1a26c:	b	1a1e8 <_start+0x334c>
+1a270:	mov	r2, r1
+1a274:	movw	r0, #61036	@ 0xee6c
+1a278:	movt	r0, #59	@ 0x3b   ; 0x3bee6c '%s: invalid sensor id: %d\n'
+1a27c:	movw	r1, #60720	@ 0xed30
+1a280:	movt	r1, #59	@ 0x3b   ; 0x3bed30 'ISP_Sensor_Regiter_callback'
+1a284:	bl	14eb0 <printf@plt>
+1a288:	mvn	r0, #0
+1a28c:	b	1a210 <_start+0x3374>
+1a290:	mov	r2, r6
+1a294:	movw	r1, #60720	@ 0xed30
+1a298:	movt	r1, #59	@ 0x3b   ; 0x3bed30 'ISP_Sensor_Regiter_callback'
+1a29c:	movw	r0, #61064	@ 0xee88
+1a2a0:	movt	r0, #59	@ 0x3b   ; 0x3bee88 '%s: sensor %d not exist!\n'
+1a2a4:	bl	14eb0 <printf@plt>
+1a2a8:	mvn	r0, #0
+1a2ac:	b	1a210 <_start+0x3374>
+1a2b0:	bl	151c8 <__stack_chk_fail@plt>
+1a2b4:	strd	r4, [sp, #-20]!	@ 0xffffffec
+1a2b8:	strd	r6, [sp, #8]
+1a2bc:	str	lr, [sp, #16]
+1a2c0:	sub	sp, sp, #476	@ 0x1dc
+1a2c4:	mov	r6, r2
+1a2c8:	mov	r7, r3
+1a2cc:	str	r1, [sp, #20]
+1a2d0:	mov	r5, r0
+1a2d4:	bl	19d6c <_start+0x2ed0>
+1a2d8:	subs	r4, r0, #0
+1a2dc:	bne	1a458 <_start+0x35bc>
+1a2e0:	mov	r0, r5
+1a2e4:	bl	19ea4 <_start+0x3008>
+1a2e8:	subs	r4, r0, #0
+1a2ec:	bne	1a41c <_start+0x3580>
+1a2f0:	mov	r0, r5
+1a2f4:	bl	19fec <_start+0x3150>
+1a2f8:	subs	r4, r0, #0
+1a2fc:	bne	1a4c0 <_start+0x3624>
+1a300:	mov	r0, r5
+1a304:	bl	3643fc <ResetG726Decoder+0x11470>
+1a308:	cmp	r0, #0
+1a30c:	bne	1a590 <_start+0x36f4>
+1a310:	cmp	r7, #1
+1a314:	beq	1a490 <_start+0x35f4>
+1a318:	add	r1, sp, #20
+1a31c:	mov	r0, r5
+1a320:	bl	35640c <ResetG726Decoder+0x3480>
+1a324:	subs	r4, r0, #0
+1a328:	bne	1a558 <_start+0x36bc>
+1a32c:	ldr	r3, [sp, #20]
+1a330:	movw	r2, #667	@ 0x29b
+1a334:	movw	r1, #62068	@ 0xf274
+1a338:	movt	r1, #59	@ 0x3b   ; 0x3bf274 'ISP_Init'
+1a33c:	movw	r0, #61396	@ 0xefd4
+1a340:	movt	r0, #59	@ 0x3b   ; 0x3befd4 'Func: %s, Line: %d, WDR Mode: %d\n'
+1a344:	bl	14eb0 <printf@plt>
+1a348:	str	r4, [sp, #24]
+1a34c:	cmp	r6, #0
+1a350:	str	r4, [sp, #28]
+1a354:	mov	r2, #1920	@ 0x780
+1a358:	str	r4, [sp, #52]	@ 0x34
+1a35c:	movw	r3, #1080	@ 0x438
+1a360:	str	r2, [sp, #32]
+1a364:	mov	r1, #0
+1a368:	movt	r1, #16840	@ 0x41c8
+1a36c:	str	r1, [sp, #48]	@ 0x30
+1a370:	str	r2, [sp, #40]	@ 0x28
+1a374:	str	r3, [sp, #36]	@ 0x24
+1a378:	str	r3, [sp, #44]	@ 0x2c
+1a37c:	bne	1a480 <_start+0x35e4>
+1a380:	add	r1, sp, #24
+1a384:	mov	r0, r5
+1a388:	bl	3551d8 <ResetG726Decoder+0x224c>
+1a38c:	cmp	r0, #0
+1a390:	bne	1a574 <_start+0x36d8>
+1a394:	vldr	s15, [sp, #48]	@ 0x30
+1a398:	movw	r0, #61472	@ 0xf020
+1a39c:	movt	r0, #59	@ 0x3b   ; 0x3bf020 'stPubAttr (%d, %d, %d, %d, %f)\n'
+1a3a0:	vcvt.f64.f32	d16, s15
+1a3a4:	ldr	ip, [sp, #36]	@ 0x24
+1a3a8:	ldrd	r2, [sp, #28]
+1a3ac:	ldr	r1, [sp, #24]
+1a3b0:	vstr	d16, [sp, #8]
+1a3b4:	str	ip, [sp]
+1a3b8:	bl	14eb0 <printf@plt>
+1a3bc:	mov	r0, r5
+1a3c0:	bl	364900 <ResetG726Decoder+0x11974>
+1a3c4:	subs	r4, r0, #0
+1a3c8:	bne	1a520 <_start+0x3684>
+1a3cc:	add	r1, sp, #56	@ 0x38
+1a3d0:	mov	r0, r5
+1a3d4:	bl	39c320 <ae_piris_close_set+0xd98>
+1a3d8:	subs	r1, r0, #0
+1a3dc:	beq	1a4e8 <_start+0x364c>
+1a3e0:	movw	r0, #61544	@ 0xf068
+1a3e4:	movt	r0, #59	@ 0x3b   ; 0x3bf068 'HI_MPI_ISP_GetExposureAttr failed! ret = %x\n'
+1a3e8:	bl	14eb0 <printf@plt>
+1a3ec:	mov	r3, r5
+1a3f0:	movw	r2, #715	@ 0x2cb
+1a3f4:	movw	r1, #62068	@ 0xf274
+1a3f8:	movt	r1, #59	@ 0x3b   ; 0x3bf274 'ISP_Init'
+1a3fc:	movw	r0, #61692	@ 0xf0fc
+1a400:	movt	r0, #59	@ 0x3b   ; 0x3bf0fc 'Func: %s, Line: %d end IspDev:%d.\n'
+1a404:	bl	14eb0 <printf@plt>
+1a408:	movw	r3, #35568	@ 0x8af0
+1a40c:	movt	r3, #67	@ 0x43   ; 0x438af0
+1a410:	mov	r2, #1
+1a414:	str	r2, [r3, r5, lsl #2]
+1a418:	b	1a440 <_start+0x35a4>
+1a41c:	str	r4, [sp]
+1a420:	movw	r2, #62068	@ 0xf274
+1a424:	movt	r2, #59	@ 0x3b   ; 0x3bf274 'ISP_Init'
+1a428:	movw	r1, #61228	@ 0xef2c
+1a42c:	movt	r1, #59	@ 0x3b   ; 0x3bef2c 'awblib call back'
+1a430:	movw	r0, #60816	@ 0xed90
+1a434:	movt	r0, #59	@ 0x3b   ; 0x3bed90
+1a438:	mov	r3, #644	@ 0x284
+1a43c:	bl	14eb0 <printf@plt>
+1a440:	mov	r0, r4
+1a444:	add	sp, sp, #476	@ 0x1dc
+1a448:	ldrd	r4, [sp]
+1a44c:	ldrd	r6, [sp, #8]
+1a450:	add	sp, sp, #16
+1a454:	pop	{pc}		@ (ldr pc, [sp], #4)
+1a458:	str	r4, [sp]
+1a45c:	movw	r2, #62068	@ 0xf274
+1a460:	movt	r2, #59	@ 0x3b   ; 0x3bf274 'ISP_Init'
+1a464:	movw	r1, #61212	@ 0xef1c
+1a468:	movt	r1, #59	@ 0x3b   ; 0x3bef1c 'aelib call back'
+1a46c:	movw	r0, #60816	@ 0xed90
+1a470:	movt	r0, #59	@ 0x3b   ; 0x3bed90
+1a474:	movw	r3, #643	@ 0x283
+1a478:	bl	14eb0 <printf@plt>
+1a47c:	b	1a440 <_start+0x35a4>
+1a480:	vmov	s15, r6
+1a484:	vcvt.f32.u32	s15, s15
+1a488:	vstr	s15, [sp, #48]	@ 0x30
+1a48c:	b	1a380 <_start+0x34e4>
+1a490:	mov	r1, r7
+1a494:	mov	r0, r5
+1a498:	bl	3659c4 <ResetG726Decoder+0x12a38>
+1a49c:	cmp	r0, #0
+1a4a0:	beq	1a318 <_start+0x347c>
+1a4a4:	movw	r1, #62068	@ 0xf274
+1a4a8:	movt	r1, #59	@ 0x3b   ; 0x3bf274 'ISP_Init'
+1a4ac:	movw	r0, #61308	@ 0xef7c
+1a4b0:	movt	r0, #59	@ 0x3b   ; 0x3bef7c 'Func: %s, Line: %d, Set ISP Mode failed\n'
+1a4b4:	movw	r2, #657	@ 0x291
+1a4b8:	bl	14eb0 <printf@plt>
+1a4bc:	b	1a538 <_start+0x369c>
+1a4c0:	str	r4, [sp]
+1a4c4:	movw	r2, #62068	@ 0xf274
+1a4c8:	movt	r2, #59	@ 0x3b   ; 0x3bf274 'ISP_Init'
+1a4cc:	movw	r1, #61248	@ 0xef40
+1a4d0:	movt	r1, #59	@ 0x3b   ; 0x3bef40 'aflib call back'
+1a4d4:	movw	r0, #60816	@ 0xed90
+1a4d8:	movt	r0, #59	@ 0x3b   ; 0x3bed90
+1a4dc:	movw	r3, #645	@ 0x285
+1a4e0:	bl	14eb0 <printf@plt>
+1a4e4:	b	1a440 <_start+0x35a4>
+1a4e8:	mov	r3, #1
+1a4ec:	add	r1, sp, #56	@ 0x38
+1a4f0:	str	r3, [sp, #172]	@ 0xac
+1a4f4:	mov	r2, #50	@ 0x32
+1a4f8:	str	r3, [sp, #180]	@ 0xb4
+1a4fc:	mov	r0, r5
+1a500:	strb	r2, [sp, #176]	@ 0xb0
+1a504:	bl	39b700 <ae_piris_close_set+0x178>
+1a508:	subs	r1, r0, #0
+1a50c:	bne	1a548 <_start+0x36ac>
+1a510:	movw	r0, #61640	@ 0xf0c8
+1a514:	movt	r0, #59	@ 0x3b   ; 0x3bf0c8 'HI_MPI_ISP_SetExposureAttr stAntiflicker success!'
+1a518:	bl	15048 <puts@plt>
+1a51c:	b	1a3ec <_start+0x3550>
+1a520:	movw	r1, #62068	@ 0xf274
+1a524:	movt	r1, #59	@ 0x3b   ; 0x3bf274 'ISP_Init'
+1a528:	movw	r0, #61504	@ 0xf040
+1a52c:	movt	r0, #59	@ 0x3b   ; 0x3bf040 'Func: %s, Line: %d, ISP Init failed\n'
+1a530:	mov	r2, #688	@ 0x2b0
+1a534:	bl	14eb0 <printf@plt>
+1a538:	mov	r0, r5
+1a53c:	mvn	r4, #0
+1a540:	bl	365688 <ResetG726Decoder+0x126fc>
+1a544:	b	1a440 <_start+0x35a4>
+1a548:	movw	r0, #61592	@ 0xf098
+1a54c:	movt	r0, #59	@ 0x3b   ; 0x3bf098 'HI_MPI_ISP_SetExposureAttr failed! ret = %x\n'
+1a550:	bl	14eb0 <printf@plt>
+1a554:	b	1a510 <_start+0x3674>
+1a558:	movw	r1, #62068	@ 0xf274
+1a55c:	movt	r1, #59	@ 0x3b   ; 0x3bf274 'ISP_Init'
+1a560:	movw	r0, #61352	@ 0xefa8
+1a564:	movt	r0, #59	@ 0x3b   ; 0x3befa8 'Func: %s, Line: %d, Set WDR Mode failed\n'
+1a568:	mov	r2, #664	@ 0x298
+1a56c:	bl	14eb0 <printf@plt>
+1a570:	b	1a538 <_start+0x369c>
+1a574:	movw	r1, #62068	@ 0xf274
+1a578:	movt	r1, #59	@ 0x3b   ; 0x3bf274 'ISP_Init'
+1a57c:	movw	r0, #61432	@ 0xeff8
+1a580:	movt	r0, #59	@ 0x3b   ; 0x3beff8 'Func: %s, Line: %d, SetPubAttr failed\n'
+1a584:	movw	r2, #678	@ 0x2a6
+1a588:	bl	14eb0 <printf@plt>
+1a58c:	b	1a538 <_start+0x369c>
+1a590:	movw	r1, #62068	@ 0xf274
+1a594:	movt	r1, #59	@ 0x3b   ; 0x3bf274 'ISP_Init'
+1a598:	movw	r0, #61264	@ 0xef50
+1a59c:	movt	r0, #59	@ 0x3b   ; 0x3bef50 'Func: %s, Line: %d, Init Ext memory failed\n'
+1a5a0:	mov	r2, #648	@ 0x288
+1a5a4:	bl	14eb0 <printf@plt>
+1a5a8:	b	1a538 <_start+0x369c>
+1a5ac:	movw	r3, #36880	@ 0x9010
+1a5b0:	movt	r3, #66	@ 0x42   ; 0x429010
+1a5b4:	strd	r4, [sp, #-20]!	@ 0xffffffec
+1a5b8:	ldr	r2, [r3, r0, lsl #2]
+1a5bc:	movw	r5, #31572	@ 0x7b54
+1a5c0:	movt	r5, #67	@ 0x43   ; 0x437b54
+1a5c4:	strd	r6, [sp, #8]
+1a5c8:	str	lr, [sp, #16]
+1a5cc:	cmp	r2, #1
+1a5d0:	ldr	r3, [r5]
+1a5d4:	sub	sp, sp, #84	@ 0x54
+1a5d8:	str	r3, [sp, #76]	@ 0x4c
+1a5dc:	bhi	1a6d4 <_start+0x3838>
+1a5e0:	movw	r3, #36888	@ 0x9018
+1a5e4:	movt	r3, #66	@ 0x42   ; 0x429018 '0{C'
+1a5e8:	ldr	ip, [r3, r2, lsl #2]
+1a5ec:	cmp	ip, #0
+1a5f0:	beq	1a6f0 <_start+0x3854>
+1a5f4:	str	r0, [sp, #4]
+1a5f8:	movw	r2, #60776	@ 0xed68
+1a5fc:	movt	r2, #59	@ 0x3b   ; 0x3bed68 'hisi_ae_lib'
+1a600:	str	r0, [sp, #28]
+1a604:	movw	r3, #60896	@ 0xede0
+1a608:	movt	r3, #59	@ 0x3b   ; 0x3bede0 'hisi_awb_lib'
+1a60c:	ldrd	r6, [r2]
+1a610:	ldr	lr, [r3, #8]
+1a614:	ldr	r2, [r2, #8]
+1a618:	strd	r6, [sp, #8]
+1a61c:	ldrd	r6, [r3]
+1a620:	ldrb	r3, [r3, #12]
+1a624:	str	r2, [sp, #16]
+1a628:	movw	r2, #60968	@ 0xee28
+1a62c:	movt	r2, #59	@ 0x3b   ; 0x3bee28 'hisi_af_lib'
+1a630:	strb	r3, [sp, #44]	@ 0x2c
+1a634:	strd	r6, [sp, #32]
+1a638:	str	lr, [sp, #40]	@ 0x28
+1a63c:	ldr	r4, [ip, #4]
+1a640:	ldr	r1, [r2, #8]
+1a644:	str	r0, [sp, #52]	@ 0x34
+1a648:	cmp	r4, #0
+1a64c:	ldrd	r2, [r2]
+1a650:	str	r1, [sp, #64]	@ 0x40
+1a654:	strd	r2, [sp, #56]	@ 0x38
+1a658:	beq	1a6b8 <_start+0x381c>
+1a65c:	add	r2, sp, #28
+1a660:	add	r1, sp, #4
+1a664:	blx	r4
+1a668:	subs	r4, r0, #0
+1a66c:	moveq	r0, r4
+1a670:	bne	1a698 <_start+0x37fc>
+1a674:	ldr	r2, [sp, #76]	@ 0x4c
+1a678:	ldr	r3, [r5]
+1a67c:	cmp	r2, r3
+1a680:	bne	1a6f8 <_start+0x385c>
+1a684:	add	sp, sp, #84	@ 0x54
+1a688:	ldrd	r4, [sp]
+1a68c:	ldrd	r6, [sp, #8]
+1a690:	add	sp, sp, #16
+1a694:	pop	{pc}		@ (ldr pc, [sp], #4)
+1a698:	movw	r1, #60664	@ 0xecf8
+1a69c:	movt	r1, #59	@ 0x3b   ; 0x3becf8 'ISP_Sensor_UnRegiter_callback'
+1a6a0:	movw	r0, #61772	@ 0xf14c
+1a6a4:	movt	r0, #59	@ 0x3b   ; 0x3bf14c '%s: sensor_unregister_callback failed with %#x!\n'
+1a6a8:	mov	r2, r4
+1a6ac:	bl	14eb0 <printf@plt>
+1a6b0:	mov	r0, r4
+1a6b4:	b	1a674 <_start+0x37d8>
+1a6b8:	movw	r1, #60664	@ 0xecf8
+1a6bc:	movt	r1, #59	@ 0x3b   ; 0x3becf8 'ISP_Sensor_UnRegiter_callback'
+1a6c0:	movw	r0, #61824	@ 0xf180
+1a6c4:	movt	r0, #59	@ 0x3b   ; 0x3bf180 '%s: sensor_unregister_callback failed with HI_NULL!\n'
+1a6c8:	bl	14eb0 <printf@plt>
+1a6cc:	mov	r0, r4
+1a6d0:	b	1a674 <_start+0x37d8>
+1a6d4:	movw	r1, #60664	@ 0xecf8
+1a6d8:	movt	r1, #59	@ 0x3b   ; 0x3becf8 'ISP_Sensor_UnRegiter_callback'
+1a6dc:	movw	r0, #61036	@ 0xee6c
+1a6e0:	movt	r0, #59	@ 0x3b   ; 0x3bee6c '%s: invalid sensor id: %d\n'
+1a6e4:	bl	14eb0 <printf@plt>
+1a6e8:	mvn	r0, #0
+1a6ec:	b	1a674 <_start+0x37d8>
+1a6f0:	mvn	r0, #0
+1a6f4:	b	1a674 <_start+0x37d8>
+1a6f8:	bl	151c8 <__stack_chk_fail@plt>
+1a6fc:	strd	r4, [sp, #-16]!
+1a700:	str	r6, [sp, #8]
+1a704:	mov	r4, #0
+1a708:	str	lr, [sp, #12]
+1a70c:	movw	r5, #35560	@ 0x8ae8
+1a710:	movt	r5, #67	@ 0x43   ; 0x438ae8
+1a714:	mov	r6, r4
+1a718:	ldr	r3, [r5], #4
+1a71c:	cmp	r3, #0
+1a720:	bne	1a740 <_start+0x38a4>
+1a724:	cmp	r4, #1
+1a728:	mov	r4, #1
+1a72c:	bne	1a718 <_start+0x387c>
+1a730:	ldrd	r4, [sp]
+1a734:	ldr	r6, [sp, #8]
+1a738:	add	sp, sp, #12
+1a73c:	pop	{pc}		@ (ldr pc, [sp], #4)
+1a740:	mov	r0, r4
+1a744:	bl	365688 <ResetG726Decoder+0x126fc>
+1a748:	ldr	r0, [r5, #-4]
+1a74c:	mov	r1, #0
+1a750:	bl	15900 <pthread_join@plt>
+1a754:	mov	r0, r4
+1a758:	bl	1a088 <_start+0x31ec>
+1a75c:	mov	r0, r4
+1a760:	bl	19f48 <_start+0x30ac>
+1a764:	mov	r0, r4
+1a768:	bl	19e08 <_start+0x2f6c>
+1a76c:	mov	r0, r4
+1a770:	bl	1a5ac <_start+0x3710>
+1a774:	str	r6, [r5, #-4]
+1a778:	b	1a724 <_start+0x3888>
+1a77c:	str	r4, [sp, #-8]!
+1a780:	mov	r3, r0
+1a784:	str	lr, [sp, #4]
+1a788:	movw	r0, #35560	@ 0x8ae8
+1a78c:	movt	r0, #67	@ 0x43   ; 0x438ae8
+1a790:	add	r0, r0, r3, lsl #2
+1a794:	movw	r2, #40248	@ 0x9d38
+1a798:	movt	r2, #1   ; 0x19d38
+1a79c:	mov	r1, #0
+1a7a0:	bl	14fa0 <pthread_create@plt>
+1a7a4:	subs	r4, r0, #0
+1a7a8:	beq	1a7cc <_start+0x3930>
+1a7ac:	bl	1593c <strerror@plt>
+1a7b0:	mov	r3, r0
+1a7b4:	movw	r1, #60652	@ 0xecec
+1a7b8:	movt	r1, #59	@ 0x3b   ; 0x3becec 'ISP_Running'
+1a7bc:	movw	r0, #61880	@ 0xf1b8
+1a7c0:	movt	r0, #59	@ 0x3b   ; 0x3bf1b8
+1a7c4:	mov	r2, r4
+1a7c8:	bl	14eb0 <printf@plt>
+1a7cc:	mov	r0, r4
+1a7d0:	ldr	r4, [sp]
+1a7d4:	add	sp, sp, #4
+1a7d8:	pop	{pc}		@ (ldr pc, [sp], #4)
+
+578e0:	strd	r4, [sp, #-32]!	@ 0xffffffe0
+578e4:	str	sl, [sp, #24]
+578e8:	movw	r5, #2452	@ 0x994
+578ec:	movt	r5, #67	@ 0x43   ; 0x430994
+578f0:	strd	r6, [sp, #8]
+578f4:	strd	r8, [sp, #16]
+578f8:	str	lr, [sp, #28]
+578fc:	sub	sp, sp, #712	@ 0x2c8
+57900:	ldr	r6, [r5]
+57904:	mov	r7, r0
+57908:	mov	r0, sp
+5790c:	mov	r4, r2
+57910:	mov	r9, r1
+57914:	mov	r8, r3
+57918:	bl	54730 <hd_push_device_log+0x5cac>
+5791c:	ldr	r2, [sp, #56]	@ 0x38
+57920:	cmp	r2, #0
+57924:	beq	57aa4 <hd_push_device_log+0x9020>
+57928:	cmp	r8, #0
+5792c:	ble	57bac <hd_push_device_log+0x9128>
+57930:	ldr	r3, [r4, #220]	@ 0xdc
+57934:	cmp	r3, #0
+57938:	movlt	r3, #0
+5793c:	blt	57b60 <hd_push_device_log+0x90dc>
+57940:	movw	r4, #51000	@ 0xc738
+57944:	movt	r4, #1821	@ 0x71d   ; 0x71dc738
+57948:	cmp	r9, #230	@ 0xe6
+5794c:	mov	r8, #1
+57950:	str	r7, [r4]
+57954:	ble	57ab8 <hd_push_device_log+0x9034>
+57958:	movw	sl, #50996	@ 0xc734
+5795c:	movt	sl, #1821	@ 0x71d   ; 0x71dc734
+57960:	mov	r2, r6
+57964:	mov	r1, r9
+57968:	ldr	r3, [sl]
+5796c:	movw	r0, #57876	@ 0xe214
+57970:	movt	r0, #60	@ 0x3c   ; 0x3ce214 'There are too bright [%d], evbias [%d]\n'
+57974:	add	r3, r3, #1
+57978:	str	r3, [sl]
+5797c:	bl	14eb0 <printf@plt>
+57980:	ldr	r2, [sl]
+57984:	movw	r3, #1500	@ 0x5dc
+57988:	cmp	r2, r3
+5798c:	ble	57ac8 <hd_push_device_log+0x9044>
+57990:	movw	r0, #57916	@ 0xe23c
+57994:	movt	r0, #60	@ 0x3c   ; 0x3ce23c 'There are too bright reset exp'
+57998:	bl	15048 <puts@plt>
+5799c:	ldr	r0, [r4]
+579a0:	mov	r3, #0
+579a4:	str	r3, [sl]
+579a8:	rsb	r0, r0, r7
+579ac:	cmp	r0, #29
+579b0:	ble	579c8 <hd_push_device_log+0x8f44>
+579b4:	cmp	r0, #34	@ 0x22
+579b8:	bgt	579c8 <hd_push_device_log+0x8f44>
+579bc:	ldr	r3, [sp, #56]	@ 0x38
+579c0:	cmp	r3, #0
+579c4:	beq	57b44 <hd_push_device_log+0x90c0>
+579c8:	mov	r6, #2304	@ 0x900
+579cc:	add	r4, sp, #296	@ 0x128
+579d0:	mov	r0, #0
+579d4:	mov	r1, r4
+579d8:	bl	39c320 <ae_piris_close_set+0xd98>
+579dc:	cmp	r0, #0
+579e0:	bne	57bbc <hd_push_device_log+0x9138>
+579e4:	ldrb	r2, [sp, #397]	@ 0x18d
+579e8:	movw	r1, #2456	@ 0x998
+579ec:	movt	r1, #67	@ 0x43   ; 0x430998
+579f0:	mul	r3, r2, r6
+579f4:	str	r2, [r1]
+579f8:	cmp	r3, #236544	@ 0x39c00
+579fc:	movlt	r3, #0
+57a00:	movge	r3, #1
+57a04:	cmp	r2, #229	@ 0xe5
+57a08:	movgt	r3, #0
+57a0c:	cmp	r3, #0
+57a10:	bne	57b84 <hd_push_device_log+0x9100>
+57a14:	ldrh	r1, [r4, #102]	@ 0x66
+57a18:	cmp	r1, r6
+57a1c:	beq	57b00 <hd_push_device_log+0x907c>
+57a20:	mov	r2, r6
+57a24:	movw	r0, #58100	@ 0xe2f4
+57a28:	movt	r0, #60	@ 0x3c   ; 0x3ce2f4 '!!!=========== EVBias(%d) => (%d)===========!!!\n'
+57a2c:	bl	14eb0 <printf@plt>
+57a30:	ldrb	r3, [sp, #397]	@ 0x18d
+57a34:	movw	r0, #58152	@ 0xe328
+57a38:	movt	r0, #60	@ 0x3c   ; 0x3ce328 '!!!=========== Target(%d) => (%d)===========!!!\n'
+57a3c:	mul	r2, r3, r6
+57a40:	ldrh	r1, [r4, #102]	@ 0x66
+57a44:	add	ip, r2, #1020	@ 0x3fc
+57a48:	cmp	r2, #0
+57a4c:	add	ip, ip, #3
+57a50:	movlt	r2, ip
+57a54:	mul	r1, r3, r1
+57a58:	asr	r2, r2, #10
+57a5c:	asr	r1, r1, #10
+57a60:	bl	14eb0 <printf@plt>
+57a64:	strh	r6, [r4, #102]	@ 0x66
+57a68:	mov	r3, #90	@ 0x5a
+57a6c:	strb	r3, [sp, #392]	@ 0x188
+57a70:	mov	r1, r4
+57a74:	mov	r3, #240	@ 0xf0
+57a78:	mov	r0, #0
+57a7c:	strh	r3, [r4, #98]	@ 0x62
+57a80:	bl	39b700 <ae_piris_close_set+0x178>
+57a84:	cmp	r0, #0
+57a88:	beq	57b00 <hd_push_device_log+0x907c>
+57a8c:	mov	r1, r0
+57a90:	movw	r0, #61592	@ 0xf098
+57a94:	movt	r0, #59	@ 0x3b   ; 0x3bf098 'HI_MPI_ISP_SetExposureAttr failed! ret = %x\n'
+57a98:	bl	14eb0 <printf@plt>
+57a9c:	mvn	r0, #0
+57aa0:	b	57b04 <hd_push_device_log+0x9080>
+57aa4:	movw	r4, #51000	@ 0xc738
+57aa8:	movt	r4, #1821	@ 0x71d   ; 0x71dc738
+57aac:	mov	r8, r2
+57ab0:	cmp	r9, #230	@ 0xe6
+57ab4:	bgt	57958 <hd_push_device_log+0x8ed4>
+57ab8:	movw	r3, #50996	@ 0xc734
+57abc:	movt	r3, #1821	@ 0x71d   ; 0x71dc734
+57ac0:	mov	r2, #0
+57ac4:	str	r2, [r3]
+57ac8:	ldr	r3, [r4]
+57acc:	movw	r0, #65506	@ 0xffe2
+57ad0:	movt	r0, #65535	@ 0xffff   ; 0xffffffe2
+57ad4:	rsb	r0, r3, r0
+57ad8:	add	r0, r0, r7
+57adc:	cmp	r0, #4
+57ae0:	bhi	57af8 <hd_push_device_log+0x9074>
+57ae4:	cmp	r6, #1024	@ 0x400
+57ae8:	blt	57b20 <hd_push_device_log+0x909c>
+57aec:	ldr	r3, [sp, #56]	@ 0x38
+57af0:	cmp	r3, #0
+57af4:	beq	57b44 <hd_push_device_log+0x90c0>
+57af8:	cmp	r8, #0
+57afc:	bne	579cc <hd_push_device_log+0x8f48>
+57b00:	mov	r0, #0
+57b04:	add	sp, sp, #712	@ 0x2c8
+57b08:	ldrd	r4, [sp]
+57b0c:	ldrd	r6, [sp, #8]
+57b10:	ldrd	r8, [sp, #16]
+57b14:	ldr	sl, [sp, #24]
+57b18:	add	sp, sp, #28
+57b1c:	pop	{pc}		@ (ldr pc, [sp], #4)
+57b20:	mov	r2, r6
+57b24:	movw	r0, #57948	@ 0xe25c
+57b28:	movt	r0, #60	@ 0x3c   ; 0x3ce25c 'There are [%d] frames have no face and dark [%d], reset exp\n'
+57b2c:	mov	r1, #30
+57b30:	bl	14eb0 <printf@plt>
+57b34:	ldr	r3, [sp, #56]	@ 0x38
+57b38:	cmp	r3, #0
+57b3c:	movne	r6, #1024	@ 0x400
+57b40:	bne	579cc <hd_push_device_log+0x8f48>
+57b44:	mov	r1, #1024	@ 0x400
+57b48:	movw	r0, #58012	@ 0xe29c
+57b4c:	movt	r0, #60	@ 0x3c   ; 0x3ce29c 'track exp has trun off. ajust exp to [%d]\n'
+57b50:	str	r1, [r5]
+57b54:	mov	r6, r1
+57b58:	bl	14eb0 <printf@plt>
+57b5c:	b	579cc <hd_push_device_log+0x8f48>
+57b60:	add	r3, r3, #1
+57b64:	add	r4, r4, #3856	@ 0xf10
+57b68:	cmp	r3, r8
+57b6c:	add	r4, r4, #8
+57b70:	beq	57bac <hd_push_device_log+0x9128>
+57b74:	ldr	r2, [r4, #220]	@ 0xdc
+57b78:	cmp	r2, #0
+57b7c:	bge	57940 <hd_push_device_log+0x8ebc>
+57b80:	b	57b60 <hd_push_device_log+0x90dc>
+57b84:	rsb	r3, r2, #230	@ 0xe6
+57b88:	mov	r6, #235520	@ 0x39800
+57b8c:	movw	r0, #58056	@ 0xe2c8
+57b90:	movt	r0, #60	@ 0x3c   ; 0x3ce2c8 'exp target > [%d]. ajust to [%d] * [%d]\n'
+57b94:	sdiv	r6, r6, r3
+57b98:	str	r6, [r5]
+57b9c:	mov	r3, r6
+57ba0:	mov	r1, #230	@ 0xe6
+57ba4:	bl	14eb0 <printf@plt>
+57ba8:	b	57a14 <hd_push_device_log+0x8f90>
+57bac:	movw	r4, #51000	@ 0xc738
+57bb0:	movt	r4, #1821	@ 0x71d   ; 0x71dc738
+57bb4:	mov	r8, #0
+57bb8:	b	57ab0 <hd_push_device_log+0x902c>
+57bbc:	mov	r1, r0
+57bc0:	movw	r0, #61544	@ 0xf068
+57bc4:	movt	r0, #59	@ 0x3b   ; 0x3bf068 'HI_MPI_ISP_GetExposureAttr failed! ret = %x\n'
+57bc8:	bl	14eb0 <printf@plt>
+57bcc:	mvn	r0, #0
+57bd0:	b	57b04 <hd_push_device_log+0x9080>
+
+2212c:	str	r4, [sp, #-8]!
+22130:	mov	r4, r0
+22134:	str	lr, [sp, #4]
+22138:	movw	r0, #7288	@ 0x1c78
+2213c:	movt	r0, #60	@ 0x3c   ; 0x3c1c78 'Sony385_SetFaceExpMode  = %d\n'
+22140:	mov	r1, r4
+22144:	bl	14eb0 <printf@plt>
+22148:	cmp	r4, #1
+2214c:	bhi	2215c <_start+0xb2c0>
+22150:	movw	r3, #38140	@ 0x94fc
+22154:	movt	r3, #66	@ 0x42   ; 0x4294fc
+22158:	str	r4, [r3]
+2215c:	ldr	r4, [sp]
+22160:	add	sp, sp, #4
+22164:	mov	r0, #0
+22168:	pop	{pc}		@ (ldr pc, [sp], #4)
+2216c:	movw	r3, #38140	@ 0x94fc
+
+18a74:	str	r4, [sp, #-8]!
+18a78:	movw	r0, #58864	@ 0xe5f0
+18a7c:	movt	r0, #59	@ 0x3b   ; 0x3be5f0 '===== DAY MODE ====='
+18a80:	str	lr, [sp, #4]
+18a84:	bl	15048 <puts@plt>
+18a88:	mov	r0, #0
+18a8c:	bl	18210 <_start+0x1374>
+18a90:	mov	r0, #0
+18a94:	bl	1818c <_start+0x12f0>
+18a98:	mov	r0, #0
+18a9c:	bl	1c578 <_start+0x56dc>
+18aa0:	ldr	r4, [sp]
+18aa4:	add	sp, sp, #4
+18aa8:	mov	r0, #0
+18aac:	pop	{pc}		@ (ldr pc, [sp], #4)
+18ab0:	sub	r0, r0, #1
+
+2b960:	add	r0, sp, #88	@ 0x58
+2b964:	bl	14fa0 <pthread_create@plt>
+2b968:	cmp	r0, #0
+2b96c:	bne	2d0ac <_start+0x16210>
+2b970:	ldr	r0, [sp, #88]	@ 0x58
+2b974:	cmp	r0, #0
+2b978:	beq	2d0ac <_start+0x16210>
+2b97c:	bl	15990 <pthread_detach@plt>
+2b980:	b	2a42c <_start+0x13590>
+2b984:	movw	r3, #18324	@ 0x4794
+2b988:	movt	r3, #60	@ 0x3c   ; 0x3c4794 'SET_IR_SWITCH\n'
+2b98c:	str	r3, [sp, #4]
+2b990:	movw	r3, #3133	@ 0xc3d
+2b994:	str	r3, [sp]
+2b998:	mov	r1, #2
+2b99c:	mov	r7, r4
+2b9a0:	movw	r3, #15732	@ 0x3d74
+2b9a4:	movt	r3, #60	@ 0x3c   ; 0x3c3d74 'do_robcat_cmd'
+2b9a8:	movw	r2, #16032	@ 0x3ea0
+2b9ac:	movt	r2, #60	@ 0x3c   ; 0x3c3ea0 'eipc/exipc_cmd.c'
+2b9b0:	movw	r0, #13716	@ 0x3594
+2b9b4:	movt	r0, #67	@ 0x43   ; 0x433594 '/xparam/customized/robcat.log'
+2b9b8:	bl	2d73dc <hd_push_device_log+0x288958>
+2b9bc:	movw	r3, #1047	@ 0x417
+2b9c0:	str	r3, [r6, #92]	@ 0x5c
+2b9c4:	ldr	r6, [r7], #1104	@ 0x450
+2b9c8:	adds	r6, r6, #0
+2b9cc:	movne	r6, #1
+2b9d0:	mov	r0, r6
+2b9d4:	bl	18210 <_start+0x1374>
+2b9d8:	mov	r0, r6
+2b9dc:	bl	1818c <_start+0x12f0>
+2b9e0:	mov	r0, r6
+2b9e4:	bl	1c578 <_start+0x56dc>
+2b9e8:	add	r3, r7, #2
+2b9ec:	mov	r2, #0
+2b9f0:	mov	r7, r2
+

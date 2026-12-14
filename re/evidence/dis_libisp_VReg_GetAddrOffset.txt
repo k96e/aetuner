@@ -1,0 +1,19 @@
+0004735c <VReg_GetAddrOffset>:
+   4735c:	add	r1, r0, #-301989888	@ 0xee000000
+   47360:	movw	r2, #65534	@ 0xfffe
+   47364:	movt	r2, #6
+   47368:	add	r3, r1, #13107200	@ 0xc80000
+   4736c:	cmp	r3, r2
+   47370:	bls	47398 <VReg_GetAddrOffset+0x3c>
+   47374:	add	r3, r1, #12058624	@ 0xb80000
+   47378:	cmp	r3, r2
+   4737c:	bls	47398 <VReg_GetAddrOffset+0x3c>
+   47380:	sub	r3, r0, #2097152	@ 0x200000
+   47384:	cmp	r3, #65536	@ 0x10000
+   47388:	bcc	47398 <VReg_GetAddrOffset+0x3c>
+   4738c:	sub	r3, r0, #2162688	@ 0x210000
+   47390:	cmp	r3, #65536	@ 0x10000
+   47394:	ubfxcs	r3, r0, #0, #12
+   47398:	mov	r0, r3
+   4739c:	bx	lr
+

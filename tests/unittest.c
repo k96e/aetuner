@@ -1,0 +1,383 @@
+/* unittest.c - logic unit tests (run under qemu-arm: build/ae_unittest tests/proc_umap_isp.txt) */
+#include "ae_logic.h"
+#include "config.h"
+#include "isp_proc.h"
+#include "util.h"
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <unistd.h>
+
+static int g_n, g_f;
+#define T(cond, ...) do { g_n++; if (!(cond)) { g_f++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+/* robcat state as read on the device (vreg_single_reads.txt + proc) */
+static void device_snapshot(ae_snapshot_t *s)
+{
+    memset(s, 0, sizeof *s);
+    ISP_EXPOSURE_ATTR_S *e = &s->exp;
+    ISP_AE_ATTR_S *a = &e->stAuto;
+    e->u8AERunInterval = 1;
+    e->bAERouteExValid = HI_TRUE;
+    e->stManual.u32ExpTime = 16384;
+    e->stManual.u32AGain = e->stManual.u32DGain = e->stManual.u32ISPDGain = 1024;
+    a->stExpTimeRange.u32Max = 10000; a->stExpTimeRange.u32Min = 30;
+    a->stAGainRange.u32Max = 31744; a->stAGainRange.u32Min = 1024;
+    a->stDGainRange.u32Max = 128000; a->stDGainRange.u32Min = 1024;
+    a->stISPDGainRange.u32Max = 8192; a->stISPDGainRange.u32Min = 1024;
+    a->stSysGainRange.u32Max = 31744000; a->stSysGainRange.u32Min = 1024;
+    a->u32GainThreshold = 31744000;
+    a->u8Speed = 64; a->u8Tolerance = 2; a->u8Compensation = 36; a->u16EVBias = 1024;
+    a->enAEMode = AE_MODE_FIX_FRAME_RATE;
+    a->stAntiflicker.bEnable = HI_TRUE; a->stAntiflicker.u8Frequency = 50; a->stAntiflicker.enMode = ISP_ANTIFLICKER_AUTO_MODE;
+    a->stAEDelayAttr.u16BlackDelayFrame = 8;
+    a->u32ExpValue = 0x10000;
+    memset(a->au8Weight, 1, sizeof a->au8Weight);
+    static const HI_U32 n[5][4] = { { 30, 1024, 1024, 1024 }, { 30, 16384, 1024, 1024 }, { 10000, 16384, 1024, 1024 },
+                                    { 10000, 16384, 16384, 1024 }, { 10000, 16384, 16384, 4096 } };
+    s->rex.u32TotalNum = 5;
+    for (int i = 0; i < 5; i++) {
+        s->rex.astRouteExNode[i].u32IntTime = n[i][0]; s->rex.astRouteExNode[i].u32Again = n[i][1];
+        s->rex.astRouteExNode[i].u32Dgain = n[i][2]; s->rex.astRouteExNode[i].u32IspDgain = n[i][3];
+        s->rex.astRouteExNode[i].enIrisFNO = ISP_IRIS_F_NO_1_0; s->rex.astRouteExNode[i].u32IrisFNOLin = 1;
+    }
+    s->valid = 1;
+    strcpy(s->source, "test");
+}
+
+static void test_proc(const char *path)
+{
+    isp_proc_t p;
+    T(isp_proc_read(path, &p) == 0, "proc parse");
+    T(p.int_cnt == 3018, "IntCnt %ld", p.int_cnt);
+    T(p.again == 16228 && p.dgain == 3057 && p.ispdg == 1036 && p.line == 337, "AE line %ld %ld %ld %ld", p.again, p.dgain, p.ispdg, p.line);
+    T(p.comp == 36 && p.speed == 64 && p.tole == 2 && p.fps > 24.9 && p.fps < 25.1, "comp line");
+    T(p.max_line == 1349 && p.max_line_t == 338 && p.max_ag_t == 31744 && p.max_dg_t == 128000, "max line a %ld %ld %ld %ld", p.max_line, p.max_line_t, p.max_ag_t, p.max_dg_t);
+    T(p.max_idg_t == 8192 && p.max_sg_t == 31744000, "glued columns %ld %ld", p.max_idg_t, p.max_sg_t);
+    T(p.anflick == 1 && p.slowmod == 1 && p.gain_th == 31744000, "flicker line");
+    T(p.nodes == 5 && p.node[2][1] == 337 && p.node[4][4] == 4096 && p.node[1][2] == 16384, "route table nodes=%d", p.nodes);
+}
+
+static void test_af(void)
+{
+    char w[300];
+    HI_U32 e;
+    const HI_U32 L = 16890;    /* device Lines500ms at 25 fps */
+    /* device finding (1.0.0 report): range max 30000 -> 1013 lines -> 2 half-periods = 19982 us */
+    T(ae_af_effective(30000, 50, L) == 20000, "30000 us is only 2 periods on the device (%u)", ae_af_effective(30000, 50, L));
+    T(ae_af_effective(10000, 50, L) == 10000, "factory 10000 below 1 period kept");
+    T(ae_af_effective(30060, 50, L) == 30000, "30060 us -> 3 periods");
+    T(ae_af_effective(40000, 0, L) == 40000, "af off: no quantisation");
+    T(ae_af_effective(5000, 50, L) == 5000, "below 0.95 period: not quantised");
+    T(ae_af_effective(9700, 50, L) == 10000, "0.95..1 period rounds up to 1 period (k=0 -> 1)");
+    T(ae_af_quantize(40000, 50, 2500, L, 1, 1, &e, w, sizeof w) == 30060 && e == 30000, "40ms@25fps fixfps+af -> 30060 (AE 30000) got %u/%u", ae_af_quantize(40000, 50, 2500, L, 1, 1, &e, NULL, 0), e);
+    T(strstr(w, "30060") != NULL && strstr(w, "AE limit 30000") != NULL, "note text: %s", w);
+    T(ae_af_quantize(30000, 50, 2500, L, 1, 1, &e, w, sizeof w) == 30060 && e == 30000, "30ms gets the 2-line margin");
+    T(ae_af_effective(ae_af_quantize(30000, 50, 2500, L, 1, 1, NULL, NULL, 0), 50, L) == 30000, "quantize -> effective round trip");
+    T(ae_af_quantize(40000, 50, 2500, L, 1, 0, &e, w, sizeof w) == 40060 && e == 40000, "fps_cap=0 keeps 4 periods");
+    T(ae_af_quantize(40000, 50, 2500, L, 0, 1, &e, w, sizeof w) == 40060, "slowshutter: no frame cap");
+    T(ae_af_quantize(45000, 50, 0, L, 1, 1, &e, w, sizeof w) == 40060 && e == 40000, "45ms -> 4 periods (no fps known)");
+    T(ae_af_quantize(5000, 50, 2500, L, 1, 1, &e, w, sizeof w) == 5000 && e == 5000, "below one period untouched");
+    T(ae_af_quantize(40000, 60, 2500, L, 1, 1, &e, w, sizeof w) == 33393 && e == 33333, "60Hz -> 4 x 8333 + margin");
+    T(ae_af_quantize(80000, 50, 2500, L, 0, 1, &e, w, sizeof w) == 80060, "80ms slow");
+    T(ae_af_quantize(85000, 50, 1250, L, 0, 1, &e, w, sizeof w) == 80060 && e == 80000, "85ms slow -> 8 periods");
+    T(ae_af_quantize(40000, 0, 2500, L, 1, 1, &e, w, sizeof w) == 40000 && e == 40000, "freq 0 untouched");
+    T(ae_af_quantize(30000, 50, 3000, 20268, 1, 1, &e, w, sizeof w) == 30050, "30fps: 30ms fits the 33.3ms frame");
+    T(ae_af_quantize(40000, 50, 3000, 20268, 1, 1, &e, w, sizeof w) == 30050 && e == 30000, "30fps: 40ms -> 3 periods");
+    T(ae_af_quantize(40000, 50, 2500, 0, 1, 1, &e, w, sizeof w) == 30060, "unknown Lines500ms: default 16875");
+    for (HI_U32 x = 10000; x <= 90000; x += 1000) {      /* margin always survives the device floor rounding */
+        HI_U32 o = ae_af_quantize(x, 50, 2500, L, 0, 0, &e, NULL, 0);
+        if (ae_af_effective(o, 50, L) != e) { T(0, "round trip %u -> %u -> %u != %u", x, o, ae_af_effective(o, 50, L), e); break; }
+    }
+}
+
+static void test_route(void)
+{
+    ae_snapshot_t s;
+    device_snapshot(&s);
+    ISP_AE_ROUTE_EX_S r;
+    char e[200];
+    ae_route_auto(30, 40000, 31744, 4096, 2048, &s.rex, &r);
+    T(r.u32TotalNum == 5, "auto route 5 nodes (%u)", r.u32TotalNum);
+    T(r.astRouteExNode[0].u32IntTime == 30 && r.astRouteExNode[1].u32IntTime == 40000 && r.astRouteExNode[1].u32Again == 1024, "node0/1");
+    T(r.astRouteExNode[2].u32Again == 31744 && r.astRouteExNode[3].u32Dgain == 4096 && r.astRouteExNode[4].u32IspDgain == 2048, "node2-4");
+    T(r.astRouteExNode[4].u32IrisFNOLin == 1 && r.astRouteExNode[0].enIrisFNO == ISP_IRIS_F_NO_1_0, "iris copied");
+    T(ae_validate_route_ex(&r, 0, 0, e, sizeof e) == 0, "auto route valid: %s", e);
+    T(ae_validate_route_ex(&s.rex, 0, 0, e, sizeof e) == 0, "robcat factory route valid: %s", e);
+    ae_route_auto(30, 40000, 31744, 1024, 1024, &s.rex, &r);
+    T(r.u32TotalNum == 3, "dedupe when dgain/ispdgain = 1x (%u)", r.u32TotalNum);
+    ae_route_auto(50000, 40000, 31744, 4096, 2048, NULL, &r);
+    T(r.u32TotalNum == 4 && r.astRouteExNode[0].u32IntTime == 40000 && r.astRouteExNode[0].u32IrisFNOLin == 1024, "exp_min>=exp_max drops node0");
+
+    ISP_AE_ROUTE_EX_S bad = s.rex;
+    bad.astRouteExNode[1].u32IntTime = 10000;          /* t and ag change at once */
+    T(ae_validate_route_ex(&bad, 0, 0, e, sizeof e) != 0 && strstr(e, "illegal"), "two params changed rejected (%s)", e);
+    bad = s.rex; bad.astRouteExNode[4].u32IspDgain = 1024; bad.astRouteExNode[3].u32IspDgain = 4096;
+    T(ae_validate_route_ex(&bad, 0, 0, e, sizeof e) != 0, "decreasing exposure rejected");
+    bad = s.rex; bad.u32TotalNum = 17;
+    T(ae_validate_route_ex(&bad, 0, 0, e, sizeof e) != 0, "17 nodes rejected");
+    bad = s.rex; bad.astRouteExNode[0].u32Again = 1000;
+    T(ae_validate_route_ex(&bad, 0, 0, e, sizeof e) != 0, "again < 0x400 rejected");
+    bad = s.rex; bad.astRouteExNode[4].u32IspDgain = 0x40001;
+    T(ae_validate_route_ex(&bad, 0, 0, e, sizeof e) != 0, "ispdgain > 0x40000 rejected");
+    bad = s.rex; bad.astRouteExNode[0].u32IntTime = 0;
+    T(ae_validate_route_ex(&bad, 0, 0, e, sizeof e) != 0, "IntTime 0 rejected");
+    bad.u32TotalNum = 0;
+    T(ae_validate_route_ex(&bad, 0, 0, e, sizeof e) == 0, "0 nodes accepted (MPI accepts)");
+
+    T(ae_parse_route("30:1024:1024:1024; 40000:1024:1024:1024 ;40000:8192:1024:1024", &s.rex, &r, e, sizeof e) == 0 && r.u32TotalNum == 3, "parse 3 nodes");
+    T(r.astRouteExNode[2].u32Again == 8192 && r.astRouteExNode[2].u32IrisFNOLin == 1, "parse values + iris default from orig");
+    T(ae_parse_route("30:1024:1024", &s.rex, &r, e, sizeof e) != 0, "3 fields rejected");
+    T(ae_parse_route("30:1024:x:1024", &s.rex, &r, e, sizeof e) != 0, "garbage rejected");
+    T(ae_parse_route("", &s.rex, &r, e, sizeof e) != 0, "empty rejected");
+    char big[700] = "";
+    for (int i = 0; i < 17; i++) strcat(big, "30:1024:1024:1024;");
+    T(ae_parse_route(big, &s.rex, &r, e, sizeof e) != 0, "17 nodes rejected by parser");
+    char str[600];
+    ae_route_to_str(&s.rex, str, sizeof str);
+    T(!strcmp(str, "30:1024:1024:1024;30:16384:1024:1024;10000:16384:1024:1024;10000:16384:16384:1024;10000:16384:16384:4096"), "route_to_str %s", str);
+}
+
+static void test_validate(void)
+{
+    ae_snapshot_t s;
+    device_snapshot(&s);
+    char e[200];
+    T(ae_validate_exp(&s.exp, e, sizeof e) == 0, "device snapshot passes MPI checks: %s", e);
+    T(ae_sanity_exp(&s.exp, e, sizeof e) == 0, "sanity ok");
+    ISP_EXPOSURE_ATTR_S x = s.exp;
+    x.stAuto.stAGainRange.u32Min = 1000;
+    T(ae_validate_exp(&x, e, sizeof e) != 0 && strstr(e, "0x400"), "AGain min < 0x400 (%s)", e);
+    x = s.exp; x.stAuto.u32ExpValue = 0;
+    T(ae_validate_exp(&x, e, sizeof e) != 0, "u32ExpValue 0");
+    x = s.exp; x.stAuto.au8Weight[3][4] = 16;
+    T(ae_validate_exp(&x, e, sizeof e) != 0 && strstr(e, "[3][4]"), "weight > 15 (%s)", e);
+    x = s.exp; x.stAuto.stExpTimeRange.u32Min = 50000;
+    T(ae_validate_exp(&x, e, sizeof e) != 0, "exp min > max");
+    x = s.exp; x.stAuto.enAEMode = 2;
+    T(ae_validate_exp(&x, e, sizeof e) != 0, "ae mode 2");
+    x = s.exp; x.u8AERunInterval = 0;
+    T(ae_validate_exp(&x, e, sizeof e) != 0, "run interval 0");
+    x = s.exp; x.stAuto.stSubflicker.u8LumaDiff = 101;
+    T(ae_validate_exp(&x, e, sizeof e) != 0, "lumadiff 101");
+    x = s.exp; x.stAuto.u32GainThreshold = 1023;
+    T(ae_validate_exp(&x, e, sizeof e) != 0, "gain threshold");
+    /* garbage (e.g. misaligned struct) must trip the sanity check */
+    memset(&x, 0x5a, sizeof x);
+    T(ae_sanity_exp(&x, e, sizeof e) != 0, "garbage detected");
+}
+
+static void test_target(void)
+{
+    ae_snapshot_t s;
+    device_snapshot(&s);
+    ae_cfg_t c;
+    ae_target_t t;
+    char e[256];
+    cfg_defaults(&c);
+    T(ae_build_target(&c, &s, 2500, 16890, &t, e, sizeof e) == 0, "default target: %s", e);
+    T(t.exp_max == 30060 && t.exp_eff == 30000 && t.exp_max_req == 40000, "af caps 40ms to 3 periods + 2 lines at 25fps fixfps (%u/%u)", t.exp_max, t.exp_eff);
+    T(t.ag_max == 31744 && t.dg_max == 4096 && t.idg_max == 2048, "gains");
+    T(t.sg_max == 31u * 4 * 2 * 1024, "sysgain auto = product (%u)", t.sg_max);
+    T(t.route_ctl && t.route.u32TotalNum == 5 && t.route.astRouteExNode[1].u32IntTime == 30060, "auto route uses the programmed max");
+    T((t.mask & TF_EXP_MIN) == 0 && (t.mask & TF_COMP) == 0 && (t.mask & TF_EVBIAS) == 0 && (t.mask & TF_AF_MODE) == 0, "keep fields not controlled");
+    T((t.mask & TF_EXP_MAX) && (t.mask & TF_REX_VALID) && t.rex_valid == 1 && (t.mask & TF_AE_MODE) && t.ae_mode == 1, "controlled fields");
+    T(t.gain_th == 31744000, "fixfps keeps robcat gain threshold");
+
+    ISP_EXPOSURE_ATTR_S x = s.exp;
+    ae_apply_exp(&x, &t);
+    T(ae_exp_diff(&x, &t, NULL, 0) == 0, "apply -> no diff");
+    T(ae_exp_diff(&s.exp, &t, e, sizeof e) > 0 && strstr(e, "exp_max_us 10000->30060"), "diff text: %s", e);
+    T(x.stAuto.u8Compensation == 36 && x.stAuto.u16EVBias == 1024 && x.stAuto.u8Speed == 64 && !memcmp(x.stAuto.au8Weight, s.exp.stAuto.au8Weight, 255),
+      "uncontrolled fields untouched");
+    T(x.stAuto.stExpTimeRange.u32Min == 30 && x.stAuto.stAntiflicker.enMode == ISP_ANTIFLICKER_AUTO_MODE, "keep values untouched");
+    x.stAuto.u8Compensation = 29;  /* robcat ISO thread */
+    T(ae_exp_diff(&x, &t, NULL, 0) == 0, "comp change is not a diff");
+    x.stAuto.stExpTimeRange.u32Max = 10000;  /* robcat day param */
+    T(ae_exp_diff(&x, &t, NULL, 0) == 1, "exp max revert is a diff");
+
+    c.antiflicker_en = 0;
+    T(ae_build_target(&c, &s, 2500, 16890, &t, e, sizeof e) == 0 && t.exp_max == 40000 && t.af_en == 0, "af off -> 40ms");
+    c.antiflicker_en = 1;
+    c.ae_mode = AEM_SLOW;
+    T(ae_build_target(&c, &s, 2500, 16890, &t, e, sizeof e) == 0, "slow target %s", e);
+    T(t.exp_max == 80060 && t.exp_eff == 80000 && t.ae_mode == AE_MODE_SLOW_SHUTTER && t.gain_th == 32768, "slowshutter %u %u %u", t.exp_max, t.ae_mode, t.gain_th);
+    c.ae_mode = AEM_FIXFPS;
+    c.route_mode = RM_SDK;
+    T(ae_build_target(&c, &s, 2500, 16890, &t, e, sizeof e) == 0 && !t.route_ctl && (t.mask & TF_REX_VALID) && t.rex_valid == 0, "sdk route");
+    c.route_mode = RM_KEEP;
+    T(ae_build_target(&c, &s, 2500, 16890, &t, e, sizeof e) == 0 && !t.route_ctl && !(t.mask & TF_REX_VALID), "keep route");
+    c.route_mode = RM_CUSTOM;
+    strcpy(c.route, "30:1024:1024:1024;20000:1024:1024:1024;20000:8192:1024:1024");
+    T(ae_build_target(&c, &s, 2500, 16890, &t, e, sizeof e) == 0 && t.route_ctl && t.route.u32TotalNum == 3, "custom route %s", e);
+    strcpy(c.route, "30:1024:1024:1024;20000:8192:1024:1024");
+    T(ae_build_target(&c, &s, 2500, 16890, &t, e, sizeof e) != 0 && strstr(e, "illegal"), "custom route invalid rejected: %s", e);
+    cfg_defaults(&c);
+    c.again_max = CFG_KEEP; c.dgain_max = CFG_KEEP; c.ispdgain_max = CFG_KEEP; c.sysgain_max = CFG_KEEP;
+    T(ae_build_target(&c, &s, 2500, 16890, &t, e, sizeof e) == 0 && t.ag_max == 31744 && t.dg_max == 128000 && !(t.mask & TF_AG_MAX), "keep gains");
+    cfg_defaults(&c);
+    c.exp_min_us = 35000;
+    T(ae_build_target(&c, &s, 2500, 16890, &t, e, sizeof e) != 0, "exp_min above effective max rejected: %s", e);
+    cfg_defaults(&c);
+    s.exp.stAuto.stAGainRange.u32Min = 2048;
+    c.again_max = 1024;
+    T(ae_build_target(&c, &s, 2500, 16890, &t, e, sizeof e) != 0, "again_max below robcat min rejected");
+    device_snapshot(&s);
+
+    /* restore target puts robcat values back */
+    cfg_defaults(&c);
+    ae_build_target(&c, &s, 2500, 16890, &t, e, sizeof e);
+    x = s.exp;
+    ae_apply_exp(&x, &t);
+    ae_target_t rt;
+    ae_target_restore(&s, t.mask, 1, &rt);
+    ae_apply_exp(&x, &rt);
+    T(!memcmp(&x, &s.exp, sizeof x), "restore round trip is byte exact");
+    T(!ae_route_diff(&rt.route, &s.rex), "restore route = factory");
+}
+
+static void test_config(void)
+{
+    ae_cfg_t c;
+    char e[200], v[600];
+    cfg_defaults(&c);
+    T(cfg_set(&c, "exp_max_us", "50000", e, sizeof e) == 0 && c.exp_max_us == 50000, "set int");
+    T(cfg_set(&c, "exp_max_us", "keep", e, sizeof e) == 0 && c.exp_max_us == CFG_KEEP, "keep");
+    T(cfg_set(&c, "sysgain_max", "auto", e, sizeof e) == 0 && c.sysgain_max == CFG_AUTO, "auto");
+    T(cfg_set(&c, "speed", "auto", e, sizeof e) != 0, "auto not allowed for speed");
+    T(cfg_set(&c, "ae_mode", "slowshutter", e, sizeof e) == 0 && c.ae_mode == AEM_SLOW, "enum");
+    T(cfg_set(&c, "ae_mode", "bogus", e, sizeof e) != 0, "bad enum");
+    T(cfg_set(&c, "again_max", "100", e, sizeof e) != 0 && strstr(e, "range"), "range check (%s)", e);
+    T(cfg_set(&c, "ispdgain_max", "300000", e, sizeof e) != 0, "ispdgain max 0x40000");
+    T(cfg_set(&c, "nosuch", "1", e, sizeof e) != 0, "unknown key");
+    T(cfg_set(&c, "http_token", "a\"b", e, sizeof e) != 0, "quote rejected in string");
+    T(cfg_set(&c, "route_mode", "custom", e, sizeof e) == 0, "route custom");
+    c.route[0] = 0;
+    T(cfg_validate(&c, e, sizeof e) != 0, "custom without route invalid");
+    cfg_defaults(&c);
+    c.exp_min_us = 50000;
+    T(cfg_validate(&c, e, sizeof e) != 0, "min >= max invalid");
+    cfg_defaults(&c);
+    cfg_set(&c, "exp_max_us", "35000", e, sizeof e);
+    cfg_set(&c, "antiflicker_mode", "normal", e, sizeof e);
+    cfg_set(&c, "http_token", "s3cret", e, sizeof e);
+    char path[] = "/tmp/aetuner_ut.conf";
+    T(cfg_save(&c, path) == 0, "save");
+    ae_cfg_t d;
+    cfg_defaults(&d);
+    T(cfg_load(&d, path, e, sizeof e) == 0, "load %s", e);
+    T(d.exp_max_us == 35000 && d.antiflicker_mode == 0 && !strcmp(d.http_token, "s3cret") && d.sysgain_max == CFG_AUTO, "roundtrip");
+    cfg_get_text(&d, "exp_min_us", v, sizeof v);
+    T(!strcmp(v, "keep"), "get_text keep");
+    sbuf_t b;
+    sb_init(&b);
+    cfg_to_json(&d, &b);
+    T(b.p && strstr(b.p, "\"exp_max_us\":35000") && strstr(b.p, "\"http_token\":\"***\"") && strstr(b.p, "\"ae_mode\":\"fixfps\""), "json %s", b.p);
+    sb_free(&b);
+    FILE *f = fopen(path, "w");
+    fputs("# c\nexp_max_us = 20000\n\nbogus_line\n", f);
+    fclose(f);
+    T(cfg_load(&d, path, e, sizeof e) < 0 && strstr(e, ":4:"), "parse error with line no (%s)", e);
+    unlink(path);
+}
+
+static void test_snapshot(void)
+{
+    ae_snapshot_t s, l;
+    char e[200];
+    device_snapshot(&s);
+    s.taken_at = 1234567;
+    const char *p = "/tmp/aetuner_ut.orig";
+    T(ae_snapshot_save(&s, p, "test") == 0, "save snapshot");
+    T(ae_snapshot_load(&l, p, e, sizeof e) == 0, "load snapshot %s", e);
+    T(!memcmp(&l.exp, &s.exp, sizeof s.exp) && !memcmp(&l.rex, &s.rex, sizeof s.rex) && l.taken_at == 1234567, "exact roundtrip");
+    FILE *f = fopen(p, "w");
+    fputs("exp.raw=00\n", f);
+    fclose(f);
+    T(ae_snapshot_load(&l, p, e, sizeof e) != 0, "corrupt snapshot rejected");
+    unlink(p);
+}
+
+/* P0-3: a polluted live snapshot must not become robcat's baseline */
+static void test_history(void)
+{
+    ae_snapshot_t s, live, out, bl;
+    ae_cfg_t c;
+    ae_target_t t;
+    ae_history_t h, h2;
+    char e[400];
+    device_snapshot(&s);
+    cfg_defaults(&c);
+    c.antiflicker_en = 0;                               /* the 02_once af0 case */
+    T(ae_build_target(&c, &s, 2500, 16890, &t, e, sizeof e) == 0, "af0 target %s", e);
+    memset(&h, 0, sizeof h);
+    ae_hist_add(&h, &t, &s);
+    T(ae_hist_has(&h, TF_EXP_MAX, t.exp_max) && ae_hist_has(&h, TF_AF_EN, 0), "history has our writes");
+    T(!ae_hist_has(&h, TF_AE_MODE, t.ae_mode), "value equal to robcat's is not recorded (ae_mode %u)", t.ae_mode);
+    T(ae_hist_has_route(&h, &t.route) && !ae_hist_has_route(&h, &s.rex), "route history");
+
+    /* robcat's stale Set left our exp_max + antiflicker 0, robcat re-wrote the factory route */
+    live = s;
+    ae_apply_exp(&live.exp, &t);
+    live.exp.stAuto.u8Compensation = 29;                /* robcat ISO thread: genuine robcat value */
+    T(ae_resolve_baseline(&live, &s, &h, &out, e, sizeof e) == 5, "all 5 polluted fields corrected: %s", e);
+    T(out.exp.stAuto.stExpTimeRange.u32Max == 10000 && out.exp.stAuto.stAntiflicker.bEnable == 1, "baseline back to robcat (%u/%u)",
+      out.exp.stAuto.stExpTimeRange.u32Max, out.exp.stAuto.stAntiflicker.bEnable);
+    T(out.exp.stAuto.u8Compensation == 29, "robcat's own new value kept");
+    T(strstr(e, "exp_max_us 40000->10000") && strstr(e, "antiflicker_en 0->1"), "desc %s", e);
+    live.rex = t.route;
+    T(ae_resolve_baseline(&live, &s, &h, &out, e, sizeof e) == 6 && !ae_route_diff(&out.rex, &s.rex), "polluted route corrected: %s", e);
+    memset(&h2, 0, sizeof h2);
+    T(ae_resolve_baseline(&live, &s, &h2, &out, e, sizeof e) == 0, "no history: live accepted as is");
+    T(ae_resolve_baseline(&live, NULL, &h, &out, e, sizeof e) == 0, "no reference: live accepted");
+
+    /* tmpfs state round trip */
+    const char *p = "/tmp/aetuner_ut.state";
+    s.taken_at = 777;
+    T(ae_state_save(p, &s, &h) == 0, "state save");
+    memset(&bl, 0, sizeof bl);
+    T(ae_state_load(p, &bl, &h2, e, sizeof e) == 0, "state load %s", e);
+    T(bl.valid && !memcmp(&bl.exp, &s.exp, sizeof s.exp) && !memcmp(&bl.rex, &s.rex, sizeof s.rex) && bl.taken_at == 777, "baseline exact");
+    T(ae_hist_has(&h2, TF_EXP_MAX, t.exp_max) && ae_hist_has(&h2, TF_AF_EN, 0) && ae_hist_has_route(&h2, &t.route), "history survives");
+    T(!memcmp(&h, &h2, sizeof h), "history byte exact");
+    unlink(p);
+    T(ae_state_load(p, &bl, &h2, e, sizeof e) == 1, "missing state = 1");
+    FILE *f = fopen(p, "w");
+    fputs("version=1\nexp.raw=0011\n", f);
+    fclose(f);
+    T(ae_state_load(p, &bl, &h2, e, sizeof e) < 0, "corrupt state rejected (%s)", e);
+    unlink(p);
+
+    /* history is bounded */
+    memset(&h, 0, sizeof h);
+    for (HI_U32 v = 1; v <= 40; v++) { t.exp_max = 20000 + v; ae_hist_add(&h, &t, NULL); }
+    T(ae_hist_has(&h, TF_EXP_MAX, 20040) && !ae_hist_has(&h, TF_EXP_MAX, 20001), "oldest entries dropped");
+
+    /* optional ISO-class fields */
+    cfg_defaults(&c);
+    T(cfg_set(&c, "hist_ratio_slope", "160", e, sizeof e) == 0 && cfg_set(&c, "max_hist_offset", "24", e, sizeof e) == 0, "hist keys");
+    T(ae_build_target(&c, &s, 2500, 16890, &t, e, sizeof e) == 0 && (t.mask & TF_HIST_SLOPE) && (t.mask & TF_MAX_HIST_OFS) &&
+      t.hist_slope == 160 && t.max_hist_ofs == 24, "hist fields controlled");
+    ISP_EXPOSURE_ATTR_S x = s.exp;
+    ae_apply_exp(&x, &t);
+    T(x.stAuto.u16HistRatioSlope == 160 && x.stAuto.u8MaxHistOffset == 24, "hist fields applied");
+    cfg_defaults(&c);
+    T(c.hist_ratio_slope == CFG_KEEP && c.max_hist_offset == CFG_KEEP && c.hold_ms == 3000 && c.hold_max_ms == 15000, "1.1.0 defaults");
+    T(!strcmp(c.ctl_socket, "/mnt/ram/aetuner.sock") && !strcmp(c.state_file, "/mnt/ram/aetuner.state"), "socket/state defaults");
+    T(cfg_set(&c, "hold_ms", "0", e, sizeof e) == 0 && cfg_validate(&c, e, sizeof e) == 0, "hold_ms=0 allowed (tests)");
+}
+
+int main(int argc, char **argv)
+{
+    log_init(NULL, 0, 0);
+    test_proc(argc > 1 ? argv[1] : "tests/proc_umap_isp.txt");
+    test_af();
+    test_route();
+    test_validate();
+    test_target();
+    test_config();
+    test_snapshot();
+    test_history();
+    printf("unittest: %d checks, %d failed\n", g_n, g_f);
+    return g_f ? 1 : 0;
+}

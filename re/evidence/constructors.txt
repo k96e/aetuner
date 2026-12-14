@@ -1,0 +1,107 @@
+== lib_hiae
+ 0x00000001 (NEEDED)                     Shared library: [libdl.so.0]
+ 0x00000001 (NEEDED)                     Shared library: [libc.so.0]
+ 0x00000001 (NEEDED)                     Shared library: [ld-uClibc.so.0]
+ 0x0000000c (INIT)                       0x2650
+ 0x0000000d (FINI)                       0x1fa74
+ 0x00000019 (INIT_ARRAY)                 0x31f1c
+ 0x0000001b (INIT_ARRAYSZ)               4 (bytes)
+ 0x0000001a (FINI_ARRAY)                 0x31f20
+ 0x0000001c (FINI_ARRAYSZ)               4 (bytes)
+00002650 <_init>:
+    2650:	e1a0c00d 	mov	ip, sp
+    2654:	e92ddff0 	push	{r4, r5, r6, r7, r8, r9, sl, fp, ip, lr, pc}
+    2658:	e24cb004 	sub	fp, ip, #4
+    265c:	e91baff0 	ldmdb	fp, {r4, r5, r6, r7, r8, r9, sl, fp, sp, pc}
+== libisp
+ 0x00000001 (NEEDED)                     Shared library: [libdl.so.0]
+ 0x00000001 (NEEDED)                     Shared library: [libc.so.0]
+ 0x00000001 (NEEDED)                     Shared library: [ld-uClibc.so.0]
+ 0x0000000c (INIT)                       0x47f4
+ 0x0000000d (FINI)                       0x47b60
+ 0x00000019 (INIT_ARRAY)                 0x5df1c
+ 0x0000001b (INIT_ARRAYSZ)               4 (bytes)
+ 0x0000001a (FINI_ARRAY)                 0x5df20
+ 0x0000001c (FINI_ARRAYSZ)               4 (bytes)
+000047f4 <_init>:
+    47f4:	e1a0c00d 	mov	ip, sp
+    47f8:	e92ddff0 	push	{r4, r5, r6, r7, r8, r9, sl, fp, ip, lr, pc}
+    47fc:	e24cb004 	sub	fp, ip, #4
+    4800:	e91baff0 	ldmdb	fp, {r4, r5, r6, r7, r8, r9, sl, fp, sp, pc}
+== libmpi
+ 0x00000001 (NEEDED)                     Shared library: [libdl.so.0]
+ 0x00000001 (NEEDED)                     Shared library: [libc.so.0]
+ 0x00000001 (NEEDED)                     Shared library: [ld-uClibc.so.0]
+ 0x0000000c (INIT)                       0x828c
+ 0x0000000d (FINI)                       0x64040
+ 0x00000019 (INIT_ARRAY)                 0x7df1c
+ 0x0000001b (INIT_ARRAYSZ)               4 (bytes)
+ 0x0000001a (FINI_ARRAY)                 0x7df20
+ 0x0000001c (FINI_ARRAYSZ)               4 (bytes)
+0000828c <_init>:
+    828c:	e1a0c00d 	mov	ip, sp
+    8290:	e92ddff0 	push	{r4, r5, r6, r7, r8, r9, sl, fp, ip, lr, pc}
+    8294:	e24cb004 	sub	fp, ip, #4
+    8298:	e91baff0 	ldmdb	fp, {r4, r5, r6, r7, r8, r9, sl, fp, sp, pc}
+== lib_hidefog
+ 0x00000001 (NEEDED)                     Shared library: [libdl.so.0]
+ 0x00000001 (NEEDED)                     Shared library: [libc.so.0]
+ 0x00000001 (NEEDED)                     Shared library: [ld-uClibc.so.0]
+ 0x0000000c (INIT)                       0xb70
+ 0x0000000d (FINI)                       0x5bec
+ 0x00000019 (INIT_ARRAY)                 0x16f1c
+ 0x0000001b (INIT_ARRAYSZ)               4 (bytes)
+ 0x0000001a (FINI_ARRAY)                 0x16f20
+ 0x0000001c (FINI_ARRAYSZ)               4 (bytes)
+00000b70 <_init>:
+ b70:	e1a0c00d 	mov	ip, sp
+ b74:	e92ddff0 	push	{r4, r5, r6, r7, r8, r9, sl, fp, ip, lr, pc}
+ b78:	e24cb004 	sub	fp, ip, #4
+ b7c:	e91baff0 	ldmdb	fp, {r4, r5, r6, r7, r8, r9, sl, fp, sp, pc}
+== libVoiceEngine
+ 0x00000001 (NEEDED)                     Shared library: [libm.so.0]
+ 0x00000001 (NEEDED)                     Shared library: [libdl.so.0]
+ 0x00000001 (NEEDED)                     Shared library: [libc.so.0]
+ 0x00000001 (NEEDED)                     Shared library: [ld-uClibc.so.0]
+ 0x0000000c (INIT)                       0x11d4
+ 0x0000000d (FINI)                       0x77ec
+ 0x00000019 (INIT_ARRAY)                 0x17ed4
+ 0x0000001b (INIT_ARRAYSZ)               4 (bytes)
+ 0x0000001a (FINI_ARRAY)                 0x17ed8
+ 0x0000001c (FINI_ARRAYSZ)               4 (bytes)
+000011d4 <_init>:
+    11d4:	e1a0c00d 	mov	ip, sp
+    11d8:	e92ddff0 	push	{r4, r5, r6, r7, r8, r9, sl, fp, ip, lr, pc}
+    11dc:	e24cb004 	sub	fp, ip, #4
+    11e0:	e91baff0 	ldmdb	fp, {r4, r5, r6, r7, r8, r9, sl, fp, sp, pc}
+== libupvqe
+ 0x00000001 (NEEDED)                     Shared library: [libm.so.0]
+ 0x00000001 (NEEDED)                     Shared library: [libdl.so.0]
+ 0x00000001 (NEEDED)                     Shared library: [libc.so.0]
+ 0x00000001 (NEEDED)                     Shared library: [ld-uClibc.so.0]
+ 0x0000000c (INIT)                       0xdfc
+ 0x0000000d (FINI)                       0x43cc
+ 0x00000019 (INIT_ARRAY)                 0x14f14
+ 0x0000001b (INIT_ARRAYSZ)               4 (bytes)
+ 0x0000001a (FINI_ARRAY)                 0x14f18
+ 0x0000001c (FINI_ARRAYSZ)               4 (bytes)
+00000dfc <_init>:
+ dfc:	e1a0c00d 	mov	ip, sp
+ e00:	e92ddff0 	push	{r4, r5, r6, r7, r8, r9, sl, fp, ip, lr, pc}
+ e04:	e24cb004 	sub	fp, ip, #4
+ e08:	e91baff0 	ldmdb	fp, {r4, r5, r6, r7, r8, r9, sl, fp, sp, pc}
+== libdnvqe
+ 0x00000001 (NEEDED)                     Shared library: [libdl.so.0]
+ 0x00000001 (NEEDED)                     Shared library: [libc.so.0]
+ 0x00000001 (NEEDED)                     Shared library: [ld-uClibc.so.0]
+ 0x0000000c (INIT)                       0xbf4
+ 0x0000000d (FINI)                       0x2e30
+ 0x00000019 (INIT_ARRAY)                 0x13f1c
+ 0x0000001b (INIT_ARRAYSZ)               4 (bytes)
+ 0x0000001a (FINI_ARRAY)                 0x13f20
+ 0x0000001c (FINI_ARRAYSZ)               4 (bytes)
+00000bf4 <_init>:
+ bf4:	e1a0c00d 	mov	ip, sp
+ bf8:	e92ddff0 	push	{r4, r5, r6, r7, r8, r9, sl, fp, ip, lr, pc}
+ bfc:	e24cb004 	sub	fp, ip, #4
+ c00:	e91baff0 	ldmdb	fp, {r4, r5, r6, r7, r8, r9, sl, fp, sp, pc}

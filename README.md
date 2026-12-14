@@ -1,0 +1,179 @@
+# aetuner：IMX385 曝光覆盖程序（方案 A）
+
+适用设备：优络 F3-T-S / UD-6231FWA-E（Hi3516AV200，SDK Hi3519V101 V1.0.4.0，robcat v3.6.8NF）。
+
+aetuner 是一个常驻进程。它通过设备上的海思 MPI 库，从 robcat 之外的第二个进程调用 `HI_MPI_ISP_Get/SetExposureAttr` 和 `Get/SetAERouteAttrEx`：放宽快门上限（10ms 放到 30 或 40ms，慢快门下可到 80ms），改用“快门优先”的曝光路线，并持续盯住 robcat，一旦 robcat 把参数改回去就重新写入。
+
+**交付内容**：`bin/` 下 3 个 ARM uClibc 二进制、现场测试包 `onsite/`、离线 ABI 校验 `ABI_CHECK.md`、robcat 分析 `ROBCAT_ANALYSIS.md`、源码、测试和工具链脚本。
+
+## 0. 1.1.0 相对 1.0.0 的改动（对应 `TEST_REPORT_1.0.0.md`）
+
+| 报告编号 | 现场现象 | 根因 | 1.1.0 的处理 |
+|---|---|---|---|
+| P0-1 | `exp_max=30000` 加抗闪，实际只用到 19982µs（675 行） | AE 库先把上限**向下取整到整行**（30000µs → 1013 行），再按 `k = floor(行数·f/L500)` 向下取整到半周期。1013 行比 3 个 10ms（1013.4 行）少一点，于是 k=2 | 写入 **k×10ms + 2 行**，按 Query 的 `u32LinesPer500ms`（设备上是 16890）换算：40000 → **30060**µs → 1015 行 → AE 实际用 29988µs。启动或改参约 4 秒后用 Query 的实际路线**核对生效值**，`/api/status` 的 `exp_limit_ok`、`effective_exp_max_us` 显示结果，不符时写 WARN 日志。custom 路线里正好落在整周期上的节点会在 `note` 里警告 |
+| P0-2 | `--once`、restore、退出时的单次写入被 robcat 改回 | robcat 的 ISO 线程先 Get，aetuner 再 Set，robcat 最后把旧副本 Set 回去（stale-struct Set） | 所有“最后一次写入”（`--once`、`--once --restore`、SIGTERM 退出恢复）都改成**写入后持续校验**：每 200ms 读一次，被改回就重写，连续 `hold_ms`（3 秒）一致才算成功，最长 `hold_max_ms`（15 秒）。常驻进程里的 `/api/restore` 和 `enable=0` 在主循环里异步守护（HTTP 不阻塞），`/api/status` 的 `guard_active` 显示进度。每次 Set 后 `hold_ms` 内轮询间隔降到 200ms |
+| P0-3 | 被污染的现场值被当成了 robcat 基线；`antiflicker 0` 一直没被“学”回来 | 1.0.0 启动时直接拿现场值做基线，学习 robcat 新值时也只和上一次写入比较 | 新增 tmpfs 状态文件 `state_file`（`/mnt/ram/aetuner.state`，本次开机有效），保存**基线**和 aetuner **写过的所有值**。启动时，现场值如果是 aetuner 写过的、又和基线不同，就用基线（没有状态文件时用 `orig_file`）纠正，并写日志。运行中只学习 aetuner 从未写过的值。`--once --restore` 优先用状态文件里的基线 |
+| P0-4 | 设备上 `lo` 没有启用，`aetuner --http` 卡住 | 客户端只连 127.0.0.1，且没有超时 | 常驻进程额外监听 AF_UNIX 控制套接字 `ctl_socket`（`/mnt/ram/aetuner.sock`），`--http` 优先走它；连不上时依次尝试 `http_bind`、已启用网卡的地址、lo（仅当 lo 已启用），每次连接 2 秒超时。**脚本不会去启用 lo** |
+| 次要 | aeprobe 的 “proc AnFlick == bEnable” 失败 | /proc 里标题为 AnFlick 的那一列实际打印的是 `enAEMode` | 改为与 `enAEMode` 比较，且只记 WARN。aeprobe 编译时加 `-DAE_MPI_READONLY`，二进制里**不引用任何 Set 符号**（`readelf --dyn-syms` 可验证） |
+| 次要 | 打开后画面变暗 | robcat ISO 线程按 ISO 档位调 `u8Compensation`、`u16HistRatioSlope`、`u8MaxHistOffset`（ROBCAT_ANALYSIS §5） | 文档说明；新增可选键 `hist_ratio_slope`、`max_hist_offset`（默认 keep） |
+
+## 1. 快速上手
+
+| 二进制 | 用途 |
+|---|---|
+| `bin/aetuner` | 正式版。包含 mpi、vreg、mock 三种后端，默认使用 mpi |
+| `bin/aeprobe` | 只读探针：只调用 Get 和 Query，用只读方式映射 VirtReg，并交叉比对 MPI、VirtReg 和 /proc 三方数据 |
+| `bin/aetuner-mock` | 只包含 mock 后端，不链接任何海思库（NEEDED 只有 libc.so.0），用于 qemu 测试和现场演练 |
+
+上设备的步骤见 **`onsite/ONSITE_TEST.md`**，顺序是 fetch → 01 → 02 → 03 → 04；出问题时执行 99 回滚。
+
+```sh
+aetuner [-c /app/config/aetuner.conf] [-p 8899] [--backend mpi|vreg|mock] [--once [--restore]] [--dry-run]
+        [--set key=value]... [--no-wait] [-l logfile] [-v] [--print-config] [--http METHOD PATH [BODY]]
+```
+
+退出码：0 成功；1 运行时错误（Set 失败或回读不一致）；2 后端或 ISP 不可用；3 配置错误；4 ABI 自检失败；5 已经有实例在运行。
+
+## 2. 工作流程（规格 5.1）
+
+1. 解析参数和配置。配置文件不存在时使用默认值。用 `fcntl` 锁住 `/mnt/ram/aetuner.lock`，保证单实例。
+2. 打开后端（mpi 后端会先检查 `/dev/isp_dev` 和 `/dev/mem`），然后**等待 ISP 就绪**：`/proc/umap/isp` 的 IntCnt 在增长，并且 Get 能成功，最多等 `isp_ready_timeout_s`（120 秒）。
+3. 常驻模式下再等 `settle_delay_s`（10 秒）。
+4. **基线**：Get 读取 ExposureAttr、AERouteAttrEx 和 AERouteAttr，做 ABI 自检（必须通过 MPI 的全部校验，数值也要合理）。然后读取 tmpfs 状态文件 `state_file`（基线 + aetuner 本次开机写过的值）和 `orig_file`：现场值里凡是 aetuner 写过、又与参考基线（优先状态文件，否则 `orig_file`）不同的字段，都换回参考值（P0-3）。没有历史记录时沿用 1.0.0 的判断：现场值恰好等于目标值，就用 `orig_file`。`orig_file` 不存在时写入解析后的基线，**已存在时不覆盖**。
+5. 生成目标，然后按 **Get → 只改受控字段 → 预检 → 记入历史 → Set → 回读校验** 的顺序写入。先写路线，再写 ExposureAttr，这样 `bAERouteExValid=1` 时一定指向我们的路线。
+6. 每 `watch_interval_ms` 毫秒执行一次 Get 并比对**受控字段**；每次 Set 之后的 `hold_ms` 内改为每 200ms 一次。不一致就重写，`overwrite_count` 加 1，日志里记下“robcat 改成了什么”；只有 aetuner **从未写过**的值才会被记为 robcat 的新基线。连续失败 5 次后暂停接管，可以用 `POST /api/enable?on=1` 恢复。
+7. 收到 SIGTERM 或 SIGINT 时，如果 `restore_on_exit=1`，把**我们改过的字段**写回 robcat 的值，并保持校验 `hold_ms`，被 robcat 的旧副本改回就重写，然后退出。**不调用任何 Exit 函数**。SIGHUP 会重新读取配置。
+8. 抗闪开启时，应用约 4 秒后用 Query 的实际路线核对 AE 真正用到的快门上限（`exp_limit_ok`）。
+
+## 3. 受控参数（配置文件和 API 共用）
+
+完整注释见 `conf/aetuner.conf`。`keep` 表示不碰 robcat 的值。
+
+| 键 | 对应字段 | 默认值 | 说明 |
+|---|---|---|---|
+| `enable` | — | 1 | 0 表示写回快照并停止接管 |
+| `exp_min_us` / `exp_max_us` | `stExpTimeRange.u32Min/Max`（µs） | keep / 40000 | 抗闪开启时取 k 个 1/(2f) 再加 2 行（40000 → 30060，AE 实际 29988）；固定帧率时还要小于一帧（见第 6 节） |
+| `again_max` / `dgain_max` / `ispdgain_max` | `st{A,D,ISPD}GainRange.u32Max` | 31744 / 4096 / 2048 | 1024 表示 1 倍 |
+| `sysgain_max` | `stSysGainRange.u32Max` | auto | auto 取三项上限的乘积 |
+| `ae_mode` | `enAEMode` | fixfps | `slowshutter` 时快门上限取 `slow_exp_max_us`（80000），`u32GainThreshold` 取 `slow_gain_threshold`（32768） |
+| `antiflicker_en` / `_freq` / `_mode` | `stAntiflicker.*` | 1 / 50 / **keep** | robcat 用的是 `enMode=1`（AUTO），规格写的默认值是 normal。为了只做必要的改动，这里保持原值 |
+| `compensation` / `ev_bias` / `speed` / `tolerance` / `strategy` | `u8Compensation` 等 | keep | **robcat 会以 40ms 周期动态调整 compensation 和 ev_bias**，不建议控制 |
+| `hist_ratio_slope` / `max_hist_offset` | `u16HistRatioSlope` / `u8MaxHistOffset` | keep | robcat 按 ISO 档位修改（ROBCAT_ANALYSIS §5）。恢复时只写一次，不做保持校验 |
+| `hold_ms` / `hold_max_ms` | — | 3000 / 15000 | 写入后持续校验的时长和上限（P0-2）。`hold_ms=0` 只写一次就退出，03 用它模拟 robcat 的单次改回 |
+| `state_file` | — | `/mnt/ram/aetuner.state` | 本次开机的基线和写入历史（P0-3），只写 tmpfs |
+| `ctl_socket` | — | `/mnt/ram/aetuner.sock` | 本机控制套接字，lo 未启用时 `--http` 也能用（P0-4）；留空表示不监听 |
+| `mock_race` | — | 0 | 仅 mock：接下来 N 次 Set 会被模拟的 robcat 旧副本改回 |
+| `route_mode` | — | auto | `auto`：快门优先的 5 节点路线；`sdk`：`bAERouteExValid=0`；`custom`：配合 `route=t:ag:dg:idg;...`；`keep`：不动路线 |
+| `watch_interval_ms` / `settle_delay_s` / `restore_on_exit` | — | 1000 / 10 / 1 | |
+| `http_port` / `http_token` / `http_bind` | — | 8899 / 空 / 0.0.0.0 | 设置了 token 后，所有 `/api/*` 请求都要带 `token=` 参数或 `X-Token` 请求头 |
+| `orig_file` / `log_file` | — | `/app/config/aetuner.orig` / 空 | 安装版的 log_file 是 `/mnt/ram/aetuner.log`，大小限制 256KB，超过后轮转到 `.1` |
+| `fps_cap` | — | 1 | 固定帧率加抗闪时，把上限收敛到一帧之内 |
+
+自动路线（`ae_route_auto`）如下。连续两个相同的节点会合并，光圈字段照抄 robcat 路线的值。
+
+```
+node0: exp_min,      1x,        1x,        1x
+node1: exp_max_eff,  1x,        1x,        1x
+node2: exp_max_eff,  again_max, 1x,        1x
+node3: exp_max_eff,  again_max, dgain_max, 1x
+node4: exp_max_eff,  again_max, dgain_max, ispdgain_max
+```
+
+每次 Set 之前都会完整复刻 `SetExposureAttr` 和 `ISP_RouteExCheck` 的校验规则（见 ABI_CHECK §5），不合规的目标会被拒绝（API 返回 400）。
+
+## 4. HTTP API（端口 8899，返回 JSON，带 `Access-Control-Allow-Origin: *`）
+
+| 方法与路径 | 作用 |
+|---|---|
+| `GET /` | 内嵌单页：实时状态每秒刷新，滑块调参，有“应用 / 应用并保存 / 恢复出厂 / 重新接管”按钮 |
+| `GET /api/status` | 调用 Query：`exp_time_us`、`lines`、`again`、`dgain`、`ispdgain`、`sysgain`（1024 表示 1 倍）、`sysgain_x`、`iso`、`ave_lum`、`hist_error`、`exposure_is_max`、`fps`、`lines_per_500ms`；另外有 `range_max_us`（写入的上限）、`exp_eff_us`（按 AE 取整规则算出的实际上限）、`effective_exp_max_us`（Query 实际路线里的最大快门）、`exp_limit_ok`（1 一致，0 不一致，-1 尚未核对）、`exp_limit_msg`、`guard_active`、`hold_rewrites`、`enforcing`、`overwrite_count`、`last_overwrite_ts`、`last_overwrite`、`uptime_s`、`backend`、`set_count`、`set_fail`、`target`（含 `note`，例如抗闪取整的说明） |
+| `GET /api/config` | 当前配置、目标、目标错误信息 |
+| `POST /api/config` | 部分更新：先校验（包括目标生成和 MPI 等效校验）再立即应用；`persist=0` 表示只应用不保存。非法参数返回 400，不做任何改动 |
+| `GET /api/raw` | Get 回来的完整结构体（Exp、RouteEx、Route、Query） |
+| `GET /api/orig` | robcat 快照（当前恢复基线） |
+| `POST /api/restore` | 写回快照，并设置 `enable=0`；`persist=1` 时同时保存配置。之后在后台守护 `hold_ms`，`guard_active` 变成 0 表示稳定 |
+| `POST /api/enable?on=1` | 重新开始接管（`on=0` 等同于 restore） |
+
+```sh
+curl http://192.168.1.138:8899/api/status
+curl -X POST http://192.168.1.138:8899/api/config -d 'exp_max_us=40000&antiflicker_en=0&persist=0'
+curl -X POST http://192.168.1.138:8899/api/restore
+/app/bin/aetuner --http GET /api/status        # 设备本机调用，走 /mnt/ram/aetuner.sock，不依赖 lo、wget、curl
+```
+
+## 5. 后端
+
+| 后端 | 实现 | 用途 |
+|---|---|---|
+| `mpi`（默认） | 只调用 7 个允许的函数（`src/be_mpi.c`）。离线证明了它们在别的进程里可用，调用闭包里没有任何 Init/Exit（ABI_CHECK §3、§4） | 主方案 |
+| `vreg` | 用和 libisp 相同的 `ioctl(VREG_DRV_GETADDR)` 查 VirtReg 物理地址，并与 `/proc/media-mem` 中的 `VirtReg0/1` **交叉核对，必须一致**；然后 mmap `/dev/mem`（`O_SYNC`、`MAP_SHARED`）。**只写值有变化的受控字段**，编码方式和写入顺序与 MPI 相同（路线：清更新标志 → 写入 → 置标志）。不碰 ISP 硬件寄存器（权重表） | MPI 不可用时的备选。aeprobe 的只读模式也用它交叉校验 MPI |
+| `mock` | 内存模拟，初始值取自设备快照。`tick()` 模拟 robcat：每 `mock_revert_s` 秒执行一次 SetDayParam；每 3 秒改一次 comp 和 EVBias，模拟 ISO 线程；`mock_race=N` 时模拟 N 次 stale-struct Set。Query 按设备的取整规则（L500=16890，先取整行再取整半周期，fixfps 最多 VMAX−2 行）模拟 AE 结果，能复现 1.0.0 现场的 19982µs。环境变量 `AETUNER_MOCK_STATE=<文件>` 可让多个进程共享同一个模拟 ISP（仅测试用） | qemu 测试和现场演练 |
+
+## 6. 已知事实与限制（务必阅读）
+
+- **抗闪与 40ms**：AE 库先把快门上限向下取整到整行，再向下取整到 1/(2f) 的整数倍（ABI_CHECK §9）。25fps 时帧长 1351 行，传感器最多只能曝光 1349 行，凑不满 4 个 10ms（1351.2 行）。所以 **`antiflicker_en=1` 时实际上限是 30ms**：aetuner 写入 30060µs，AE 用 1013 行 = 29988µs，比 10ms 减少约 9.5dB 增益。要达到规格里“Line 约 1349、增益降约 4 倍”，需要：
+  - `antiflicker_en=0`：50Hz 交流灯光下，如果快门不是 10ms 的整数倍，可能出现横纹；40ms 时约等于 4 个周期，影响很小；
+  - 或者 `ae_mode=slowshutter`：降帧，快门可到 40 / 50 / ... / 80ms。
+
+  `02_once.sh af0` 专门测试 40ms。
+- **ld-uClibc 不支持 RPATH/RUNPATH**（编译时没开 `LDSO_RUNPATH`）。所以海思库的 NEEDED 写成了绝对路径 `/app/lib/...`，见 ABI_CHECK §8。RUNPATH=/app/lib 仍然保留。
+- **读-改-写的竞争（现场已证实，P0-2）**：robcat 的 ISO 线程每 40ms 检查一次，ISO 档位变化时执行 Get→改→Set。它 Get 之后、Set 之前 aetuner 写入的值，会被它的旧副本整体覆盖。1.0.0 的 diag2 里，restore 写入后就被这样改回，留下“曝光是 aetuner 的、路线是出厂的”混合状态。1.1.0 的应对是写入后保持校验（`hold_ms`）、常驻进程在 Set 后加密轮询，以及基于写入历史的基线纠正。反过来，robcat 被 aetuner 覆盖的字段（comp 等）不在受控范围内，它下一轮会自己写回；恢复时这些动态字段只写一次，不和 robcat 抢。
+- **夜间模式**：`Sony385_SetNightParam` 把 SysGain 上限设成 445888、ISPDGain 上限设成 1024。aetuner 默认会把这两项改成自己的值；如果希望夜间保留 robcat 的设置，把对应键设成 `keep`。
+- vreg 后端读不到权重表和直方图（它们在 ISP 硬件寄存器里），`ave_lum` 为 0。
+- **待现场确认（离线无法验证）**：
+  1. `/dev/isp_dev` 的 `ISP_DEV_SET_FD` 由第二个进程调用时，内核侧是否有副作用。按 SDK 惯例只是绑定 fd 的私有数据，01 的探针会验证；
+  2. 慢快门降帧是否稳定；
+  3. 24 小时稳定性。离线浸泡测试见第 8 节。
+- **开机后第一次启动**：tmpfs 状态文件在重启后消失，此时基线来自现场值，`orig_file` 只用于 1.0.0 的“现场值等于目标值”判断。重启后 robcat 会重新初始化 ISP，所以现场值就是 robcat 的值。
+
+## 7. 构建
+
+**工具链**：没有找到 `arm-hisiv500-linux`（SDK 包和 GitHub 上都没有），按规格 6.1 的替代方案处理。uClibc 的 kconfig 和 make 属于外部代码，在本环境里不允许执行，所以采用以下组合，全部可以复现：
+
+| 组成 | 来源 |
+|---|---|
+| 编译器 | Ubuntu 24.04 的 `gcc-arm-linux-gnueabi`（gcc 13.2，binutils 2.42） |
+| 头文件 | uClibc **v0.9.33.2** 源码（GitHub `kraj/uClibc` 镜像，tag `v0.9.33.2`）。按其 `install_headers` 规则只**复制头文件**（`toolchain/mksysroot.sh`，用 unifdef 去掉 `_LIBC` 块和 `*_hidden_proto` 行）。`bits/uClibc_config.h` 是手写的（`toolchain/uClibc_config.h`），对照设备 libc 导出的符号重建：NPTL+TLS、LFS、IPv6、SSP、无 locale、关闭 `GETC_MACRO/PUTC_MACRO`（FILE 结构对调用方不透明）、无 fortify |
+| 启动代码 | 手写的 `toolchain/crt1.S`，对应 uClibc ARM `crt1.S` 的 MMU 路径：`__uClibc_main(main, argc, argv, NULL, NULL, rtld_fini, stack_end)`。可执行文件的 init_array 由 ld-uClibc 的 `_dl_app_init_array` 负责执行 |
+| 链接 | `-nostdlib -Wl,-nostdlib`，**只链接设备上的真实库**（`rootfs/lib`、`rootfs/app/lib`），所以每个未定义符号都在设备库里有定义；libgcc.a 静态链接；`-fno-stack-protector -fno-pie -no-pie` |
+
+已在 qemu-arm 上用设备的 ld-uClibc 和 libc 验证：构造函数、信号、stat、errno、浮点 printf、退出码都正常。
+
+```sh
+mkdir rootfs && tar -xf device_files.tar -C rootfs          # 设备文件（sysroot）
+git clone https://github.com/kraj/uClibc ext/uClibc && (cd ext/uClibc && git checkout v0.9.33.2)
+apt install gcc-arm-linux-gnueabi qemu-user unifdef patchelf busybox
+sh toolchain/mksysroot.sh            # 路径写在脚本开头，按需修改
+make                                 # → build/ 和 bin/（已 strip）
+make test ROOTFS=<qemu 根目录>        # 单元测试 + qemu 集成测试
+make abicheck SDK_INC=<Hi3519V101 mpp/include>
+busybox sh tests/onsite_selftest.sh . rootfs
+sh tests/onsite_flow.sh . rootfs 3     # 02/03 现场脚本的离线全流程（mock + 伪造 robcat/554/proc，约 5 分钟）
+```
+
+使用 hisiv500 工具链时，直接 `make CC=arm-hisiv500-linux-gcc STRIP=arm-hisiv500-linux-strip` 即可。sysroot 相关参数都在 `toolchain/armuc-gcc` 包装脚本里，不在 Makefile 里。但 `MPILIBS` 用到的 `toolchain/sysroot/linkabs`（绝对路径 SONAME 的链接用副本）仍需先用 `mksysroot.sh` 生成。
+
+## 8. 离线测试结果（1.1.0）
+
+| 测试 | 结果 |
+|---|---|
+| `build/ae_unittest`（qemu） | **136/136 通过**。在 1.0.0 的基础上新增：AE 抗闪取整规则（含 0.95 周期阈值；30000µs 在 L500=16890 下只有 20000µs，与现场一致）、新的 `ae_af_quantize`（30060 / 40060 / 33393 / 80060，以及 10–90ms 每 1ms 的往返）、写入历史（只记录与 robcat 不同的值、容量上限）、基线纠正（5 个被污染的字段加路线）、状态文件往返（逐字节一致）、缺失和损坏的状态文件、可选的 hist 字段、新配置项的默认值 |
+| `tests/qemu_integration.py` | **106/106 通过**。新增：mock 按设备规则取整（实际 29988µs）、`exp_limit_ok` 生效校验、P0-1 回归（30000µs 的路线节点会被标出，mock 给出 19982µs）、tmpfs 状态文件内容、常驻进程中 robcat 旧副本 Set 被重写且**不会被学成基线**、`/api/restore` 的异步守护、退出恢复顶住 2 次旧副本 Set、`--once` 顶住 2 次、`--once --restore` 顶住 1 次（多进程共享 mock ISP，再用新进程 `--dry-run` 验证没有差异）、被污染的现场值由状态文件纠正（删掉 `orig_file` 证明用的是状态文件）、`--http` 只走 AF_UNIX 套接字、套接字缺失时回退 TCP、无人监听时退出码 2 且不卡住、退出时删除套接字 |
+| `tests/onsite_selftest.sh`（busybox sh） | 通过：proc 提取函数；04 安装、重复安装、99 回滚（app_start.sh 逐字节还原，两条路径都验证）；所有脚本语法检查 |
+| `tests/onsite_flow.sh`（新增） | 通过：在宿主机上用 qemu 里的 aetuner-mock、伪造的 robcat PID、554 端口和递增的 IntCnt，完整跑通 02 和 03。API 全部经由控制套接字；A 阶段 `exp_limit_ok=1`；C 阶段检测到改回；`/api/restore` 守护结束；退出恢复校验通过；套接字已删除 |
+| 浸泡测试 | 60 秒：TCP 和 AF_UNIX 共 15.5 万次请求，0 错误；robcat 改回 63 次，旧副本 Set 29 次；RSS +32kB；退出码 0，退出恢复完成 |
+| ABI | 与 1.0.0 相同（65 项断言），结构体没有变化。aeprobe 的动态符号里没有任何 Set |
+
+## 9. 目录
+
+```
+bin/        aetuner aeprobe aetuner-mock（ARM，uClibc，已 strip）
+conf/       aetuner.conf
+onsite/     ONSITE_TEST.md fetch.sh common.sh 01_probe.sh 02_once.sh 03_daemon.sh 04_install.sh 99_rollback.sh collect.sh
+src/        ae_abi.h abi_expect.h aetuner.c aeprobe.c ae_logic.[ch] be_mpi.c be_vreg.c be_mock.c vreg_map.[ch] config.[ch] http.[ch] isp_proc.[ch] util.[ch] webui.h backends.c backend.h
+tests/      unittest.c qemu_integration.py onsite_selftest.sh onsite_flow.sh abi_sdkcheck.c proc_umap_isp.txt
+toolchain/  armuc-gcc crt1.S uClibc_config.h mksysroot.sh
+re/         逆向脚本 + evidence/（反汇编片段、字段映射、调用图、robcat 比对、robcat ISO 查找表）
+tools/      交接包里的现场工具（tn.py recv.py vreg_dump.sh snap.sh onvif.py），未改动
+MD5SUMS.device  fetch.sh 使用的下载清单；SHA256SUMS 是发布包的校验和
+```

@@ -1,0 +1,51 @@
+HI_MPI_ISP_GetExposureAttr:
+  internal: []
+  external: ['IO_READ16', 'IO_READ32', 'IO_READ8', '__stack_chk_fail', 'close', 'fprintf', 'ioctl', 'open', 'perror']
+HI_MPI_ISP_SetExposureAttr:
+  internal: []
+  external: ['IO_READ16', 'IO_READ32', 'IO_READ8', 'IO_WRITE16', 'IO_WRITE32', 'IO_WRITE8', '__stack_chk_fail', 'close', 'fprintf', 'ioctl', 'open', 'perror', 'printf', 'puts']
+HI_MPI_ISP_GetAERouteAttr:
+  internal: []
+  external: ['IO_READ16', 'IO_READ32', '__stack_chk_fail', 'close', 'fprintf', 'ioctl', 'memset', 'open', 'perror']
+HI_MPI_ISP_SetAERouteAttr:
+  internal: []
+  external: ['IO_READ32', 'IO_WRITE16', 'IO_WRITE32', 'ISP_RouteCheck', '__stack_chk_fail', 'close', 'fprintf', 'ioctl', 'open', 'perror']
+HI_MPI_ISP_GetAERouteAttrEx:
+  internal: []
+  external: ['IO_READ16', 'IO_READ32', '__stack_chk_fail', 'close', 'fprintf', 'ioctl', 'memset', 'open', 'perror']
+HI_MPI_ISP_SetAERouteAttrEx:
+  internal: []
+  external: ['IO_READ32', 'IO_WRITE16', 'IO_WRITE32', 'IO_WRITE8', 'ISP_RouteExCheck', '__stack_chk_fail', 'close', 'fprintf', 'ioctl', 'open', 'perror']
+HI_MPI_ISP_QueryExposureInfo:
+  internal: ['__aeabi_idiv0', '__aeabi_uldivmod', '__udivmoddi4']
+  external: ['IO_READ16', 'IO_READ32', 'IO_READ8', '__stack_chk_fail', 'close', 'fprintf', 'ioctl', 'open', 'perror', 'raise']
+ISP_RouteCheck:
+  internal: []
+  external: ['IO_READ16', 'IO_READ8', 'printf', 'puts']
+ISP_RouteExCheck:
+  internal: []
+  external: ['IO_READ16', 'IO_READ8', 'printf', 'puts']
+IO_READ8:
+  internal: []
+  external: ['IO_READ32']
+IO_READ16:
+  internal: []
+  external: ['IO_READ32']
+IO_READ32:
+  internal: []
+  external: ['VReg_GetAddrOffset', 'VReg_GetVirtAddr']
+IO_WRITE8:
+  internal: []
+  external: ['IO_READ32', 'IO_WRITE32']
+IO_WRITE16:
+  internal: []
+  external: ['IO_READ32', 'IO_WRITE32']
+IO_WRITE32:
+  internal: []
+  external: ['VReg_GetAddrOffset', 'VReg_GetVirtAddr']
+VReg_GetVirtAddr:
+  internal: []
+  external: ['HI_MPI_SYS_Mmap', 'ioctl', 'open', 'perror']
+HI_MPI_SYS_Mmap:
+  internal: []
+  external: ['mmap', 'open', 'perror', 'printf']

@@ -1,0 +1,150 @@
+00046f70 <VReg_GetVirtAddr>:
+   46f70:	ldr	r3, [pc, #540]	@ 47194 <VReg_GetVirtAddr+0x224>
+   46f74:	ldr	r2, [pc, #540]	@ 47198 <VReg_GetVirtAddr+0x228>
+   46f78:	add	r3, pc, r3
+   46f7c:	strd	r4, [sp, #-20]!	@ 0xffffffec
+   46f80:	strd	r6, [sp, #8]
+   46f84:	str	lr, [sp, #16]
+   46f88:	mov	r6, r0
+   46f8c:	ldr	r5, [r3, r2]
+   46f90:	sub	sp, sp, #20
+   46f94:	lsr	r7, r0, #16
+   46f98:	ldr	r3, [r5]
+   46f9c:	lsl	r7, r7, #16
+   46fa0:	cmp	r3, #0
+   46fa4:	blt	470dc <VReg_GetVirtAddr+0x16c>
+   46fa8:	add	r2, r7, #-301989888	@ 0xee000000
+   46fac:	movw	r3, #65534	@ 0xfffe
+   46fb0:	movt	r3, #6
+   46fb4:	add	r1, r2, #13107200	@ 0xc80000
+   46fb8:	cmp	r1, r3
+   46fbc:	bls	47048 <VReg_GetVirtAddr+0xd8>
+   46fc0:	add	r2, r2, #12058624	@ 0xb80000
+   46fc4:	cmp	r2, r3
+   46fc8:	bls	47078 <VReg_GetVirtAddr+0x108>
+   46fcc:	cmp	r7, #2424832	@ 0x250000
+   46fd0:	beq	47164 <VReg_GetVirtAddr+0x1f4>
+   46fd4:	bhi	470a8 <VReg_GetVirtAddr+0x138>
+   46fd8:	cmp	r7, #2097152	@ 0x200000
+   46fdc:	beq	470c0 <VReg_GetVirtAddr+0x150>
+   46fe0:	cmp	r7, #2162688	@ 0x210000
+   46fe4:	bne	470b8 <VReg_GetVirtAddr+0x148>
+   46fe8:	ldr	r3, [pc, #428]	@ 4719c <VReg_GetVirtAddr+0x22c>
+   46fec:	add	r3, pc, r3
+   46ff0:	ldr	r0, [r3, #28]
+   46ff4:	cmp	r0, #0
+   46ff8:	addeq	r4, r3, #24
+   46ffc:	bne	47034 <VReg_GetVirtAddr+0xc4>
+   47000:	ldr	r0, [r5]
+   47004:	movw	r1, #18851	@ 0x49a3
+   47008:	movt	r1, #49168	@ 0xc010
+   4700c:	str	r7, [sp, #4]
+   47010:	mov	r2, sp
+   47014:	bl	4878 <ioctl@plt>
+   47018:	cmp	r0, #0
+   4701c:	bne	470b8 <VReg_GetVirtAddr+0x148>
+   47020:	ldr	r0, [sp, #8]
+   47024:	mov	r1, #65536	@ 0x10000
+   47028:	str	r0, [r4]
+   4702c:	bl	4f44 <HI_MPI_SYS_Mmap@plt>
+   47030:	str	r0, [r4, #4]
+   47034:	add	sp, sp, #20
+   47038:	ldrd	r4, [sp]
+   4703c:	ldrd	r6, [sp, #8]
+   47040:	add	sp, sp, #16
+   47044:	pop	{pc}		@ (ldr pc, [sp], #4)
+   47048:	ldr	r3, [pc, #336]	@ 471a0 <VReg_GetVirtAddr+0x230>
+   4704c:	add	r3, pc, r3
+   47050:	ldr	r0, [r3, #4]
+   47054:	cmp	r0, #0
+   47058:	bne	47034 <VReg_GetVirtAddr+0xc4>
+   4705c:	mov	r0, #0
+   47060:	movt	r0, #4408	@ 0x1138
+   47064:	str	r0, [r3]
+   47068:	movw	r1, #65535	@ 0xffff
+   4706c:	movt	r1, #6
+   47070:	mov	r4, r3
+   47074:	b	4702c <VReg_GetVirtAddr+0xbc>
+   47078:	ldr	r3, [pc, #292]	@ 471a4 <VReg_GetVirtAddr+0x234>
+   4707c:	add	r3, pc, r3
+   47080:	ldr	r0, [r3, #12]
+   47084:	cmp	r0, #0
+   47088:	bne	47034 <VReg_GetVirtAddr+0xc4>
+   4708c:	mov	r4, r3
+   47090:	mov	r0, #0
+   47094:	movt	r0, #4424	@ 0x1148
+   47098:	str	r0, [r4, #8]!
+   4709c:	movw	r1, #65535	@ 0xffff
+   470a0:	movt	r1, #6
+   470a4:	b	4702c <VReg_GetVirtAddr+0xbc>
+   470a8:	cmp	r7, #2490368	@ 0x260000
+   470ac:	beq	4717c <VReg_GetVirtAddr+0x20c>
+   470b0:	cmp	r7, #2555904	@ 0x270000
+   470b4:	beq	4710c <VReg_GetVirtAddr+0x19c>
+   470b8:	mov	r0, #0
+   470bc:	b	47034 <VReg_GetVirtAddr+0xc4>
+   470c0:	ldr	r3, [pc, #224]	@ 471a8 <VReg_GetVirtAddr+0x238>
+   470c4:	add	r3, pc, r3
+   470c8:	ldr	r0, [r3, #20]
+   470cc:	cmp	r0, #0
+   470d0:	addeq	r4, r3, #16
+   470d4:	beq	47000 <VReg_GetVirtAddr+0x90>
+   470d8:	b	47034 <VReg_GetVirtAddr+0xc4>
+   470dc:	ldr	r0, [pc, #200]	@ 471ac <VReg_GetVirtAddr+0x23c>
+   470e0:	mov	r1, #0
+   470e4:	add	r0, pc, r0
+   470e8:	bl	5040 <open@plt>
+   470ec:	str	r0, [r5]
+   470f0:	cmp	r0, #0
+   470f4:	bge	46fa8 <VReg_GetVirtAddr+0x38>
+   470f8:	ldr	r0, [pc, #176]	@ 471b0 <VReg_GetVirtAddr+0x240>
+   470fc:	add	r0, pc, r0
+   47100:	bl	4a34 <perror@plt>
+   47104:	mov	r0, #0
+   47108:	b	47034 <VReg_GetVirtAddr+0xc4>
+   4710c:	ubfx	r4, r6, #12, #4
+   47110:	ldr	r3, [pc, #156]	@ 471b4 <VReg_GetVirtAddr+0x244>
+   47114:	add	r4, r4, #36	@ 0x24
+   47118:	add	r3, pc, r3
+   4711c:	add	r4, r3, r4, lsl #3
+   47120:	ldr	r0, [r4, #4]
+   47124:	cmp	r0, #0
+   47128:	bne	47034 <VReg_GetVirtAddr+0xc4>
+   4712c:	bic	r6, r6, #4080	@ 0xff0
+   47130:	movw	r1, #18851	@ 0x49a3
+   47134:	movt	r1, #49168	@ 0xc010
+   47138:	bic	r6, r6, #15
+   4713c:	mov	r2, sp
+   47140:	ldr	r0, [r5]
+   47144:	str	r6, [sp, #4]
+   47148:	bl	4878 <ioctl@plt>
+   4714c:	cmp	r0, #0
+   47150:	bne	470b8 <VReg_GetVirtAddr+0x148>
+   47154:	ldr	r0, [sp, #8]
+   47158:	mov	r1, #4096	@ 0x1000
+   4715c:	str	r0, [r4]
+   47160:	b	4702c <VReg_GetVirtAddr+0xbc>
+   47164:	ubfx	r4, r6, #12, #4
+   47168:	ldr	r3, [pc, #72]	@ 471b8 <VReg_GetVirtAddr+0x248>
+   4716c:	add	r4, r4, #4
+   47170:	add	r3, pc, r3
+   47174:	add	r4, r3, r4, lsl #3
+   47178:	b	47120 <VReg_GetVirtAddr+0x1b0>
+   4717c:	ubfx	r4, r6, #12, #4
+   47180:	ldr	r3, [pc, #52]	@ 471bc <VReg_GetVirtAddr+0x24c>
+   47184:	add	r4, r4, #20
+   47188:	add	r3, pc, r3
+   4718c:	add	r4, r3, r4, lsl #3
+   47190:	b	47120 <VReg_GetVirtAddr+0x1b0>
+   47194:	.word	0x00017080
+   47198:	.word	0x00000354
+   4719c:	.word	0x00022858
+   471a0:	.word	0x000227f8
+   471a4:	.word	0x000227c8
+   471a8:	.word	0x00022780
+   471ac:	.word	0x00000a94
+   471b0:	.word	0x00000a8c
+   471b4:	.word	0x0002272c
+   471b8:	.word	0x000226d4
+   471bc:	.word	0x000226bc
+

@@ -1,0 +1,441 @@
+0001e4e4 <ISP_RouteExCheck>:
+   1e4e4:	add	r0, r0, #592	@ 0x250
+   1e4e8:	strd	r4, [sp, #-36]!	@ 0xffffffdc
+   1e4ec:	lsl	r4, r0, #12
+   1e4f0:	mov	r5, r1
+   1e4f4:	str	lr, [sp, #32]
+   1e4f8:	add	r0, r4, #372	@ 0x174
+   1e4fc:	strd	r6, [sp, #8]
+   1e500:	strd	r8, [sp, #16]
+   1e504:	strd	sl, [sp, #24]
+   1e508:	add	r0, r0, #2
+   1e50c:	sub	sp, sp, #52	@ 0x34
+   1e510:	bl	2674 <IO_READ16@plt>
+   1e514:	and	r3, r0, #3
+   1e518:	add	r0, r4, #1344	@ 0x540
+   1e51c:	str	r3, [sp]
+   1e520:	add	r0, r0, #12
+   1e524:	bl	2d34 <IO_READ8@plt>
+   1e528:	ldr	lr, [r5]
+   1e52c:	and	r3, r0, #1
+   1e530:	str	r3, [sp, #24]
+   1e534:	cmp	lr, #16
+   1e538:	bhi	1eb28 <ISP_RouteExCheck+0x644>
+   1e53c:	cmp	lr, #0
+   1e540:	moveq	r0, lr
+   1e544:	beq	1e6d0 <ISP_RouteExCheck+0x1ec>
+   1e548:	lsl	ip, lr, #5
+   1e54c:	movw	r0, #65535	@ 0xffff
+   1e550:	movt	r0, #63	@ 0x3f
+   1e554:	sub	ip, ip, lr, lsl #3
+   1e558:	mov	r7, lr
+   1e55c:	add	ip, r5, ip
+   1e560:	mov	fp, r5
+   1e564:	ldr	lr, [sp]
+   1e568:	mvn	r8, #0
+   1e56c:	mov	r9, #0
+   1e570:	mov	r1, r5
+   1e574:	b	1e600 <ISP_RouteExCheck+0x11c>
+   1e578:	cmp	r6, #0
+   1e57c:	beq	1e6ec <ISP_RouteExCheck+0x208>
+   1e580:	ldr	r3, [r1, #8]
+   1e584:	cmp	r3, #1024	@ 0x400
+   1e588:	bcc	1e704 <ISP_RouteExCheck+0x220>
+   1e58c:	cmp	r3, r0
+   1e590:	bhi	1e71c <ISP_RouteExCheck+0x238>
+   1e594:	ldr	r4, [r1, #12]
+   1e598:	cmp	r4, #1024	@ 0x400
+   1e59c:	bcc	1e734 <ISP_RouteExCheck+0x250>
+   1e5a0:	cmp	r4, r0
+   1e5a4:	bhi	1e74c <ISP_RouteExCheck+0x268>
+   1e5a8:	ldr	sl, [r1, #16]
+   1e5ac:	cmp	sl, #1024	@ 0x400
+   1e5b0:	bcc	1e764 <ISP_RouteExCheck+0x280>
+   1e5b4:	cmp	sl, #262144	@ 0x40000
+   1e5b8:	bhi	1e77c <ISP_RouteExCheck+0x298>
+   1e5bc:	umull	r4, r5, r4, r3
+   1e5c0:	umull	r2, r3, r4, sl
+   1e5c4:	mla	r3, sl, r5, r3
+   1e5c8:	lsr	r2, r2, #20
+   1e5cc:	orr	r2, r2, r3, lsl #12
+   1e5d0:	lsr	r3, r3, #20
+   1e5d4:	cmp	r3, r9
+   1e5d8:	cmpeq	r2, r8
+   1e5dc:	bhi	1e794 <ISP_RouteExCheck+0x2b0>
+   1e5e0:	umull	r4, r5, r2, r6
+   1e5e4:	mla	r5, r6, r3, r5
+   1e5e8:	cmp	r4, #0
+   1e5ec:	sbcs	r3, r5, #0
+   1e5f0:	blt	1eab0 <ISP_RouteExCheck+0x5cc>
+   1e5f4:	add	r1, r1, #24
+   1e5f8:	cmp	r1, ip
+   1e5fc:	beq	1e7ac <ISP_RouteExCheck+0x2c8>
+   1e600:	ldr	r6, [r1, #4]
+   1e604:	cmp	lr, #1
+   1e608:	bne	1e578 <ISP_RouteExCheck+0x94>
+   1e60c:	cmp	r6, #0
+   1e610:	beq	1e6ec <ISP_RouteExCheck+0x208>
+   1e614:	ldr	r3, [r1, #8]
+   1e618:	cmp	r3, #1024	@ 0x400
+   1e61c:	bcc	1e704 <ISP_RouteExCheck+0x220>
+   1e620:	cmp	r3, r0
+   1e624:	bhi	1e71c <ISP_RouteExCheck+0x238>
+   1e628:	ldr	r4, [r1, #12]
+   1e62c:	cmp	r4, #1024	@ 0x400
+   1e630:	bcc	1e734 <ISP_RouteExCheck+0x250>
+   1e634:	cmp	r4, r0
+   1e638:	bhi	1e74c <ISP_RouteExCheck+0x268>
+   1e63c:	ldr	sl, [r1, #16]
+   1e640:	cmp	sl, #1024	@ 0x400
+   1e644:	bcc	1e764 <ISP_RouteExCheck+0x280>
+   1e648:	cmp	sl, #262144	@ 0x40000
+   1e64c:	bhi	1e77c <ISP_RouteExCheck+0x298>
+   1e650:	ldr	r2, [r1, #20]
+   1e654:	cmp	r2, #10
+   1e658:	bhi	1ead0 <ISP_RouteExCheck+0x5ec>
+   1e65c:	ldr	r2, [sp, #24]
+   1e660:	cmp	r2, #0
+   1e664:	beq	1e678 <ISP_RouteExCheck+0x194>
+   1e668:	ldr	r2, [r1, #24]
+   1e66c:	sub	r2, r2, #1
+   1e670:	cmp	r2, #1024	@ 0x400
+   1e674:	bcs	1eb44 <ISP_RouteExCheck+0x660>
+   1e678:	umull	r4, r5, r4, r3
+   1e67c:	umull	r2, r3, r4, sl
+   1e680:	mla	r3, sl, r5, r3
+   1e684:	lsr	r2, r2, #20
+   1e688:	orr	r2, r2, r3, lsl #12
+   1e68c:	lsr	r3, r3, #20
+   1e690:	cmp	r3, r9
+   1e694:	cmpeq	r2, r8
+   1e698:	bhi	1e794 <ISP_RouteExCheck+0x2b0>
+   1e69c:	umull	r4, r5, r2, r6
+   1e6a0:	mla	r5, r6, r3, r5
+   1e6a4:	movw	r3, #65535	@ 0xffff
+   1e6a8:	movt	r3, #31
+   1e6ac:	cmp	r5, r3
+   1e6b0:	mvn	r2, #0
+   1e6b4:	cmpeq	r4, r2
+   1e6b8:	bls	1e5f4 <ISP_RouteExCheck+0x110>
+   1e6bc:	ldr	r0, [pc, #1208]	@ 1eb7c <ISP_RouteExCheck+0x698>
+   1e6c0:	add	r0, pc, r0
+   1e6c4:	bl	2854 <puts@plt>
+   1e6c8:	movw	r0, #32771	@ 0x8003
+   1e6cc:	movt	r0, #40988	@ 0xa01c
+   1e6d0:	add	sp, sp, #52	@ 0x34
+   1e6d4:	ldrd	r4, [sp]
+   1e6d8:	ldrd	r6, [sp, #8]
+   1e6dc:	ldrd	r8, [sp, #16]
+   1e6e0:	ldrd	sl, [sp, #24]
+   1e6e4:	add	sp, sp, #32
+   1e6e8:	pop	{pc}		@ (ldr pc, [sp], #4)
+   1e6ec:	ldr	r0, [pc, #1164]	@ 1eb80 <ISP_RouteExCheck+0x69c>
+   1e6f0:	add	r0, pc, r0
+   1e6f4:	bl	2854 <puts@plt>
+   1e6f8:	movw	r0, #32771	@ 0x8003
+   1e6fc:	movt	r0, #40988	@ 0xa01c
+   1e700:	b	1e6d0 <ISP_RouteExCheck+0x1ec>
+   1e704:	ldr	r0, [pc, #1144]	@ 1eb84 <ISP_RouteExCheck+0x6a0>
+   1e708:	add	r0, pc, r0
+   1e70c:	bl	2854 <puts@plt>
+   1e710:	movw	r0, #32771	@ 0x8003
+   1e714:	movt	r0, #40988	@ 0xa01c
+   1e718:	b	1e6d0 <ISP_RouteExCheck+0x1ec>
+   1e71c:	ldr	r0, [pc, #1124]	@ 1eb88 <ISP_RouteExCheck+0x6a4>
+   1e720:	add	r0, pc, r0
+   1e724:	bl	2854 <puts@plt>
+   1e728:	movw	r0, #32771	@ 0x8003
+   1e72c:	movt	r0, #40988	@ 0xa01c
+   1e730:	b	1e6d0 <ISP_RouteExCheck+0x1ec>
+   1e734:	ldr	r0, [pc, #1104]	@ 1eb8c <ISP_RouteExCheck+0x6a8>
+   1e738:	add	r0, pc, r0
+   1e73c:	bl	2854 <puts@plt>
+   1e740:	movw	r0, #32771	@ 0x8003
+   1e744:	movt	r0, #40988	@ 0xa01c
+   1e748:	b	1e6d0 <ISP_RouteExCheck+0x1ec>
+   1e74c:	ldr	r0, [pc, #1084]	@ 1eb90 <ISP_RouteExCheck+0x6ac>
+   1e750:	add	r0, pc, r0
+   1e754:	bl	2854 <puts@plt>
+   1e758:	movw	r0, #32771	@ 0x8003
+   1e75c:	movt	r0, #40988	@ 0xa01c
+   1e760:	b	1e6d0 <ISP_RouteExCheck+0x1ec>
+   1e764:	ldr	r0, [pc, #1064]	@ 1eb94 <ISP_RouteExCheck+0x6b0>
+   1e768:	add	r0, pc, r0
+   1e76c:	bl	2854 <puts@plt>
+   1e770:	movw	r0, #32771	@ 0x8003
+   1e774:	movt	r0, #40988	@ 0xa01c
+   1e778:	b	1e6d0 <ISP_RouteExCheck+0x1ec>
+   1e77c:	ldr	r0, [pc, #1044]	@ 1eb98 <ISP_RouteExCheck+0x6b4>
+   1e780:	add	r0, pc, r0
+   1e784:	bl	2854 <puts@plt>
+   1e788:	movw	r0, #32771	@ 0x8003
+   1e78c:	movt	r0, #40988	@ 0xa01c
+   1e790:	b	1e6d0 <ISP_RouteExCheck+0x1ec>
+   1e794:	ldr	r0, [pc, #1024]	@ 1eb9c <ISP_RouteExCheck+0x6b8>
+   1e798:	add	r0, pc, r0
+   1e79c:	bl	2854 <puts@plt>
+   1e7a0:	movw	r0, #32771	@ 0x8003
+   1e7a4:	movt	r0, #40988	@ 0xa01c
+   1e7a8:	b	1e6d0 <ISP_RouteExCheck+0x1ec>
+   1e7ac:	cmp	r7, #1
+   1e7b0:	mov	lr, r7
+   1e7b4:	beq	1eac8 <ISP_RouteExCheck+0x5e4>
+   1e7b8:	sub	r3, r7, #1
+   1e7bc:	str	r3, [sp, #28]
+   1e7c0:	mov	r3, #0
+   1e7c4:	str	r3, [sp, #4]
+   1e7c8:	b	1e8b4 <ISP_RouteExCheck+0x3d0>
+   1e7cc:	ldr	r3, [fp, #8]
+   1e7d0:	ldr	ip, [fp, #12]
+   1e7d4:	str	r3, [sp, #8]
+   1e7d8:	umull	r2, r3, ip, r3
+   1e7dc:	ldr	r4, [fp, #36]	@ 0x24
+   1e7e0:	ldr	lr, [fp, #32]
+   1e7e4:	mov	r6, r2
+   1e7e8:	ldr	r2, [fp, #16]
+   1e7ec:	mov	r7, r3
+   1e7f0:	umull	r8, r9, r4, lr
+   1e7f4:	ldr	r3, [fp, #40]	@ 0x28
+   1e7f8:	str	r4, [sp, #16]
+   1e7fc:	umull	r4, r5, r6, r2
+   1e800:	umull	r0, r1, r8, r3
+   1e804:	mla	r5, r2, r7, r5
+   1e808:	mla	r1, r3, r9, r1
+   1e80c:	ldr	r8, [fp, #4]
+   1e810:	lsr	r4, r4, #20
+   1e814:	orr	r4, r4, r5, lsl #12
+   1e818:	ldr	r9, [fp, #28]
+   1e81c:	lsr	r6, r0, #20
+   1e820:	lsr	r5, r5, #20
+   1e824:	orr	r6, r6, r1, lsl #12
+   1e828:	lsr	r7, r1, #20
+   1e82c:	umull	r0, r1, r4, r8
+   1e830:	mla	r1, r8, r5, r1
+   1e834:	umull	r4, r5, r6, r9
+   1e838:	mla	r5, r9, r7, r5
+   1e83c:	cmp	r1, r5
+   1e840:	cmpeq	r0, r4
+   1e844:	bhi	1eae8 <ISP_RouteExCheck+0x604>
+   1e848:	ldr	r6, [sp, #8]
+   1e84c:	subs	r8, r8, r9
+   1e850:	movne	r8, #1
+   1e854:	cmp	r6, lr
+   1e858:	ldr	lr, [sp, #16]
+   1e85c:	addne	r8, r8, #1
+   1e860:	uxtbne	r8, r8
+   1e864:	cmp	ip, lr
+   1e868:	addne	r8, r8, #1
+   1e86c:	uxtbne	r8, r8
+   1e870:	cmp	r2, r3
+   1e874:	addne	r8, r8, #1
+   1e878:	uxtbne	r8, r8
+   1e87c:	cmp	r1, r5
+   1e880:	cmpeq	r0, r4
+   1e884:	movne	r9, #1
+   1e888:	moveq	r9, #0
+   1e88c:	cmp	r8, #1
+   1e890:	movls	r8, #0
+   1e894:	andhi	r8, r9, #1
+   1e898:	cmp	r8, #0
+   1e89c:	bne	1eb08 <ISP_RouteExCheck+0x624>
+   1e8a0:	ldr	r3, [sp, #28]
+   1e8a4:	add	fp, fp, #24
+   1e8a8:	str	sl, [sp, #4]
+   1e8ac:	cmp	r3, sl
+   1e8b0:	beq	1eac8 <ISP_RouteExCheck+0x5e4>
+   1e8b4:	ldr	r3, [sp]
+   1e8b8:	cmp	r3, #1
+   1e8bc:	ldr	r3, [sp, #4]
+   1e8c0:	add	sl, r3, #1
+   1e8c4:	bne	1e7cc <ISP_RouteExCheck+0x2e8>
+   1e8c8:	ldr	r3, [fp, #12]
+   1e8cc:	ldr	r8, [fp, #8]
+   1e8d0:	ldr	r2, [fp, #36]	@ 0x24
+   1e8d4:	umull	r4, r5, r3, r8
+   1e8d8:	ldr	ip, [fp, #16]
+   1e8dc:	ldr	r9, [fp, #32]
+   1e8e0:	ldr	lr, [fp, #40]	@ 0x28
+   1e8e4:	umull	r0, r1, r4, ip
+   1e8e8:	str	r3, [sp, #40]	@ 0x28
+   1e8ec:	str	r2, [sp, #44]	@ 0x2c
+   1e8f0:	umull	r2, r3, r2, r9
+   1e8f4:	mla	r1, ip, r5, r1
+   1e8f8:	umull	r6, r7, r2, lr
+   1e8fc:	lsr	r2, r0, #20
+   1e900:	mla	r7, lr, r3, r7
+   1e904:	orr	r2, r2, r1, lsl #12
+   1e908:	lsr	r3, r1, #20
+   1e90c:	strd	r2, [sp, #8]
+   1e910:	lsr	r2, r6, #20
+   1e914:	lsr	r3, r7, #20
+   1e918:	orr	r2, r2, r7, lsl #12
+   1e91c:	strd	r2, [sp, #16]
+   1e920:	ldr	r3, [sp, #24]
+   1e924:	cmp	r3, #0
+   1e928:	beq	1ea30 <ISP_RouteExCheck+0x54c>
+   1e92c:	ldr	r3, [fp, #4]
+   1e930:	ldr	r0, [fp, #24]
+   1e934:	ldr	r6, [sp, #12]
+   1e938:	umull	r0, r1, r0, r3
+   1e93c:	ldr	r7, [sp, #8]
+   1e940:	mul	r6, r0, r6
+   1e944:	ldr	r2, [fp, #28]
+   1e948:	ldr	r4, [fp, #48]	@ 0x30
+   1e94c:	mla	r1, r7, r1, r6
+   1e950:	umull	r6, r7, r0, r7
+   1e954:	umull	r4, r5, r4, r2
+   1e958:	strd	r6, [sp, #8]
+   1e95c:	ldrd	r6, [sp, #16]
+   1e960:	mul	r0, r4, r7
+   1e964:	mla	r0, r6, r5, r0
+   1e968:	ldr	r6, [sp, #16]
+   1e96c:	umull	r4, r5, r6, r4
+   1e970:	ldr	r6, [sp, #12]
+   1e974:	add	r5, r0, r5
+   1e978:	add	r1, r1, r6
+   1e97c:	str	r1, [sp, #12]
+   1e980:	ldrd	r0, [sp, #8]
+   1e984:	cmp	r1, r5
+   1e988:	cmpeq	r0, r4
+   1e98c:	bhi	1eb5c <ISP_RouteExCheck+0x678>
+   1e990:	subs	r3, r3, r2
+   1e994:	ldr	r1, [sp, #44]	@ 0x2c
+   1e998:	movne	r3, #1
+   1e99c:	ldr	r2, [sp, #40]	@ 0x28
+   1e9a0:	cmp	r8, r9
+   1e9a4:	addne	r3, r3, #1
+   1e9a8:	uxtbne	r3, r3
+   1e9ac:	cmp	r2, r1
+   1e9b0:	ldr	r2, [sp, #24]
+   1e9b4:	addne	r3, r3, #1
+   1e9b8:	uxtbne	r3, r3
+   1e9bc:	cmp	ip, lr
+   1e9c0:	addne	r3, r3, #1
+   1e9c4:	uxtbne	r3, r3
+   1e9c8:	cmp	r2, #0
+   1e9cc:	beq	1ea9c <ISP_RouteExCheck+0x5b8>
+   1e9d0:	ldr	r1, [fp, #24]
+   1e9d4:	ldr	r2, [fp, #48]	@ 0x30
+   1e9d8:	cmp	r1, r2
+   1e9dc:	beq	1e9e8 <ISP_RouteExCheck+0x504>
+   1e9e0:	add	r3, r3, #1
+   1e9e4:	uxtb	r3, r3
+   1e9e8:	ldrd	r0, [sp, #8]
+   1e9ec:	cmp	r1, r5
+   1e9f0:	cmpeq	r0, r4
+   1e9f4:	movne	r2, #1
+   1e9f8:	moveq	r2, #0
+   1e9fc:	cmp	r3, #1
+   1ea00:	movls	r3, #0
+   1ea04:	andhi	r3, r2, #1
+   1ea08:	cmp	r3, #0
+   1ea0c:	beq	1e8a0 <ISP_RouteExCheck+0x3bc>
+   1ea10:	ldr	r0, [pc, #392]	@ 1eba0 <ISP_RouteExCheck+0x6bc>
+   1ea14:	mov	r2, sl
+   1ea18:	ldr	r1, [sp, #4]
+   1ea1c:	add	r0, pc, r0
+   1ea20:	bl	26ec <printf@plt>
+   1ea24:	movw	r0, #32771	@ 0x8003
+   1ea28:	movt	r0, #40988	@ 0xa01c
+   1ea2c:	b	1e6d0 <ISP_RouteExCheck+0x1ec>
+   1ea30:	ldr	r2, [sp]
+   1ea34:	ldr	r4, [fp, #20]
+   1ea38:	ldr	r6, [fp, #44]	@ 0x2c
+   1ea3c:	lsl	r4, r2, r4
+   1ea40:	ldr	r3, [fp, #4]
+   1ea44:	lsl	r6, r2, r6
+   1ea48:	ldr	r2, [fp, #28]
+   1ea4c:	asr	r1, r4, #31
+   1ea50:	umull	r4, r5, r4, r3
+   1ea54:	mla	r5, r3, r1, r5
+   1ea58:	asr	r1, r6, #31
+   1ea5c:	umull	r6, r7, r6, r2
+   1ea60:	mla	r1, r2, r1, r7
+   1ea64:	strd	r6, [sp, #32]
+   1ea68:	ldrd	r6, [sp, #8]
+   1ea6c:	str	r1, [sp, #36]	@ 0x24
+   1ea70:	mul	r1, r4, r7
+   1ea74:	mla	r1, r6, r5, r1
+   1ea78:	umull	r4, r5, r4, r6
+   1ea7c:	ldr	r0, [sp, #32]
+   1ea80:	strd	r4, [sp, #8]
+   1ea84:	ldrd	r4, [sp, #16]
+   1ea88:	ldr	r6, [sp, #36]	@ 0x24
+   1ea8c:	mul	r0, r0, r5
+   1ea90:	mla	r0, r4, r6, r0
+   1ea94:	ldr	r6, [sp, #32]
+   1ea98:	b	1e96c <ISP_RouteExCheck+0x488>
+   1ea9c:	ldr	r1, [fp, #20]
+   1eaa0:	ldr	r2, [fp, #44]	@ 0x2c
+   1eaa4:	cmp	r1, r2
+   1eaa8:	bne	1e9e0 <ISP_RouteExCheck+0x4fc>
+   1eaac:	b	1e9e8 <ISP_RouteExCheck+0x504>
+   1eab0:	ldr	r0, [pc, #236]	@ 1eba4 <ISP_RouteExCheck+0x6c0>
+   1eab4:	add	r0, pc, r0
+   1eab8:	bl	2854 <puts@plt>
+   1eabc:	movw	r0, #32771	@ 0x8003
+   1eac0:	movt	r0, #40988	@ 0xa01c
+   1eac4:	b	1e6d0 <ISP_RouteExCheck+0x1ec>
+   1eac8:	mov	r0, #0
+   1eacc:	b	1e6d0 <ISP_RouteExCheck+0x1ec>
+   1ead0:	ldr	r0, [pc, #208]	@ 1eba8 <ISP_RouteExCheck+0x6c4>
+   1ead4:	add	r0, pc, r0
+   1ead8:	bl	2854 <puts@plt>
+   1eadc:	movw	r0, #32771	@ 0x8003
+   1eae0:	movt	r0, #40988	@ 0xa01c
+   1eae4:	b	1e6d0 <ISP_RouteExCheck+0x1ec>
+   1eae8:	ldr	r0, [pc, #188]	@ 1ebac <ISP_RouteExCheck+0x6c8>
+   1eaec:	mov	r2, sl
+   1eaf0:	ldr	r1, [sp, #4]
+   1eaf4:	add	r0, pc, r0
+   1eaf8:	bl	26ec <printf@plt>
+   1eafc:	movw	r0, #32771	@ 0x8003
+   1eb00:	movt	r0, #40988	@ 0xa01c
+   1eb04:	b	1e6d0 <ISP_RouteExCheck+0x1ec>
+   1eb08:	ldr	r0, [pc, #160]	@ 1ebb0 <ISP_RouteExCheck+0x6cc>
+   1eb0c:	mov	r2, sl
+   1eb10:	ldr	r1, [sp, #4]
+   1eb14:	add	r0, pc, r0
+   1eb18:	bl	26ec <printf@plt>
+   1eb1c:	movw	r0, #32771	@ 0x8003
+   1eb20:	movt	r0, #40988	@ 0xa01c
+   1eb24:	b	1e6d0 <ISP_RouteExCheck+0x1ec>
+   1eb28:	ldr	r0, [pc, #132]	@ 1ebb4 <ISP_RouteExCheck+0x6d0>
+   1eb2c:	mov	r1, lr
+   1eb30:	add	r0, pc, r0
+   1eb34:	bl	26ec <printf@plt>
+   1eb38:	movw	r0, #32771	@ 0x8003
+   1eb3c:	movt	r0, #40988	@ 0xa01c
+   1eb40:	b	1e6d0 <ISP_RouteExCheck+0x1ec>
+   1eb44:	ldr	r0, [pc, #108]	@ 1ebb8 <ISP_RouteExCheck+0x6d4>
+   1eb48:	add	r0, pc, r0
+   1eb4c:	bl	2854 <puts@plt>
+   1eb50:	movw	r0, #32771	@ 0x8003
+   1eb54:	movt	r0, #40988	@ 0xa01c
+   1eb58:	b	1e6d0 <ISP_RouteExCheck+0x1ec>
+   1eb5c:	ldr	r0, [pc, #88]	@ 1ebbc <ISP_RouteExCheck+0x6d8>
+   1eb60:	mov	r2, sl
+   1eb64:	ldr	r1, [sp, #4]
+   1eb68:	add	r0, pc, r0
+   1eb6c:	bl	26ec <printf@plt>
+   1eb70:	movw	r0, #32771	@ 0x8003
+   1eb74:	movt	r0, #40988	@ 0xa01c
+   1eb78:	b	1e6d0 <ISP_RouteExCheck+0x1ec>
+   1eb7c:	.word	0x00002ff0
+   1eb80:	.word	0x00002d04
+   1eb84:	.word	0x00002d2c
+   1eb88:	.word	0x00002d54
+   1eb8c:	.word	0x00002d84
+   1eb90:	.word	0x00002dac
+   1eb94:	.word	0x00002ddc
+   1eb98:	.word	0x00002e08
+   1eb9c:	.word	0x00002ec4
+   1eba0:	.word	0x00002dac
+   1eba4:	.word	0x00002c6c
+   1eba8:	.word	0x00002afc
+   1ebac:	.word	0x00002c90
+   1ebb0:	.word	0x00002cb4
+   1ebb4:	.word	0x0000288c
+   1ebb8:	.word	0x00002ad8
+   1ebbc:	.word	0x00002c1c
+

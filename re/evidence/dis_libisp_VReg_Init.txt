@@ -1,0 +1,74 @@
+00046b6c <VReg_Init>:
+   46b6c:	strd	r4, [sp, #-20]!	@ 0xffffffec
+   46b70:	lsr	r5, r0, #16
+   46b74:	ldr	r2, [pc, #256]	@ 46c7c <VReg_Init+0x110>
+   46b78:	lsl	r5, r5, #16
+   46b7c:	str	lr, [sp, #16]
+   46b80:	cmp	r5, #2490368	@ 0x260000
+   46b84:	strd	r6, [sp, #8]
+   46b88:	add	r2, pc, r2
+   46b8c:	sub	sp, sp, #20
+   46b90:	beq	46c2c <VReg_Init+0xc0>
+   46b94:	cmp	r5, #2555904	@ 0x270000
+   46b98:	beq	46c2c <VReg_Init+0xc0>
+   46b9c:	cmp	r5, #2424832	@ 0x250000
+   46ba0:	movne	r3, r5
+   46ba4:	beq	46c2c <VReg_Init+0xc0>
+   46ba8:	cmp	r0, r3
+   46bac:	bne	46c74 <VReg_Init+0x108>
+   46bb0:	ldr	r3, [pc, #200]	@ 46c80 <VReg_Init+0x114>
+   46bb4:	mov	r6, r0
+   46bb8:	mov	r4, r1
+   46bbc:	ldr	r7, [r2, r3]
+   46bc0:	ldr	r0, [r7]
+   46bc4:	cmp	r0, #0
+   46bc8:	blt	46c44 <VReg_Init+0xd8>
+   46bcc:	cmp	r5, #2490368	@ 0x260000
+   46bd0:	beq	46c38 <VReg_Init+0xcc>
+   46bd4:	cmp	r5, #2555904	@ 0x270000
+   46bd8:	beq	46c38 <VReg_Init+0xcc>
+   46bdc:	cmp	r5, #2424832	@ 0x250000
+   46be0:	beq	46c38 <VReg_Init+0xcc>
+   46be4:	str	r5, [sp, #4]
+   46be8:	add	r3, r4, #4080	@ 0xff0
+   46bec:	add	r3, r3, #15
+   46bf0:	add	r2, sp, #16
+   46bf4:	bic	r3, r3, #4080	@ 0xff0
+   46bf8:	movw	r1, #18848	@ 0x49a0
+   46bfc:	movt	r1, #16400	@ 0x4010
+   46c00:	bic	r3, r3, #15
+   46c04:	str	r3, [r2, #-16]!
+   46c08:	bl	4878 <ioctl@plt>
+   46c0c:	adds	r0, r0, #0
+   46c10:	movne	r0, #1
+   46c14:	rsb	r0, r0, #0
+   46c18:	add	sp, sp, #20
+   46c1c:	ldrd	r4, [sp]
+   46c20:	ldrd	r6, [sp, #8]
+   46c24:	add	sp, sp, #16
+   46c28:	pop	{pc}		@ (ldr pc, [sp], #4)
+   46c2c:	bic	r3, r0, #4080	@ 0xff0
+   46c30:	bic	r3, r3, #15
+   46c34:	b	46ba8 <VReg_Init+0x3c>
+   46c38:	bic	r5, r6, #4080	@ 0xff0
+   46c3c:	bic	r5, r5, #15
+   46c40:	b	46be4 <VReg_Init+0x78>
+   46c44:	ldr	r0, [pc, #56]	@ 46c84 <VReg_Init+0x118>
+   46c48:	mov	r1, #0
+   46c4c:	add	r0, pc, r0
+   46c50:	bl	5040 <open@plt>
+   46c54:	str	r0, [r7]
+   46c58:	cmp	r0, #0
+   46c5c:	bge	46bcc <VReg_Init+0x60>
+   46c60:	ldr	r0, [pc, #32]	@ 46c88 <VReg_Init+0x11c>
+   46c64:	add	r0, pc, r0
+   46c68:	bl	4a34 <perror@plt>
+   46c6c:	mvn	r0, #0
+   46c70:	b	46c18 <VReg_Init+0xac>
+   46c74:	mvn	r0, #0
+   46c78:	b	46c18 <VReg_Init+0xac>
+   46c7c:	.word	0x00017470
+   46c80:	.word	0x00000354
+   46c84:	.word	0x00000f2c
+   46c88:	.word	0x00000f24
+

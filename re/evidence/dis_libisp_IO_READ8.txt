@@ -1,0 +1,31 @@
+00047424 <IO_READ8>:
+   47424:	str	r4, [sp, #-8]!
+   47428:	ands	r2, r0, #3
+   4742c:	str	lr, [sp, #4]
+   47430:	beq	4745c <IO_READ8+0x38>
+   47434:	cmp	r2, #1
+   47438:	beq	47488 <IO_READ8+0x64>
+   4743c:	cmp	r2, #2
+   47440:	beq	47470 <IO_READ8+0x4c>
+   47444:	sub	r0, r0, #3
+   47448:	bl	4ec0 <IO_READ32@plt>
+   4744c:	lsr	r0, r0, #24
+   47450:	ldr	r4, [sp]
+   47454:	add	sp, sp, #4
+   47458:	pop	{pc}		@ (ldr pc, [sp], #4)
+   4745c:	bl	4ec0 <IO_READ32@plt>
+   47460:	ldr	r4, [sp]
+   47464:	add	sp, sp, #4
+   47468:	uxtb	r0, r0
+   4746c:	pop	{pc}		@ (ldr pc, [sp], #4)
+   47470:	sub	r0, r0, #2
+   47474:	bl	4ec0 <IO_READ32@plt>
+   47478:	ldr	r4, [sp]
+   4747c:	add	sp, sp, #4
+   47480:	ubfx	r0, r0, #16, #8
+   47484:	pop	{pc}		@ (ldr pc, [sp], #4)
+   47488:	sub	r0, r0, #1
+   4748c:	bl	4ec0 <IO_READ32@plt>
+   47490:	ubfx	r0, r0, #8, #8
+   47494:	b	47450 <IO_READ8+0x2c>
+

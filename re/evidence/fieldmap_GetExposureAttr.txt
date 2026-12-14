@@ -1,0 +1,41 @@
+GET  V+0x001   u8  -> struct+0    (4)  @1ad38 and #1
+GET  V+0x156   u16 -> struct+12   (4)  @1ad4c and #1
+GET  V+0x3d4   u8  -> struct+16   (4)  @1ad68 and #1
+GET  V+0x198   u8  -> struct+8    (1)  @1ad8c 
+GET  V+0x010   u32 -> struct+52   (4)  @1ad98 
+GET  V+0x014   u32 -> struct+56   (4)  @1ada4 
+GET  V+0x018   u32 -> struct+60   (4)  @1adb0 
+GET  V+0x01c   u32 -> struct+64   (4)  @1adbc 
+GET  V+0x020   u32 -> struct+68   (4)  @1adc8 
+GET  V+0x024   u32 -> struct+72   (4)  @1add4 
+GET  V+0x028   u32 -> struct+76   (4)  @1ade0 
+GET  V+0x02c   u32 -> struct+80   (4)  @1adec 
+GET  V+0x030   u32 -> struct+84   (4)  @1adf8 
+GET  V+0x034   u32 -> struct+88   (4)  @1ae04 
+GET  V+0x038   u32 -> struct+92   (4)  @1ae10 
+GET  V+0x00b   u8  -> struct+96   (1)  @1ae1c 
+GET  V+0x52e   u16 -> struct+98   (2)  @1ae2c 
+GET  V+0x00c   u8  -> struct+100  (1)  @1ae38 
+GET  V+0x00d   u8  -> struct+101  (1)  @1ae44 
+GET  V+0x158   u16 -> struct+102  (2)  @1ae50 
+GET  V+0x15c   u16 -> struct+108  (2)  @1ae90 
+GET  V+0x15b   u8  -> struct+110  (1)  @1aea0 
+GET  V+0x009   u8  -> struct+116  (4)  @1aeb0 ubfx #4,#1
+GET  V+0x008   u8  -> struct+120  (1)  @1aebc 
+GET  V+0x19c   u8  -> struct+128  (4)  @1aeec and #1
+GET  V+0x19d   u8  -> struct+132  (1)  @1aef8 
+GET  V+0x03c   u16 -> struct+136  (2)  @1af04 
+GET  V+0x03e   u16 -> struct+138  (2)  @1af10 
+GET  V+0x000   u8  -> struct+140  (4)  @1af20 and #1
+GET  V+0x1c8   u32 -> struct+144  (4)  @1af2c 
+GET  V+0x526   u8  -> struct+148  (4)  @1af90 ands #3
+GET  V+0x527   u8  -> struct+152  (4)  @1afa8 and #1
+GET  V+0x706   u16 -> struct+156  (2)  @1afb8 
+GET  None      u16 -> struct+20   (4)  @1afcc ubfx #3,#1
+GET  None      u16 -> struct+24   (4)  @1afdc ubfx #9,#1
+GET  None      u16 -> struct+28   (4)  @1afec ubfx #10,#1
+GET  None      u16 -> struct+32   (4)  @1affc ubfx #11,#1
+GET  V+0x05c   u32 -> struct+36   (4)  @1b004 
+GET  V+0x060   u32 -> struct+40   (4)  @1b010 
+GET  V+0x064   u32 -> struct+44   (4)  @1b01c 
+GET  V+0x068   u32 -> struct+48   (4)  @1b028 

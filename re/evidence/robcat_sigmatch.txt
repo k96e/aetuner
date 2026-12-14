@@ -1,0 +1,7 @@
+HI_MPI_ISP_GetExposureAttr     lib@0x1ac48 len=368  -> robcat@0x39c320  identical-normalised=368/368 (100.0%)  8gram-votes=360
+HI_MPI_ISP_SetExposureAttr     lib@0x1a028 len=724  -> robcat@0x39b700  identical-normalised=724/724 (100.0%)  8gram-votes=716
+HI_MPI_ISP_GetAERouteAttrEx    lib@0x1ef94 len=217  -> robcat@0x39e1ec  identical-normalised=217/217 (100.0%)  8gram-votes=209
+HI_MPI_ISP_SetAERouteAttrEx    lib@0x1ebc0 len=226  -> robcat@0x39de18  identical-normalised=226/226 (100.0%)  8gram-votes=218
+HI_MPI_ISP_QueryExposureInfo   lib@0x1c5cc len=416  -> robcat@0x39c92c  identical-normalised=416/416 (100.0%)  8gram-votes=408
+ISP_RouteExCheck               lib@0x1e4e4 len=422  -> robcat@0x39d73c  identical-normalised=422/422 (100.0%)  8gram-votes=414
+AeExtRegsRead                  lib@0x4ae8 len=1473  -> robcat@0x386898  identical-normalised=1469/1473 (99.7%)  8gram-votes=971

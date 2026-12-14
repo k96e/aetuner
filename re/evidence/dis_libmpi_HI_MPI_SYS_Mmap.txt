@@ -1,0 +1,71 @@
+0000e7e0 <HI_MPI_SYS_Mmap>:
+    e7e0:	strd	r4, [sp, #-16]!
+    e7e4:	str	r6, [sp, #8]
+    e7e8:	mov	r5, r0
+    e7ec:	ldr	r6, [pc, #228]	@ e8d8 <HI_MPI_SYS_Mmap+0xf8>
+    e7f0:	mov	r4, r1
+    e7f4:	str	lr, [sp, #12]
+    e7f8:	sub	sp, sp, #8
+    e7fc:	add	r6, pc, r6
+    e800:	ldr	r3, [r6]
+    e804:	cmp	r3, #0
+    e808:	ble	e878 <HI_MPI_SYS_Mmap+0x98>
+    e80c:	cmp	r4, #0
+    e810:	beq	e8a8 <HI_MPI_SYS_Mmap+0xc8>
+    e814:	bic	ip, r5, #4080	@ 0xff0
+    e818:	sub	r1, r4, #1
+    e81c:	ldr	lr, [pc, #184]	@ e8dc <HI_MPI_SYS_Mmap+0xfc>
+    e820:	mov	r3, #1
+    e824:	bic	ip, ip, #15
+    e828:	mov	r2, #3
+    e82c:	add	lr, pc, lr
+    e830:	rsb	r4, ip, r5
+    e834:	add	r1, r1, r4
+    e838:	mov	r0, #0
+    e83c:	ldr	lr, [lr]
+    e840:	bic	r1, r1, #4080	@ 0xff0
+    e844:	bic	r1, r1, #15
+    e848:	str	ip, [sp, #4]
+    e84c:	add	r1, r1, #4096	@ 0x1000
+    e850:	str	lr, [sp]
+    e854:	bl	8568 <mmap@plt>
+    e858:	cmn	r0, #1
+    e85c:	addne	r0, r0, r4
+    e860:	beq	e8c4 <HI_MPI_SYS_Mmap+0xe4>
+    e864:	add	sp, sp, #8
+    e868:	ldrd	r4, [sp]
+    e86c:	ldr	r6, [sp, #8]
+    e870:	add	sp, sp, #12
+    e874:	pop	{pc}		@ (ldr pc, [sp], #4)
+    e878:	ldr	r0, [pc, #96]	@ e8e0 <HI_MPI_SYS_Mmap+0x100>
+    e87c:	movw	r1, #4098	@ 0x1002
+    e880:	add	r0, pc, r0
+    e884:	bl	8a54 <open@plt>
+    e888:	str	r0, [r6]
+    e88c:	cmp	r0, #0
+    e890:	bge	e80c <HI_MPI_SYS_Mmap+0x2c>
+    e894:	ldr	r0, [pc, #72]	@ e8e4 <HI_MPI_SYS_Mmap+0x104>
+    e898:	add	r0, pc, r0
+    e89c:	bl	8448 <perror@plt>
+    e8a0:	mov	r0, #0
+    e8a4:	b	e864 <HI_MPI_SYS_Mmap+0x84>
+    e8a8:	ldr	r1, [pc, #56]	@ e8e8 <HI_MPI_SYS_Mmap+0x108>
+    e8ac:	ldr	r0, [pc, #56]	@ e8ec <HI_MPI_SYS_Mmap+0x10c>
+    e8b0:	add	r1, pc, r1
+    e8b4:	add	r0, pc, r0
+    e8b8:	bl	8310 <printf@plt>
+    e8bc:	mov	r0, r4
+    e8c0:	b	e864 <HI_MPI_SYS_Mmap+0x84>
+    e8c4:	ldr	r0, [pc, #36]	@ e8f0 <HI_MPI_SYS_Mmap+0x110>
+    e8c8:	add	r0, pc, r0
+    e8cc:	bl	8448 <perror@plt>
+    e8d0:	mov	r0, #0
+    e8d4:	b	e864 <HI_MPI_SYS_Mmap+0x84>
+    e8d8:	.word	0x0006fbfc
+    e8dc:	.word	0x0006fbcc
+    e8e0:	.word	0x00055da8
+    e8e4:	.word	0x00056034
+    e8e8:	.word	0x00055e10
+    e8ec:	.word	0x0005602c
+    e8f0:	.word	0x00056038
+

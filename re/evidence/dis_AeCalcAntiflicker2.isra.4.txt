@@ -1,0 +1,40 @@
+000130ec <AeCalcAntiflicker2.isra.4>:
+   130ec:	strd	r4, [sp, #-24]!	@ 0xffffffe8
+   130f0:	ldr	ip, [sp, #24]
+   130f4:	strd	r6, [sp, #8]
+   130f8:	cmp	ip, #0
+   130fc:	cmpne	r1, #0
+   13100:	str	r8, [sp, #16]
+   13104:	moveq	ip, #1
+   13108:	str	lr, [sp, #20]
+   1310c:	movne	ip, #0
+   13110:	beq	13174 <AeCalcAntiflicker2.isra.4+0x88>
+   13114:	mov	r6, r2
+   13118:	mov	r4, r0
+   1311c:	lsl	r2, r1, #4
+   13120:	mov	r0, #4864	@ 0x1300
+   13124:	adds	r2, r2, r1, lsl #2
+   13128:	mov	r7, r3
+   1312c:	moveq	r2, #1
+   13130:	mov	r5, r1
+   13134:	mov	r3, ip
+   13138:	umull	r0, r1, r6, r0
+   1313c:	bl	1f594 <__aeabi_uldivmod>
+   13140:	cmp	r7, #0
+   13144:	cmpne	r4, r0
+   13148:	movcc	r0, r4
+   1314c:	bcc	13174 <AeCalcAntiflicker2.isra.4+0x88>
+   13150:	lsls	r2, r6, #8
+   13154:	movne	r3, r2
+   13158:	moveq	r3, #1
+   1315c:	mul	r0, r4, r5
+   13160:	udiv	r0, r0, r3
+   13164:	cmp	r0, #0
+   13168:	moveq	r0, #1
+   1316c:	mul	r0, r2, r0
+   13170:	udiv	r0, r0, r5
+   13174:	ldrd	r4, [sp]
+   13178:	ldrd	r6, [sp, #8]
+   1317c:	ldr	r8, [sp, #16]
+   13180:	add	sp, sp, #20
+   13184:	pop	{pc}		@ (ldr pc, [sp], #4)

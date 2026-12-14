@@ -1,0 +1,51 @@
+00047498 <IO_WRITE8>:
+   47498:	ands	r3, r0, #3
+   4749c:	strd	r4, [sp, #-16]!
+   474a0:	str	r6, [sp, #8]
+   474a4:	mov	r4, r0
+   474a8:	str	lr, [sp, #12]
+   474ac:	mov	r5, r1
+   474b0:	beq	474f4 <IO_WRITE8+0x5c>
+   474b4:	cmp	r3, #1
+   474b8:	beq	47534 <IO_WRITE8+0x9c>
+   474bc:	cmp	r3, #2
+   474c0:	beq	47510 <IO_WRITE8+0x78>
+   474c4:	sub	r4, r0, #3
+   474c8:	mov	r0, r4
+   474cc:	bl	4ec0 <IO_READ32@plt>
+   474d0:	bic	r1, r0, #-16777216	@ 0xff000000
+   474d4:	mov	r0, r4
+   474d8:	orr	r1, r1, r5, lsl #24
+   474dc:	bl	4dc4 <IO_WRITE32@plt>
+   474e0:	ldrd	r4, [sp]
+   474e4:	ldr	r6, [sp, #8]
+   474e8:	add	sp, sp, #12
+   474ec:	mov	r0, #0
+   474f0:	pop	{pc}		@ (ldr pc, [sp], #4)
+   474f4:	uxtb	r5, r5
+   474f8:	bl	4ec0 <IO_READ32@plt>
+   474fc:	bic	r1, r0, #255	@ 0xff
+   47500:	mov	r0, r4
+   47504:	orr	r1, r1, r5
+   47508:	bl	4dc4 <IO_WRITE32@plt>
+   4750c:	b	474e0 <IO_WRITE8+0x48>
+   47510:	sub	r4, r0, #2
+   47514:	uxtb	r5, r5
+   47518:	mov	r0, r4
+   4751c:	bl	4ec0 <IO_READ32@plt>
+   47520:	bic	r1, r0, #16711680	@ 0xff0000
+   47524:	mov	r0, r4
+   47528:	orr	r1, r1, r5, lsl #16
+   4752c:	bl	4dc4 <IO_WRITE32@plt>
+   47530:	b	474e0 <IO_WRITE8+0x48>
+   47534:	lsl	r5, r5, #8
+   47538:	sub	r4, r0, #1
+   4753c:	mov	r0, r4
+   47540:	uxth	r5, r5
+   47544:	bl	4ec0 <IO_READ32@plt>
+   47548:	bic	r1, r0, #65280	@ 0xff00
+   4754c:	mov	r0, r4
+   47550:	orr	r1, r1, r5
+   47554:	bl	4dc4 <IO_WRITE32@plt>
+   47558:	b	474e0 <IO_WRITE8+0x48>
+

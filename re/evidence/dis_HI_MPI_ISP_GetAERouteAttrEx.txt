@@ -1,0 +1,238 @@
+0001ef94 <HI_MPI_ISP_GetAERouteAttrEx>:
+   1ef94:	strd	r4, [sp, #-36]!	@ 0xffffffdc
+   1ef98:	ldr	r5, [pc, #856]	@ 1f2f8 <HI_MPI_ISP_GetAERouteAttrEx+0x364>
+   1ef9c:	cmp	r0, #1
+   1efa0:	ldr	r3, [pc, #852]	@ 1f2fc <HI_MPI_ISP_GetAERouteAttrEx+0x368>
+   1efa4:	mov	r4, r0
+   1efa8:	add	r5, pc, r5
+   1efac:	strd	r6, [sp, #8]
+   1efb0:	strd	r8, [sp, #16]
+   1efb4:	strd	sl, [sp, #24]
+   1efb8:	str	lr, [sp, #32]
+   1efbc:	sub	sp, sp, #44	@ 0x2c
+   1efc0:	ldr	r3, [r5, r3]
+   1efc4:	str	r3, [sp, #4]
+   1efc8:	ldr	r3, [r3]
+   1efcc:	str	r3, [sp, #36]	@ 0x24
+   1efd0:	bhi	1f1c0 <HI_MPI_ISP_GetAERouteAttrEx+0x22c>
+   1efd4:	cmp	r1, #0
+   1efd8:	mov	r7, r1
+   1efdc:	beq	1f2a8 <HI_MPI_ISP_GetAERouteAttrEx+0x314>
+   1efe0:	ldr	r3, [pc, #792]	@ 1f300 <HI_MPI_ISP_GetAERouteAttrEx+0x36c>
+   1efe4:	ldr	r6, [r5, r3]
+   1efe8:	ldr	r0, [r6, r0, lsl #2]
+   1efec:	cmp	r0, #0
+   1eff0:	addge	r8, sp, #8
+   1eff4:	blt	1f164 <HI_MPI_ISP_GetAERouteAttrEx+0x1d0>
+   1eff8:	mov	r3, #0
+   1effc:	mov	r2, r8
+   1f000:	str	r3, [sp, #8]
+   1f004:	movw	r1, #18716	@ 0x491c
+   1f008:	movt	r1, #32772	@ 0x8004
+   1f00c:	bl	26bc <ioctl@plt>
+   1f010:	subs	r3, r0, #0
+   1f014:	str	r3, [sp]
+   1f018:	bne	1f25c <HI_MPI_ISP_GetAERouteAttrEx+0x2c8>
+   1f01c:	ldr	r3, [sp, #8]
+   1f020:	cmp	r3, #1
+   1f024:	bne	1f210 <HI_MPI_ISP_GetAERouteAttrEx+0x27c>
+   1f028:	cmp	r4, #0
+   1f02c:	mov	r3, #9984	@ 0x2700
+   1f030:	movt	r3, #32
+   1f034:	mov	r0, #9984	@ 0x2700
+   1f038:	movt	r0, #33	@ 0x21
+   1f03c:	moveq	r0, r3
+   1f040:	bl	2bf0 <IO_READ32@plt>
+   1f044:	ldr	r3, [pc, #696]	@ 1f304 <HI_MPI_ISP_GetAERouteAttrEx+0x370>
+   1f048:	mov	r2, #388	@ 0x184
+   1f04c:	ubfx	r8, r0, #8, #8
+   1f050:	mov	r0, r7
+   1f054:	add	r3, pc, r3
+   1f058:	str	r8, [sp, #12]
+   1f05c:	add	r8, r8, #592	@ 0x250
+   1f060:	ldrd	r4, [r3]
+   1f064:	ldr	r3, [r3, #8]
+   1f068:	ldr	r1, [sp]
+   1f06c:	lsl	r8, r8, #12
+   1f070:	str	r3, [sp, #24]
+   1f074:	strd	r4, [sp, #16]
+   1f078:	bl	2b24 <memset@plt>
+   1f07c:	add	r0, r8, #652	@ 0x28c
+   1f080:	add	r0, r0, #2
+   1f084:	bl	2674 <IO_READ16@plt>
+   1f088:	uxtb	r0, r0
+   1f08c:	str	r0, [r7]
+   1f090:	cmp	r0, #0
+   1f094:	beq	1f134 <HI_MPI_ISP_GetAERouteAttrEx+0x1a0>
+   1f098:	ldr	r6, [sp]
+   1f09c:	add	r9, r8, #1392	@ 0x570
+   1f0a0:	mov	fp, r6
+   1f0a4:	lsl	r5, fp, #4
+   1f0a8:	sxth	r4, r6
+   1f0ac:	add	r5, r5, fp, lsl #2
+   1f0b0:	add	r5, r5, r8
+   1f0b4:	add	r0, r5, #660	@ 0x294
+   1f0b8:	bl	2bf0 <IO_READ32@plt>
+   1f0bc:	lsl	r2, r4, #5
+   1f0c0:	sub	r4, r2, r4, lsl #3
+   1f0c4:	add	r4, r7, r4
+   1f0c8:	str	r0, [r4, #4]
+   1f0cc:	add	r0, r5, #664	@ 0x298
+   1f0d0:	bl	2bf0 <IO_READ32@plt>
+   1f0d4:	str	r0, [r4, #8]
+   1f0d8:	add	r0, r5, #668	@ 0x29c
+   1f0dc:	lsl	r4, r6, #5
+   1f0e0:	bl	2bf0 <IO_READ32@plt>
+   1f0e4:	sub	r4, r4, r6, lsl #3
+   1f0e8:	add	r6, r6, #1
+   1f0ec:	add	r4, r7, r4
+   1f0f0:	uxtb	r6, r6
+   1f0f4:	add	sl, r4, #8
+   1f0f8:	add	r4, r4, #16
+   1f0fc:	str	r0, [sl, #4]
+   1f100:	add	r0, r5, #672	@ 0x2a0
+   1f104:	bl	2bf0 <IO_READ32@plt>
+   1f108:	str	r0, [sl, #8]
+   1f10c:	add	r0, r5, #676	@ 0x2a4
+   1f110:	bl	2bf0 <IO_READ32@plt>
+   1f114:	str	r0, [r4, #4]
+   1f118:	add	r0, r9, fp, lsl #1
+   1f11c:	mov	fp, r6
+   1f120:	bl	2674 <IO_READ16@plt>
+   1f124:	ldr	r3, [r7]
+   1f128:	str	r0, [r4, #8]
+   1f12c:	cmp	r6, r3
+   1f130:	bcc	1f0a4 <HI_MPI_ISP_GetAERouteAttrEx+0x110>
+   1f134:	ldm	sp, {r0, r3}
+   1f138:	ldr	r2, [sp, #36]	@ 0x24
+   1f13c:	ldr	r3, [r3]
+   1f140:	cmp	r2, r3
+   1f144:	bne	1f2f4 <HI_MPI_ISP_GetAERouteAttrEx+0x360>
+   1f148:	add	sp, sp, #44	@ 0x2c
+   1f14c:	ldrd	r4, [sp]
+   1f150:	ldrd	r6, [sp, #8]
+   1f154:	ldrd	r8, [sp, #16]
+   1f158:	ldrd	sl, [sp, #24]
+   1f15c:	add	sp, sp, #32
+   1f160:	pop	{pc}		@ (ldr pc, [sp], #4)
+   1f164:	ldr	r0, [pc, #412]	@ 1f308 <HI_MPI_ISP_GetAERouteAttrEx+0x374>
+   1f168:	mov	r1, #0
+   1f16c:	str	r4, [sp, #8]
+   1f170:	add	r0, pc, r0
+   1f174:	bl	2cc8 <open@plt>
+   1f178:	str	r0, [r6, r4, lsl #2]
+   1f17c:	cmp	r0, #0
+   1f180:	blt	1f298 <HI_MPI_ISP_GetAERouteAttrEx+0x304>
+   1f184:	add	r8, sp, #8
+   1f188:	mov	r1, #18688	@ 0x4900
+   1f18c:	movt	r1, #16388	@ 0x4004
+   1f190:	mov	r2, r8
+   1f194:	bl	26bc <ioctl@plt>
+   1f198:	cmp	r0, #0
+   1f19c:	ldr	r0, [r6, r4, lsl #2]
+   1f1a0:	beq	1eff8 <HI_MPI_ISP_GetAERouteAttrEx+0x64>
+   1f1a4:	bl	2d28 <close@plt>
+   1f1a8:	mvn	r3, #0
+   1f1ac:	str	r3, [r6, r4, lsl #2]
+   1f1b0:	movw	r3, #32832	@ 0x8040
+   1f1b4:	movt	r3, #40988	@ 0xa01c
+   1f1b8:	str	r3, [sp]
+   1f1bc:	b	1f134 <HI_MPI_ISP_GetAERouteAttrEx+0x1a0>
+   1f1c0:	ldr	r1, [pc, #324]	@ 1f30c <HI_MPI_ISP_GetAERouteAttrEx+0x378>
+   1f1c4:	movw	r0, #32771	@ 0x8003
+   1f1c8:	movt	r0, #40988	@ 0xa01c
+   1f1cc:	str	r0, [sp]
+   1f1d0:	movw	r3, #1640	@ 0x668
+   1f1d4:	ldr	r6, [r5, r1]
+   1f1d8:	ldr	r2, [pc, #304]	@ 1f310 <HI_MPI_ISP_GetAERouteAttrEx+0x37c>
+   1f1dc:	ldr	r1, [pc, #304]	@ 1f314 <HI_MPI_ISP_GetAERouteAttrEx+0x380>
+   1f1e0:	add	r2, pc, r2
+   1f1e4:	add	r1, pc, r1
+   1f1e8:	mov	r5, r2
+   1f1ec:	ldr	r0, [r6]
+   1f1f0:	bl	29bc <fprintf@plt>
+   1f1f4:	ldr	r1, [pc, #284]	@ 1f318 <HI_MPI_ISP_GetAERouteAttrEx+0x384>
+   1f1f8:	mov	r3, r5
+   1f1fc:	ldr	r0, [r6]
+   1f200:	mov	r2, r4
+   1f204:	add	r1, pc, r1
+   1f208:	bl	29bc <fprintf@plt>
+   1f20c:	b	1f134 <HI_MPI_ISP_GetAERouteAttrEx+0x1a0>
+   1f210:	ldr	r1, [pc, #244]	@ 1f30c <HI_MPI_ISP_GetAERouteAttrEx+0x378>
+   1f214:	movw	r3, #1643	@ 0x66b
+   1f218:	ldr	r2, [pc, #252]	@ 1f31c <HI_MPI_ISP_GetAERouteAttrEx+0x388>
+   1f21c:	ldr	r5, [r5, r1]
+   1f220:	ldr	r1, [pc, #248]	@ 1f320 <HI_MPI_ISP_GetAERouteAttrEx+0x38c>
+   1f224:	add	r2, pc, r2
+   1f228:	add	r1, pc, r1
+   1f22c:	ldr	r0, [r5]
+   1f230:	bl	29bc <fprintf@plt>
+   1f234:	ldr	r1, [pc, #232]	@ 1f324 <HI_MPI_ISP_GetAERouteAttrEx+0x390>
+   1f238:	mov	r2, r4
+   1f23c:	ldr	r0, [r5]
+   1f240:	ldr	r3, [sp, #8]
+   1f244:	add	r1, pc, r1
+   1f248:	bl	29bc <fprintf@plt>
+   1f24c:	movw	r3, #32833	@ 0x8041
+   1f250:	movt	r3, #40988	@ 0xa01c
+   1f254:	str	r3, [sp]
+   1f258:	b	1f134 <HI_MPI_ISP_GetAERouteAttrEx+0x1a0>
+   1f25c:	ldr	r1, [pc, #168]	@ 1f30c <HI_MPI_ISP_GetAERouteAttrEx+0x378>
+   1f260:	movw	r3, #1643	@ 0x66b
+   1f264:	ldr	r2, [pc, #188]	@ 1f328 <HI_MPI_ISP_GetAERouteAttrEx+0x394>
+   1f268:	ldr	r5, [r5, r1]
+   1f26c:	ldr	r1, [pc, #184]	@ 1f32c <HI_MPI_ISP_GetAERouteAttrEx+0x398>
+   1f270:	add	r2, pc, r2
+   1f274:	add	r1, pc, r1
+   1f278:	ldr	r0, [r5]
+   1f27c:	bl	29bc <fprintf@plt>
+   1f280:	ldr	r1, [pc, #168]	@ 1f330 <HI_MPI_ISP_GetAERouteAttrEx+0x39c>
+   1f284:	mov	r2, r4
+   1f288:	ldr	r0, [r5]
+   1f28c:	add	r1, pc, r1
+   1f290:	bl	29bc <fprintf@plt>
+   1f294:	b	1f24c <HI_MPI_ISP_GetAERouteAttrEx+0x2b8>
+   1f298:	ldr	r0, [pc, #148]	@ 1f334 <HI_MPI_ISP_GetAERouteAttrEx+0x3a0>
+   1f29c:	add	r0, pc, r0
+   1f2a0:	bl	2824 <perror@plt>
+   1f2a4:	b	1f1b0 <HI_MPI_ISP_GetAERouteAttrEx+0x21c>
+   1f2a8:	ldr	r2, [pc, #92]	@ 1f30c <HI_MPI_ISP_GetAERouteAttrEx+0x378>
+   1f2ac:	movw	r1, #32774	@ 0x8006
+   1f2b0:	movt	r1, #40988	@ 0xa01c
+   1f2b4:	ldr	r4, [pc, #124]	@ 1f338 <HI_MPI_ISP_GetAERouteAttrEx+0x3a4>
+   1f2b8:	movw	r3, #1641	@ 0x669
+   1f2bc:	str	r1, [sp]
+   1f2c0:	ldr	r1, [pc, #116]	@ 1f33c <HI_MPI_ISP_GetAERouteAttrEx+0x3a8>
+   1f2c4:	ldr	r5, [r5, r2]
+   1f2c8:	add	r4, pc, r4
+   1f2cc:	add	r1, pc, r1
+   1f2d0:	mov	r2, r4
+   1f2d4:	ldr	r0, [r5]
+   1f2d8:	bl	29bc <fprintf@plt>
+   1f2dc:	ldr	r1, [pc, #92]	@ 1f340 <HI_MPI_ISP_GetAERouteAttrEx+0x3ac>
+   1f2e0:	mov	r2, r4
+   1f2e4:	ldr	r0, [r5]
+   1f2e8:	add	r1, pc, r1
+   1f2ec:	bl	29bc <fprintf@plt>
+   1f2f0:	b	1f134 <HI_MPI_ISP_GetAERouteAttrEx+0x1a0>
+   1f2f4:	bl	2938 <__stack_chk_fail@plt>
+   1f2f8:	.word	0x00013050
+   1f2fc:	.word	0x0000025c
+   1f300:	.word	0x0000028c
+   1f304:	.word	0x00000b0c
+   1f308:	.word	0x00001280
+   1f30c:	.word	0x00000284
+   1f310:	.word	0x00001398
+   1f314:	.word	0x00000940
+   1f318:	.word	0x00000f34
+   1f31c:	.word	0x00001354
+   1f320:	.word	0x000008fc
+   1f324:	.word	0x00001424
+   1f328:	.word	0x00001308
+   1f32c:	.word	0x000008b0
+   1f330:	.word	0x000013bc
+   1f334:	.word	0x00001394
+   1f338:	.word	0x000012b0
+   1f33c:	.word	0x00000858
+   1f340:	.word	0x00000d98
+

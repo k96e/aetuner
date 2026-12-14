@@ -1,0 +1,63 @@
+00000f20 <cmos_slow_framerate_set>:
+     f20:	ldr	r3, [pc, #224]	@ 1008 <cmos_slow_framerate_set+0xe8>
+     f24:	movw	ip, #65535	@ 0xffff
+     f28:	strd	r4, [sp, #-12]!
+     f2c:	add	r3, pc, r3
+     f30:	str	lr, [sp, #8]
+     f34:	ldr	r3, [r3, r0, lsl #2]
+     f38:	cmp	r1, ip
+     f3c:	ldr	lr, [r3, #12]
+     f40:	movcs	r1, ip
+     f44:	ldr	r4, [pc, #192]	@ 100c <cmos_slow_framerate_set+0xec>
+     f48:	cmp	lr, #2
+     f4c:	add	r4, pc, r4
+     f50:	beq	f88 <cmos_slow_framerate_set+0x68>
+     f54:	cmp	lr, #5
+     f58:	strne	r1, [r3, #2120]	@ 0x848
+     f5c:	beq	fc8 <cmos_slow_framerate_set+0xa8>
+     f60:	ubfx	ip, r1, #8, #8
+     f64:	uxtb	r0, r1
+     f68:	str	r0, [r3, #140]	@ 0x8c
+     f6c:	sub	r0, r1, #2
+     f70:	str	ip, [r3, #164]	@ 0xa4
+     f74:	ldrd	r4, [sp]
+     f78:	str	r1, [r2, #40]	@ 0x28
+     f7c:	add	sp, sp, #8
+     f80:	str	r0, [r2, #44]	@ 0x2c
+     f84:	pop	{pc}		@ (ldr pc, [sp], #4)
+     f88:	ldr	lr, [pc, #128]	@ 1010 <cmos_slow_framerate_set+0xf0>
+     f8c:	movw	r5, #4436	@ 0x1154
+     f90:	cmp	r1, r5
+     f94:	movw	ip, #65515	@ 0xffeb
+     f98:	movt	ip, #65535	@ 0xffff
+     f9c:	movcs	r1, r5
+     fa0:	bic	r1, r1, #1
+     fa4:	str	r1, [r3, #2120]	@ 0x848
+     fa8:	ldr	lr, [r4, lr]
+     fac:	add	r0, lr, r0, lsl #4
+     fb0:	ldr	lr, [r0, #4]
+     fb4:	lsl	lr, lr, #1
+     fb8:	rsb	ip, lr, ip
+     fbc:	add	ip, ip, r1
+     fc0:	str	ip, [r0, #8]
+     fc4:	b	f60 <cmos_slow_framerate_set+0x40>
+     fc8:	ldr	lr, [pc, #64]	@ 1010 <cmos_slow_framerate_set+0xf0>
+     fcc:	movw	r5, #8176	@ 0x1ff0
+     fd0:	cmp	r1, r5
+     fd4:	movw	ip, #65511	@ 0xffe7
+     fd8:	movt	ip, #65535	@ 0xffff
+     fdc:	movcs	r1, r5
+     fe0:	bic	r1, r1, #3
+     fe4:	str	r1, [r3, #2120]	@ 0x848
+     fe8:	ldr	lr, [r4, lr]
+     fec:	add	r0, lr, r0, lsl #4
+     ff0:	ldr	lr, [r0, #4]
+     ff4:	add	lr, lr, lr, lsl #1
+     ff8:	rsb	ip, lr, ip
+     ffc:	add	ip, ip, r1
+    1000:	str	ip, [r0, #12]
+    1004:	b	f60 <cmos_slow_framerate_set+0x40>
+    1008:	.word	0x00013fec
+    100c:	.word	0x000140ac
+    1010:	.word	0x00000080
+

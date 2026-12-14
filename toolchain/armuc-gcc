@@ -1,0 +1,21 @@
+#!/bin/sh
+# Cross compiler wrapper: Ubuntu arm-linux-gnueabi-gcc + uClibc-0.9.33.2 headers
+# + the device's own runtime libs (rootfs/lib) as link targets.
+TC=$(dirname "$(readlink -f "$0")")
+SR=$TC/sysroot
+CC=arm-linux-gnueabi-gcc
+GINC=$($CC -print-file-name=include)
+LIBGCC=$($CC -mfloat-abi=softfp -print-libgcc-file-name)
+CFLAGS_BASE="-mcpu=cortex-a7 -mfloat-abi=softfp -mfpu=neon-vfpv4 -marm \
+ -nostdinc -isystem $SR/usr/include -isystem $GINC \
+ -fno-stack-protector -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -fno-pie -fno-pic \
+ -D_GNU_SOURCE -D_LARGEFILE64_SOURCE -fno-unwind-tables -fno-asynchronous-unwind-tables"
+link=1
+for a in "$@"; do case "$a" in -c|-S|-E|-M|-MM|-fsyntax-only) link=0;; esac; done
+if [ $link = 1 ]; then
+  exec $CC $CFLAGS_BASE -no-pie -nostdlib -nostartfiles $TC/crt1.o "$@" \
+     -Wl,-nostdlib -L$SR/linklib -Wl,-rpath-link,$SR/lib:$SR/linklib -lc $LIBGCC \
+     -Wl,--dynamic-linker=/lib/ld-uClibc.so.0 -Wl,--hash-style=sysv -Wl,-z,noexecstack -Wl,--build-id=none
+else
+  exec $CC $CFLAGS_BASE "$@"
+fi
