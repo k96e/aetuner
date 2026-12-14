@@ -71,6 +71,9 @@ void cfg_to_json(const ae_cfg_t *c, sbuf_t *b);
 /* value of one key as text ("keep", "auto", enum name or number) */
 void cfg_get_text(const ae_cfg_t *c, const char *key, char *out, size_t n);
 int  cfg_is_key(const char *key);
+/* format a raw value of an integer key in configuration terms: its enum name if it has one
+ * (ae_mode 1 -> "fixfps"), else the number.  Returns 1 when out is a name, 0 for a number */
+int  cfg_fmt_value(const char *key, long v, char *out, size_t n);
 const char *cfg_key_at(int i);
 
 #endif

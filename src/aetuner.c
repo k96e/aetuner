@@ -53,6 +53,7 @@ typedef struct {
 
 typedef struct {
     ae_cfg_t cfg;
+    ae_cfg_t boot_cfg;             /* configuration at start: what the RESTART_KEYS really run with */
     char cfg_path[256];
     const struct ae_backend *be;
     ae_snapshot_t orig;            /* restore baseline (robcat's values; updated with robcat's later writes) */
@@ -109,6 +110,16 @@ typedef struct {
     int  hcg_bus, hcg_addr;        /* fixed at start (restart_required keys) */
     char hcg_err[200];
 } app_t;
+
+/* keys read only at start: a change through the API is saved but takes effect after a restart */
+static const char *const RESTART_KEYS[] = { "http_port", "http_bind", "log_file", "orig_file", "ctl_socket", "state_file",
+                                            "hcg_i2c_bus", "hcg_i2c_addr", NULL };
+
+static int is_restart_key(const char *k)
+{
+    for (int j = 0; RESTART_KEYS[j]; j++) if (!strcmp(k, RESTART_KEYS[j])) return 1;
+    return 0;
+}
 
 static volatile sig_atomic_t g_quit, g_reload, g_fpe;
 static void on_sig(int s) { if (s == SIGHUP) g_reload = 1; else g_quit = 1; }
@@ -953,8 +964,6 @@ static void api_config_post(app_t *a, const http_req_t *rq, http_resp_t *rs)
     ae_cfg_t nc = a->cfg;
     char err[256];
     int persist = 1, n = 0;
-    static const char *const restart_keys[] = { "http_port", "http_bind", "log_file", "orig_file", "ctl_socket", "state_file",
-                                                "hcg_i2c_bus", "hcg_i2c_addr", NULL };
     sbuf_t restart;
     sb_init(&restart);
     for (int i = 0; i < rq->nparams; i++) {
@@ -962,7 +971,7 @@ static void api_config_post(app_t *a, const http_req_t *rq, http_resp_t *rs)
         if (!strcmp(k, "persist")) { persist = strcmp(v, "0") != 0; continue; }
         if (!strcmp(k, "token")) continue;
         if (cfg_set(&nc, k, v, err, sizeof err)) { sb_free(&restart); json_err(rs, 400, err); return; }
-        for (int j = 0; restart_keys[j]; j++) if (!strcmp(k, restart_keys[j])) sb_printf(&restart, "%s\"%s\"", restart.len ? "," : "", k);
+        if (is_restart_key(k)) sb_printf(&restart, "%s\"%s\"", restart.len ? "," : "", k);
         n++;
     }
     if (!n) { sb_free(&restart); json_err(rs, 400, "no configuration keys given"); return; }
@@ -1004,6 +1013,197 @@ static void api_config_post(app_t *a, const http_req_t *rq, http_resp_t *rs)
     sb_free(&restart);
 }
 
+/* ---------------- GET /api/effective ----------------
+ * What is in effect right now, per configuration key and in configuration units, so a client
+ * can show "configured / actual" side by side without knowing the SDK structures:
+ *   AE keys      fresh GetExposureAttr (+ GetAERouteAttrEx for route)
+ *   ISP keys     fresh guarded Get of each module that is not disabled (same as GET /api/isp)
+ *   hcg          0x3009 bit 4; read over I2C only when aetuner already uses the switch (hcg != keep),
+ *                otherwise the last value read (hcg=keep promises not to touch I2C)
+ *   enable       1 while aetuner is enforcing
+ *   other keys   the running value: the start value for RESTART_KEYS, else the current config
+ * null = not readable now (reason in "source") or not in use in the current ae_mode
+ * (exp_max_us vs slow_exp_max_us / slow_gain_threshold).  route_mode cannot be read back:
+ * "route" is the RouteEx in effect ("" when RouteEx is not valid).  http_token is never shown. */
+typedef struct { sbuf_t *b; int n; } jw_t;
+
+static void json_text(sbuf_t *b, const char *s)
+{
+    for (; *s; s++) if (*s != '"' && *s != '\\' && (unsigned char)*s >= 0x20) sb_put(b, s, 1);
+}
+static void jw_key(jw_t *w, const char *k) { sb_printf(w->b, "%s\"%s\":", w->n++ ? "," : "", k); }
+static void jw_null(jw_t *w, const char *k) { jw_key(w, k); sb_puts(w->b, "null"); }
+static void jw_str(jw_t *w, const char *k, const char *s)
+{
+    jw_key(w, k);
+    sb_puts(w->b, "\"");
+    json_text(w->b, s);
+    sb_puts(w->b, "\"");
+}
+static void jw_val(jw_t *w, const char *k, long v)            /* number, or the key's enum name */
+{
+    char t[32];
+    if (cfg_fmt_value(k, v, t, sizeof t)) jw_str(w, k, t);
+    else { jw_key(w, k); sb_puts(w->b, t); }
+}
+static void jw_op(jw_t *w, const char *k, unsigned op, long v) /* manual value or "auto" */
+{
+    if (op == OP_TYPE_MANUAL) jw_val(w, k, v); else jw_str(w, k, "auto");
+}
+static void jw_cfg(jw_t *w, const ae_cfg_t *c, const char *k)  /* a value straight from a config */
+{
+    char t[600];
+    long v;
+    cfg_get_text(c, k, t, sizeof t);
+    if (t[0] && !parse_long(t, &v)) { jw_key(w, k); sb_puts(w->b, t); } else jw_str(w, k, t);
+}
+
+static const char *const EFF_HW_KEYS[] = {
+    "enable", "exp_min_us", "exp_max_us", "again_max", "dgain_max", "ispdgain_max", "sysgain_max", "ae_mode",
+    "slow_gain_threshold", "slow_exp_max_us", "antiflicker_en", "antiflicker_freq", "antiflicker_mode", "compensation",
+    "ev_bias", "speed", "tolerance", "strategy", "hist_ratio_slope", "max_hist_offset", "route_mode", "route", "exp_op",
+    "me_exp_us", "me_again", "me_dgain", "me_ispdgain", "nr_enable", "nr_thresh", "dpc_dynamic", "sharpen_enable",
+    "sharpen_texture", "sharpen_edge", "bayer_sharpen_enable", "hcg", "http_token", NULL };
+
+static void api_effective(app_t *a, http_resp_t *rs)
+{
+    sbuf_t *b = &rs->body;
+    jw_t w = { b, 0 }, src = { NULL, 0 };
+    sbuf_t sb;
+    sb_init(&sb);
+    src.b = &sb;
+    char e[240];
+
+    sb_printf(b, "{\"ok\":true,\"ts\":%ld,\"effective\":{", wall_s());
+    jw_val(&w, "enable", a->enforcing && a->cfg.enable && !a->abi_tripped);
+
+    /* AE */
+    ISP_EXPOSURE_ATTR_S x;
+    int r = a->be->get_exp(&x), ae_ok = r == 0;
+    if (ae_ok) {
+        const ISP_AE_ATTR_S *u = &x.stAuto;
+        const ISP_ME_ATTR_S *m = &x.stManual;
+        int slow = u->enAEMode == AE_MODE_SLOW_SHUTTER;
+        jw_val(&w, "exp_min_us", u->stExpTimeRange.u32Min);
+        if (slow) { jw_null(&w, "exp_max_us"); jw_val(&w, "slow_exp_max_us", u->stExpTimeRange.u32Max); }
+        else { jw_val(&w, "exp_max_us", u->stExpTimeRange.u32Max); jw_null(&w, "slow_exp_max_us"); }
+        jw_val(&w, "again_max", u->stAGainRange.u32Max);
+        jw_val(&w, "dgain_max", u->stDGainRange.u32Max);
+        jw_val(&w, "ispdgain_max", u->stISPDGainRange.u32Max);
+        jw_val(&w, "sysgain_max", u->stSysGainRange.u32Max);
+        jw_val(&w, "ae_mode", u->enAEMode);
+        if (slow) jw_val(&w, "slow_gain_threshold", u->u32GainThreshold); else jw_null(&w, "slow_gain_threshold");
+        jw_val(&w, "antiflicker_en", u->stAntiflicker.bEnable);
+        jw_val(&w, "antiflicker_freq", u->stAntiflicker.u8Frequency);
+        jw_val(&w, "antiflicker_mode", u->stAntiflicker.enMode);
+        jw_val(&w, "compensation", u->u8Compensation);
+        jw_val(&w, "ev_bias", u->u16EVBias);
+        jw_val(&w, "speed", u->u8Speed);
+        jw_val(&w, "tolerance", u->u8Tolerance);
+        jw_val(&w, "strategy", u->enAEStrategyMode);
+        jw_val(&w, "hist_ratio_slope", u->u16HistRatioSlope);
+        jw_val(&w, "max_hist_offset", u->u8MaxHistOffset);
+        jw_val(&w, "exp_op", x.enOpType);
+        jw_op(&w, "me_exp_us", m->enExpTimeOpType, m->u32ExpTime);
+        jw_op(&w, "me_again", m->enAGainOpType, m->u32AGain);
+        jw_op(&w, "me_dgain", m->enDGainOpType, m->u32DGain);
+        jw_op(&w, "me_ispdgain", m->enISPDGainOpType, m->u32ISPDGain);
+        jw_str(&src, "ae", "ok");
+    } else {
+        static const char *const ak[] = { "exp_min_us", "exp_max_us", "slow_exp_max_us", "again_max", "dgain_max", "ispdgain_max",
+            "sysgain_max", "ae_mode", "slow_gain_threshold", "antiflicker_en", "antiflicker_freq", "antiflicker_mode",
+            "compensation", "ev_bias", "speed", "tolerance", "strategy", "hist_ratio_slope", "max_hist_offset", "exp_op",
+            "me_exp_us", "me_again", "me_dgain", "me_ispdgain", NULL };
+        for (int i = 0; ak[i]; i++) jw_null(&w, ak[i]);
+        snprintf(e, sizeof e, "GetExposureAttr failed: 0x%x", (unsigned)r);
+        jw_str(&src, "ae", e);
+    }
+    jw_null(&w, "route_mode");
+    ISP_AE_ROUTE_EX_S *rx = calloc(1, sizeof *rx);
+    r = rx ? a->be->get_route_ex(rx) : -1;
+    if (r == 0) {
+        jw_key(&w, "route");
+        sb_puts(b, "\"");
+        if (ae_ok && x.bAERouteExValid) {
+            unsigned num = rx->u32TotalNum > ISP_AE_ROUTE_EX_MAX_NODES ? ISP_AE_ROUTE_EX_MAX_NODES : rx->u32TotalNum;
+            for (unsigned i = 0; i < num; i++)
+                sb_printf(b, "%s%u:%u:%u:%u", i ? ";" : "", rx->astRouteExNode[i].u32IntTime, rx->astRouteExNode[i].u32Again,
+                          rx->astRouteExNode[i].u32Dgain, rx->astRouteExNode[i].u32IspDgain);
+        }
+        sb_puts(b, "\"");
+        jw_str(&src, "route", "ok");
+    } else {
+        jw_null(&w, "route");
+        snprintf(e, sizeof e, "GetAERouteAttrEx failed: 0x%x", (unsigned)r);
+        jw_str(&src, "route", e);
+    }
+    free(rx);
+
+    /* ISP modules */
+    static const char *const mk[ISPM_N][4] = {
+        { "nr_enable", "nr_thresh", NULL, NULL }, { "dpc_dynamic", NULL, NULL, NULL },
+        { "sharpen_enable", "sharpen_texture", "sharpen_edge", NULL }, { "bayer_sharpen_enable", NULL, NULL, NULL } };
+    for (int m = 0; m < ISPM_N; m++) {
+        if (ispm_read(a, m) == 0) {
+            const void *l = a->ispm[m].live;
+            switch (m) {
+            case ISPM_NR:
+                jw_val(&w, "nr_enable", isp_field_get(IF_NR_EN, l));
+                jw_op(&w, "nr_thresh", isp_field_get(IF_NR_OP, l), isp_field_get(IF_NR_THRESH, l));
+                break;
+            case ISPM_DP:
+                jw_val(&w, "dpc_dynamic", isp_field_get(IF_DP_DYN_EN, l));
+                break;
+            case ISPM_YSHP:
+                jw_val(&w, "sharpen_enable", isp_field_get(IF_YS_EN, l));
+                jw_op(&w, "sharpen_texture", isp_field_get(IF_YS_OP, l), isp_field_get(IF_YS_TEXTURE, l));
+                jw_op(&w, "sharpen_edge", isp_field_get(IF_YS_OP, l), isp_field_get(IF_YS_EDGE, l));
+                break;
+            default:
+                jw_val(&w, "bayer_sharpen_enable", isp_field_get(IF_BS_EN, l));
+                break;
+            }
+            jw_str(&src, isp_mod_name(m), "ok");
+        } else {
+            for (int i = 0; mk[m][i]; i++) jw_null(&w, mk[m][i]);
+            jw_str(&src, isp_mod_name(m), a->ispm[m].err[0] ? a->ispm[m].err : "read failed");
+        }
+    }
+
+    /* sensor HCG */
+    {
+        unsigned v;
+        int fresh = hcg_wanted(a) >= 0 && a->hcg_avail != 0 && hcg_read(a, &v) == 0;
+        if (fresh || a->hcg_reg >= 0) {
+            jw_val(&w, "hcg", (a->hcg_reg & (int)SNS_HCG_BIT) != 0);
+            jw_str(&src, "hcg", fresh ? "ok" : "last read (hcg=keep: I2C not accessed)");
+        } else {
+            jw_null(&w, "hcg");
+            jw_str(&src, "hcg", a->hcg_err[0] ? a->hcg_err : "not read (hcg=keep: I2C not accessed)");
+        }
+    }
+
+    /* everything else: the values the daemon runs with */
+    for (int i = 0; cfg_key_at(i); i++) {
+        const char *k = cfg_key_at(i);
+        int hw = 0;
+        for (int j = 0; EFF_HW_KEYS[j]; j++) if (!strcmp(k, EFF_HW_KEYS[j])) { hw = 1; break; }
+        if (!hw) jw_cfg(&w, is_restart_key(k) ? &a->boot_cfg : &a->cfg, k);
+    }
+    sb_puts(b, "},\"source\":{");
+    if (sb.p) sb_puts(b, sb.p);
+    sb_puts(b, "},\"restart_pending\":[");
+    int n = 0;
+    for (int j = 0; RESTART_KEYS[j]; j++) {
+        char now[300], boot[300];
+        cfg_get_text(&a->cfg, RESTART_KEYS[j], now, sizeof now);
+        cfg_get_text(&a->boot_cfg, RESTART_KEYS[j], boot, sizeof boot);
+        if (strcmp(now, boot)) sb_printf(b, "%s\"%s\"", n++ ? "," : "", RESTART_KEYS[j]);
+    }
+    sb_printf(b, "],\"route_ex_valid\":%d}\n", ae_ok ? (int)x.bAERouteExValid : -1);
+    sb_free(&sb);
+}
+
 static void http_handler(const http_req_t *rq, http_resp_t *rs, void *ctx)
 {
     app_t *a = ctx;
@@ -1018,6 +1218,11 @@ static void http_handler(const http_req_t *rq, http_resp_t *rs, void *ctx)
     if (!token_ok(a, rq)) { json_err(rs, 401, "token required"); return; }
     const char *p = rq->path + 5;
     if (!strcmp(p, "status")) { api_status(a, rs); return; }
+    if (!strcmp(p, "effective")) {
+        if (post) { json_err(rs, 405, "GET only"); return; }
+        api_effective(a, rs);
+        return;
+    }
     if (!strcmp(p, "config")) {
         if (post) { api_config_post(a, rq, rs); return; }
         sb_puts(&rs->body, "{\"ok\":true,\"config\":");
@@ -1208,6 +1413,8 @@ int main(int argc, char **argv)
     }
     if (port_over >= 0) a->cfg.http_port = port_over;
     if (cfg_validate(&a->cfg, err, sizeof err)) { fprintf(stderr, "config error: %s\n", err); return EXIT_CONFIG; }
+    a->boot_cfg = a->cfg;
+    if (log_over) strlcpy_s(a->boot_cfg.log_file, log_over, sizeof a->boot_cfg.log_file);
     if (hm) return http_client(a->cfg.ctl_socket, a->cfg.http_bind, a->cfg.http_port ? (int)a->cfg.http_port : 8899, hm, hp, hb,
                                a->cfg.http_token[0] ? a->cfg.http_token : NULL);
     if (print_cfg) {

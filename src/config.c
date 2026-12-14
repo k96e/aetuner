@@ -226,6 +226,16 @@ void cfg_get_text(const ae_cfg_t *c, const char *key, char *out, size_t n)
     snprintf(out, n, "%ld", v);
 }
 
+int cfg_fmt_value(const char *key, long v, char *out, size_t n)
+{
+    const kdesc_t *d = find(key);
+    if (d && d->enums)
+        for (const kenum_t *e = d->enums; e->name; e++)
+            if (e->val == v) { strlcpy_s(out, e->name, n); return 1; }
+    snprintf(out, n, "%ld", v);
+    return 0;
+}
+
 void cfg_to_text(const ae_cfg_t *c, sbuf_t *b)
 {
     sb_puts(b, "# aetuner configuration (key=value; '#' starts a comment)\n"

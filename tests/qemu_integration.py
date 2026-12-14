@@ -486,6 +486,42 @@ s, r, _ = http("GET", "/api/hcg")
 check(s == 503 and not r["ok"], "GET /api/hcg while disabled: 503")
 stop(p)
 
+print("== 8. GET /api/effective (actual values per config key) and the web page")
+E8 = {"AETUNER_MOCK_STATE": os.path.join(W, "mock8.state")}
+conf = write_conf("eff.conf", mock_revert_s=0)
+p, logf = start("aetuner-mock", conf, env=E8)
+s, r, _ = http("GET", "/api/effective")
+cfgkeys = set(http("GET", "/api/config")[1]["config"])
+check(s == 200 and r["ok"] and set(r["effective"]) == cfgkeys - {"http_token"},
+      "GET /api/effective: one entry per config key (http_token never shown)")
+e = r["effective"]
+check(e["enable"] == 1 and e["exp_max_us"] == 30060 and e["slow_exp_max_us"] is None and e["ae_mode"] == "fixfps"
+      and e["again_max"] == 31744 and e["antiflicker_en"] == 1, "AE values read back in config units (exp_max 40000 -> 30060 in effect)")
+check(e["route_mode"] is None and e["route"].count(";") == 4 and r["route_ex_valid"] == 1, "route: RouteEx in effect as t:ag:dg:idg;... (5 nodes)")
+check(e["exp_op"] == "auto" and e["me_exp_us"] == "auto" and e["nr_thresh"] == "auto" and e["dpc_dynamic"] == 1,
+      "keep keys show robcat's values (manual exposure auto, NR auto, DPC on)")
+check(e["hcg"] is None and "I2C not accessed" in r["source"]["hcg"] and http("GET", "/api/status")[1]["hcg"]["reads"] == 0,
+      "hcg=keep: /api/effective does not touch I2C")
+check(r["restart_pending"] == [] and e["http_port"] == args.port and e["watch_interval_ms"] == 300, "daemon keys: running values")
+s, r, _ = http("POST", "/api/config", "ae_mode=slowshutter&slow_exp_max_us=200000&antiflicker_en=0&exp_op=manual&me_exp_us=100000"
+               "&me_again=auto&nr_thresh=8&sharpen_texture=0&sharpen_edge=0&hcg=1&persist=0")
+check(s == 200 and r["applied"], "POST slow shutter + manual exposure + NR/sharpen + HCG")
+e2 = http("GET", "/api/effective")[1]
+e = e2["effective"]
+check(e["ae_mode"] == "slowshutter" and e["exp_max_us"] is None and e["slow_exp_max_us"] == r["target"]["exp_max_us"]
+      and e["slow_gain_threshold"] == 32768 and e["antiflicker_en"] == 0,
+      "slowshutter: limit reported under slow_exp_max_us (%s), exp_max_us null" % e["slow_exp_max_us"])
+check(e["exp_op"] == "manual" and e["me_exp_us"] == 100000 and e["me_again"] == "auto", "manual exposure read back (100000 us, again auto)")
+check(e["nr_thresh"] == 8 and e["sharpen_texture"] == 0 and e["sharpen_edge"] == 0, "ISP modules read back (nr_thresh 8, sharpen 0/0)")
+check(e["hcg"] == 1 and e2["source"]["hcg"] == "ok", "hcg=1: fresh 0x3009 read, HCG on")
+s, r, _ = http("POST", "/api/config", "http_port=%d&persist=0" % (args.port + 7))
+e2 = http("GET", "/api/effective")[1]
+check(s == 200 and r["restart_required"] == ["http_port"] and e2["restart_pending"] == ["http_port"] and e2["effective"]["http_port"] == args.port,
+      "http_port change: still running on %d, listed in restart_pending" % args.port)
+s, r, _ = http("POST", "/api/effective", "x=1")
+check(s == 405, "POST /api/effective refused")
+stop(p)
+
 if args.native:
     print("== 5. skipped (--native: needs the ARM binaries)")
 else:
