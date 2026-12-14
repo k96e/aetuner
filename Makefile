@@ -30,7 +30,7 @@ COMMON   = src/util.c src/config.c src/ae_logic.c src/isp_proc.c src/isp_mod.c
 TUNER    = src/aetuner.c src/http.c src/backends.c src/be_mock.c $(COMMON)
 HDRS     = $(wildcard src/*.h)
 
-all: build/aetuner build/aeprobe build/aetuner-mock bin
+all: build/aetuner build/aeprobe build/aetuner-mock build/snspeek bin
 
 build:
 	mkdir -p build
@@ -44,12 +44,16 @@ build/aeprobe: src/aeprobe.c src/be_mpi.c src/vreg_map.c $(COMMON) $(HDRS) | bui
 build/aetuner-mock: $(TUNER) $(HDRS) | build
 	$(CC) $(CFLAGS) -DAE_NO_MPI -DAE_NO_VREG -o $@ $(TUNER) $(LDFLAGS)
 
+# read-only IMX385 I2C register reader (libc only, no HiSilicon libs; see onsite/HCG_READONLY.md)
+build/snspeek: src/snspeek.c | build
+	$(CC) $(CFLAGS) -o $@ src/snspeek.c $(LDFLAGS)
+
 build/ae_unittest: tests/unittest.c $(COMMON) $(HDRS) | build
 	$(CC) $(CFLAGS) -DAE_NO_MPI -DAE_NO_VREG -o $@ tests/unittest.c $(COMMON) $(LDFLAGS)
 
-bin: build/aetuner build/aeprobe build/aetuner-mock
+bin: build/aetuner build/aeprobe build/aetuner-mock build/snspeek
 	mkdir -p bin
-	for f in aetuner aeprobe aetuner-mock; do cp build/$$f bin/$$f && $(STRIP) --strip-all bin/$$f; done
+	for f in aetuner aeprobe aetuner-mock snspeek; do cp build/$$f bin/$$f && $(STRIP) --strip-all bin/$$f; done
 
 abicheck:
 	@test -n "$(SDK_INC)" || { echo "set SDK_INC=<Hi3519V101 mpp/include>"; exit 1; }

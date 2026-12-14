@@ -1,0 +1,30 @@
+# snspeek -F test image with a wrong black level (wrong chip or address)
+# live part matching tests/proc_umap_isp.txt: 25 fps VMAX 1350, Line 337, GAIN 240+95)
+3000 00
+3001 00
+3002 00
+3003 00
+3004 10
+3005 01
+3006 00
+3007 00
+3008 00
+3009 02
+300a 00
+300b 00
+3014 4f
+3015 01
+3016 08
+3017 00
+3018 46
+3019 05
+301a 00
+301b 30
+301c 11
+301d c2
+301e 01
+301f 00
+3020 f4
+3021 03
+3022 00
+3044 e1

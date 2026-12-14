@@ -1,6 +1,6 @@
 # 编译指南
 
-本文按实际跑通的步骤写成：在一台干净的 Ubuntu 24.04 x86_64 上，从本仓库出发，生成设备可用的 `bin/aetuner`、`bin/aeprobe`、`bin/aetuner-mock`，并在 qemu 里用设备自己的 uClibc 和海思库跑完全部测试。
+本文按实际跑通的步骤写成：在一台干净的 Ubuntu 24.04 x86_64 上，从本仓库出发，生成设备可用的 `bin/aetuner`、`bin/aeprobe`、`bin/aetuner-mock`（以及只读工具 `bin/snspeek`），并在 qemu 里用设备自己的 uClibc 和海思库跑完全部测试。
 
 ## 1. 工具链是怎么组成的
 
@@ -67,7 +67,7 @@ sh tests/onsite_flow.sh . devroot 1
 | 项目 | 结果 |
 |---|---|
 | 重现 1.1.0 | 用同一套脚本编译 1.1.0 的源码（commit `55af2f4`），`bin/` 三个文件与 1.1.0 发布包**逐字节相同**（md5 与当时的 `MD5SUMS.device` 一致：aetuner `85d42173…`、aeprobe `3e5e6a20…`、aetuner-mock `4a1323de…`） |
-| 1.2.0 编译 | 无警告。sysroot 放在不同路径下编出来的结果也逐字节相同。md5：aetuner `48f8197b39a322ffc6f7470d33429f0a`、aeprobe `71f29059c6632c92ba1a1a2105ae3369`、aetuner-mock `fbd7a75bb3d02a02c495dae5ea8a74d1`（也写在 `MD5SUMS.device` 里） |
+| 1.2.0 编译 | 无警告。sysroot 放在不同路径下编出来的结果也逐字节相同。md5：aetuner `48f8197b39a322ffc6f7470d33429f0a`、aeprobe `71f29059c6632c92ba1a1a2105ae3369`、aetuner-mock `fbd7a75bb3d02a02c495dae5ea8a74d1`（也写在 `MD5SUMS.device` 里）。之后新增的 snspeek 不影响这三个文件（重新 make 仍是这三个 md5）：snspeek `318cb8212d33efc1667629e6a546c743` |
 | `make test` | 单元测试 187/187，qemu 集成测试 130/130（含第 5 节） |
 | `make abicheck` | 通过：HIVIEW 头文件与设备库反汇编得到的 65 项 AE 偏移、44 项 ISP 偏移全部一致 |
 | `onsite_selftest.sh` / `onsite_flow.sh` | 0 失败 |

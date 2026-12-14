@@ -21,7 +21,7 @@ while read sum path; do
     got=$(md5sum $f | awk '{print $1}')
     if [ "$got" = "$sum" ]; then echo "ok   $f"; else echo "BAD  $f ($got != $sum)"; bad=1; fi
 done < MD5SUMS.device
-chmod 755 aetuner aeprobe aetuner-mock 2>/dev/null
+chmod 755 aetuner aeprobe aetuner-mock snspeek 2>/dev/null
 # a snapshot left by 1.0.0 may hold a polluted baseline (1.0.0 report P0-3): 1.1.0 starts fresh
 if [ -f aetuner.orig ] && [ ! -f aetuner.state ]; then mv -f aetuner.orig aetuner.orig.from_1.0.0; echo "note: old aetuner.orig kept as aetuner.orig.from_1.0.0"; fi
 [ $bad = 0 ] && echo "RESULT: PASS all files verified in $T" || echo "RESULT: FAIL md5 mismatch - download again"

@@ -6,7 +6,7 @@ aetuner 是一个常驻进程。它通过设备上的海思 MPI 库，从 robcat
 
 1.2.0 起还可以手动曝光（慢快门下最长约 1.94 s，即传感器的 65533 行），并控制 2D 降噪、动态坏点校正和锐化，用于星空监视（见第 0a 节）。
 
-**交付内容**：`bin/` 下 3 个 ARM uClibc 二进制、现场测试包 `onsite/`、离线 ABI 校验 `ABI_CHECK.md`、robcat 分析 `ROBCAT_ANALYSIS.md`、源码、测试和工具链脚本。
+**交付内容**：`bin/` 下 4 个 ARM uClibc 二进制、现场测试包 `onsite/`、离线 ABI 校验 `ABI_CHECK.md`、robcat 分析 `ROBCAT_ANALYSIS.md`、源码、测试和工具链脚本。
 
 ## 0a. 1.2.0 相对 1.1.0 的改动（星空监视）
 
@@ -19,7 +19,7 @@ aetuner 是一个常驻进程。它通过设备上的海思 MPI 库，从 robcat
 | ISP 结构体的保护 | — | 这 4 个结构体的偏移已对照设备 `/app/lib/libisp.so` 的反汇编逐项核对（44 项，`src/isp_abi_expect.h`，ABI_CHECK §11）。运行时仍有保护，以防别的固件版本：函数用 `dlsym` 在运行时查找（缺符号只停用该模块）；每次 Get 都读进带 1024 字节保护区的缓冲区，**写过界、受控字段没被写到（首次两种填充探测）、或读回的值连它自己的 Set 都不接受**，就停用该模块并在 `/api/status` 的 `isp.<模块>.error` 里说明。模块故障不影响曝光接管，也不计入连续失败次数；`POST /api/enable?on=1` 会重新尝试 |
 | 其他 | | `GET /api/isp`（只读，各模块完整结构体）；`/api/orig` 含 ISP 基线；`--once` 的结果多了 `MANUAL:` / `ISP:` 行，有模块没生效时为 `RESULT: PARTIAL`、退出码 1；`make native-test`（宿主机 gcc，不需要 ARM 工具链和 rootfs） |
 
-`bin/` 下是用 [BUILD.md](BUILD.md) 的工具链编出的 1.2.0 二进制（编译所需的设备库在 `devroot/`）。传感器 HCG（0x3009 bit4）不在本版范围内。
+`bin/` 下是用 [BUILD.md](BUILD.md) 的工具链编出的 1.2.0 二进制（编译所需的设备库在 `devroot/`）。传感器 HCG（0x3009 bit4）不在本版范围内；启用前的设备只读确认见 [onsite/HCG_READONLY.md](onsite/HCG_READONLY.md)（`bin/snspeek` + `onsite/hcg_probe.sh`，驱动库分析见 `re/evidence/libsns_imx385_hcg.txt`）。
 
 星空推荐起点（`conf/aetuner.conf` 开头也有）：
 
@@ -56,6 +56,7 @@ sharpen_edge=0
 | `bin/aetuner` | 正式版。包含 mpi、vreg、mock 三种后端，默认使用 mpi |
 | `bin/aeprobe` | 只读探针：只调用 Get 和 Query，用只读方式映射 VirtReg，并交叉比对 MPI、VirtReg 和 /proc 三方数据 |
 | `bin/aetuner-mock` | 只包含 mock 后端，不链接任何海思库（NEEDED 只有 libc.so.0），用于 qemu 测试和现场演练 |
+| `bin/snspeek` | 只读读取 IMX385 寄存器（`/dev/i2c-0`，地址 0x1a，每次读取是一个 `I2C_RDWR`），报告 0x3009 的 HCG 位；只依赖 libc。用法见 `onsite/HCG_READONLY.md` |
 
 上设备的步骤见 **`onsite/ONSITE_TEST.md`**，顺序是 fetch → 01 → 02 → 03 → 04；出问题时执行 99 回滚。
 
@@ -183,7 +184,7 @@ make                                 # → build/ 和 bin/（已 strip）
 make test                            # qemu-arm -L devroot：单元测试 + 集成测试
 make abicheck SDK_INC=$PWD/ext/HIVIEW/mod/mpp/3519/inc/hisisdk
 busybox sh tests/onsite_selftest.sh .
-sh tests/onsite_flow.sh . devroot 3  # 02/03 现场脚本的离线全流程（约 5 分钟）
+sh tests/onsite_flow.sh . devroot 3  # 02 / hcg_probe / 03 现场脚本的离线全流程（约 5 分钟）
 ```
 
 编译和测试用到的设备文件（uClibc 运行库、7 个海思库、`app_start.sh`）已放在 `devroot/`，清单和 md5 见 `devroot/README.md`。用一份新的设备导出时，先用 `toolchain/prep_rootfs.sh` 解包。zip 包会把 `libc.so.0` 等符号链接变成空文件，这个脚本会把它们还原。
@@ -217,11 +218,12 @@ ARM 二进制按 BUILD.md 编译，在 qemu-arm 里用 `devroot` 中设备自己
 ## 9. 目录
 
 ```
-bin/        aetuner aeprobe aetuner-mock（ARM，uClibc，已 strip）
+bin/        aetuner aeprobe aetuner-mock snspeek（ARM，uClibc，已 strip）
 conf/       aetuner.conf
 onsite/     ONSITE_TEST.md fetch.sh common.sh 01_probe.sh 02_once.sh 03_daemon.sh 04_install.sh 99_rollback.sh collect.sh
+            HCG_READONLY.md hcg_probe.sh（IMX385 HCG 的只读确认）
 src/        ae_abi.h abi_expect.h isp_abi.h isp_abi_expect.h isp_mod.[ch] aetuner.c aeprobe.c ae_logic.[ch] be_mpi.c be_vreg.c be_mock.c vreg_map.[ch] config.[ch] http.[ch] isp_proc.[ch] util.[ch] webui.h backends.c backend.h
-tests/      unittest.c qemu_integration.py onsite_selftest.sh onsite_flow.sh abi_sdkcheck.c proc_umap_isp.txt
+tests/      unittest.c qemu_integration.py onsite_selftest.sh onsite_flow.sh abi_sdkcheck.c proc_umap_isp.txt snspeek_regs*.txt
 toolchain/  bootstrap.sh prep_rootfs.sh mksysroot.sh armuc-gcc crt1.S uClibc_config.h（见 BUILD.md）
 devroot/    编译和 qemu 测试用的设备文件：uClibc 运行库、7 个海思库、app_start.sh（清单见 devroot/README.md）
 BUILD.md    编译指南

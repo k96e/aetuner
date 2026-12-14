@@ -1,13 +1,15 @@
 48f8197b39a322ffc6f7470d33429f0a  bin/aetuner
 71f29059c6632c92ba1a1a2105ae3369  bin/aeprobe
 fbd7a75bb3d02a02c495dae5ea8a74d1  bin/aetuner-mock
+318cb8212d33efc1667629e6a546c743  bin/snspeek
 7c80f109ce55181827bd8d44a0a511a9  conf/aetuner.conf
-1b820b448406f27a5a5d1b1a8ab7d953  onsite/common.sh
+9db4a08c68a018a31ed41895b2d26df4  onsite/common.sh
 2ee9e891d93de0b19fcef6b78d10b780  onsite/01_probe.sh
 d598e4afdb2df45c426cbc0da411355c  onsite/02_once.sh
 0b6c620cc10e576827b14e47e6d82554  onsite/03_daemon.sh
 8b6f4a03587c6e636b39514869c8797a  onsite/04_install.sh
 8bc18264e3403aa1fabcdbde573d01bf  onsite/99_rollback.sh
 e5b90bd9873205e396117a249a388561  onsite/collect.sh
-10336bd336bc4501caff65fa0680d433  onsite/fetch.sh
+9dc943ff8f756e929e63c63e8520af31  onsite/hcg_probe.sh
+4a698097792592f0ff39c2bd3edf60d3  onsite/fetch.sh
 537ac7e9a55e35be9e69322521896bc8  tools/vreg_dump.sh

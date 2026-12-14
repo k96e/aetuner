@@ -63,7 +63,7 @@ health_check() {   # abort the step if robcat restarted, RTSP is down or the ISP
 
 need_files() {
     for f in "$@"; do [ -f "$T/$f" ] || fail "missing $T/$f (run fetch.sh first)"; done
-    for f in aetuner aeprobe aetuner-mock; do [ -f $T/$f ] && chmod 755 $T/$f; done; return 0
+    for f in aetuner aeprobe aetuner-mock snspeek; do [ -f $T/$f ] && chmod 755 $T/$f; done; return 0
 }
 
 write_test_conf() {   # test configuration: everything in /mnt/ram, nothing on NAND
