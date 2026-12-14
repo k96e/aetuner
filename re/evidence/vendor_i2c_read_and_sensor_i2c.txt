@@ -1,0 +1,178 @@
+# Vendor I2C tools and the kernel-side sensor writer (from vendor_i2c_export.zip, device dump)
+# kernel: Linux version 3.18.20 (bsyi@ubuntu) (gcc version 4.9.4 20150629 (prerelease) (Hisilicon_v500_20160223) ) #1 SMP Tue May 7 13:37:26 CST 2019
+# CPU: 2 cores (Cortex-A7 0xc07 + Cortex-A17 0xc0e), Hi3516AV200, SMP
+
+## 1. /bin/i2c_read -> btools (md5 3fd69b036927c7c92c14c1a49f006be6), HiSilicon reg-tools ver0.0.1_20121120
+usage string: i2c_read <i2c_num> <dev_addr> <reg_addr> <reg_addr_end> <reg_width> <data_width> <reg_step>
+  defaults reg_width = data_width = reg_step = 1; at least 3 arguments; dev_addr is the 8-bit address (code does >>1)
+flow (0x1735c..0x177dc): open("/dev/i2c-<n>", O_RDWR); ioctl(I2C_SLAVE_FORCE 0x706, dev>>1);
+  for (r = reg; r <= reg_end; r += step) { buf = reg (big endian if reg_width 2);
+     msg[0] = {addr, 0, reg_width, buf}; msg[1] = {addr, I2C_M_RD, data_width, buf};
+     ioctl(I2C_RDWR 0x707, {msg, 2}) must return 2; print "0x%x: 0x%x" }
+  -> one combined transfer per register: 2 address bytes + 1 data byte for the IMX385.
+   17614:      	ldr	r2, [r11, #-0x14]
+   17618:      	movw	r1, #0x706
+   1761c:      	ldr	r0, [r11, #-0x34]
+   17620:      	bl	0x10dc8 <.plt+0x20>     @ imm = #-0x6860
+   17624:      	str	r0, [r11, #-0x8]
+   17628:      	ldr	r3, [r11, #-0x8]
+   1762c:      	cmp	r3, #0
+   17630:      	bge	0x17648 <_start+0x6568> @ imm = #0x10
+   17634:      	ldr	r0, [pc, #0x1c0]        @ 0x177fc <_start+0x671c>
+   17638:      	bl	0x10e58 <.plt+0xb0>     @ imm = #-0x67e8
+   1763c:      	mvn	r3, #0
+   17640:      	str	r3, [r11, #-0x8]
+   17644:      	b	0x177c8 <_start+0x66e8> @ imm = #0x17c
+   17648:      	ldr	r3, [r11, #-0x14]
+   1764c:      	uxth	r3, r3
+   17650:      	ldr	r2, [pc, #0x1a8]        @ 0x17800 <_start+0x6720>
+   17654:      	strh	r3, [r2]
+   17658:      	ldr	r3, [pc, #0x1a0]        @ 0x17800 <_start+0x6720>
+   1765c:      	mov	r2, #0
+   17660:      	strh	r2, [r3, #2]
+   17664:      	ldr	r3, [r11, #-0x20]
+   17668:      	uxth	r3, r3
+   1766c:      	ldr	r2, [pc, #0x18c]        @ 0x17800 <_start+0x6720>
+   17670:      	strh	r3, [r2, #4]
+   17674:      	ldr	r2, [pc, #0x184]        @ 0x17800 <_start+0x6720>
+   17678:      	sub	r3, r11, #76
+   1767c:      	str	r3, [r2, #0x8]
+   17680:      	ldr	r3, [r11, #-0x14]
+   17684:      	uxth	r3, r3
+   17688:      	ldr	r2, [pc, #0x170]        @ 0x17800 <_start+0x6720>
+   1768c:      	strh	r3, [r2, #12]
+   17690:      	ldr	r3, [pc, #0x168]        @ 0x17800 <_start+0x6720>
+   17694:      	mov	r2, #0
+   17698:      	strh	r2, [r3, #14]
+   1769c:      	ldr	r3, [pc, #0x15c]        @ 0x17800 <_start+0x6720>
+   176a0:      	ldrh	r3, [r3, #14]
+   176a4:      	orr	r3, r3, #1
+   176a8:      	uxth	r3, r3
+   176ac:      	ldr	r2, [pc, #0x14c]        @ 0x17800 <_start+0x6720>
+   176b0:      	strh	r3, [r2, #14]
+   176b4:      	ldr	r3, [r11, #-0x24]
+   176b8:      	uxth	r3, r3
+   176bc:      	ldr	r2, [pc, #0x13c]        @ 0x17800 <_start+0x6720>
+   176c0:      	strh	r3, [r2, #16]
+   176c4:      	ldr	r2, [pc, #0x134]        @ 0x17800 <_start+0x6720>
+   176c8:      	sub	r3, r11, #76
+   176cc:      	str	r3, [r2, #0x14]
+   176d0:      	ldr	r3, [pc, #0x12c]        @ 0x17804 <_start+0x6724>
+   176d4:      	ldr	r2, [pc, #0x124]        @ 0x17800 <_start+0x6720>
+   176d8:      	str	r2, [r3]
+   176dc:      	ldr	r3, [pc, #0x120]        @ 0x17804 <_start+0x6724>
+   176e0:      	mov	r2, #2
+   176e4:      	str	r2, [r3, #0x4]
+   176e8:      	ldr	r3, [r11, #-0x18]
+   176ec:      	str	r3, [r11, #-0x2c]
+   176f0:      	b	0x177b0 <_start+0x66d0> @ imm = #0xb8
+   176f4:      	ldr	r3, [r11, #-0x20]
+   176f8:      	cmp	r3, #2
+   176fc:      	bne	0x17720 <_start+0x6640> @ imm = #0x1c
+   17700:      	ldr	r3, [r11, #-0x2c]
+   17704:      	asr	r3, r3, #8
+   17708:      	uxtb	r3, r3
+   1770c:      	strb	r3, [r11, #-0x4c]
+   17710:      	ldr	r3, [r11, #-0x2c]
+   17714:      	uxtb	r3, r3
+   17718:      	strb	r3, [r11, #-0x4b]
+   1771c:      	b	0x1772c <_start+0x664c> @ imm = #0x8
+   17720:      	ldr	r3, [r11, #-0x2c]
+   17724:      	uxtb	r3, r3
+   17728:      	strb	r3, [r11, #-0x4c]
+   1772c:      	ldr	r2, [pc, #0xd0]         @ 0x17804 <_start+0x6724>
+   17730:      	movw	r1, #0x707
+   17734:      	ldr	r0, [r11, #-0x34]
+   17738:      	bl	0x10dc8 <.plt+0x20>     @ imm = #-0x6978
+   1773c:      	str	r0, [r11, #-0x8]
+   17740:      	ldr	r3, [r11, #-0x8]
+   17744:      	cmp	r3, #2
+   17748:      	beq	0x17760 <_start+0x6680> @ imm = #0x10
+   1774c:      	ldr	r0, [pc, #0xb4]         @ 0x17808 <_start+0x6728>
+   17750:      	bl	0x10e58 <.plt+0xb0>     @ imm = #-0x6900
+   17754:      	mvn	r3, #0
+   17758:      	str	r3, [r11, #-0x8]
+   1775c:      	b	0x177c8 <_start+0x66e8> @ imm = #0x64
+   17760:      	ldr	r3, [r11, #-0x24]
+   17764:      	cmp	r3, #2
+   17768:      	bne	0x17788 <_start+0x66a8> @ imm = #0x18
+   1776c:      	ldrb	r3, [r11, #-0x4b]
+   17770:      	mov	r2, r3
+   17774:      	ldrb	r3, [r11, #-0x4c]
+   17778:      	lsl	r3, r3, #8
+   1777c:      	orr	r3, r2, r3
+   17780:      	str	r3, [r11, #-0x30]
+   17784:      	b	0x17790 <_start+0x66b0> @ imm = #0x4
+   17788:      	ldrb	r3, [r11, #-0x4c]
+   1778c:      	str	r3, [r11, #-0x30]
+   17790:      	ldr	r2, [r11, #-0x30]
+   17794:      	ldr	r1, [r11, #-0x2c]
+   17798:      	ldr	r0, [pc, #0x6c]         @ 0x1780c <_start+0x672c>
+   1779c:      	bl	0x10dd4 <.plt+0x2c>     @ imm = #-0x69d0
+   177a0:      	ldr	r2, [r11, #-0x2c]
+   177a4:      	ldr	r3, [r11, #-0x28]
+   177a8:      	add	r3, r2, r3
+   177ac:      	str	r3, [r11, #-0x2c]
+   177b0:      	ldr	r2, [r11, #-0x2c]
+   177b4:      	ldr	r3, [r11, #-0x1c]
+   177b8:      	cmp	r2, r3
+   177bc:      	bls	0x176f4 <_start+0x6614> @ imm = #-0xd0
+
+## 2. hi_sensor_i2c.ko (md5 a481c2cb243c99849291a8d05d1e5fd9): the ISP's sensor write callback
+init: i2c_get_adapter(0) / (1) + i2c_new_device -> clients for bus 0 and 1; registers hi_sensor_i2c_write with the ISP (CMPI module 28).
+hi_sensor_i2c_write(bus, addr8, reg, reg_bytes, data, data_bytes): builds the buffer and calls i2c_master_send
+  (i2c-core: i2c_transfer -> adapter lock; in atomic context trylock, -EAGAIN when busy).
+  on -EAGAIN (-11) in atomic context or with IRQs off it retries immediately, up to 6 times, then returns -1;
+  other errors print "[hi_sensor_i2c_write 114] i2c_master_send error, ret=%d."
+      40:      	bl	0x40 <hi_sensor_i2c_write+0x40> @ imm = #-0x8
+      b8:      	bl	0xb8 <hi_sensor_i2c_write+0xb8> @ imm = #-0x8
+      c8:      	cmn	r0, #11
+      d4:      	bics	r3, r3, #2097152
+      dc:      	mrs	r3, apsr
+      e8:      	subs	r5, r5, #1
+     120:      	bl	0x120 <hi_sensor_i2c_write+0x120> @ imm = #-0x8
+
+## 3. I2C bus driver (kallsyms): hisi-i2c-v110, polling helpers + DMA read/write paths, no IRQ handler symbol
+c033ba18 t hi_i2c_func
+c033ba20 t hi_i2c_runtime_suspend
+c033ba28 t hi_i2c_wait_idle
+c033bc04 t hi_i2c_wait_tx_nofull
+c033bce0 t hi_i2c_hw_init
+c033bec4 t hi_i2c_runtime_resume
+c033bed8 t hi_i2c_remove
+c033bf04 t hi_i2c_probe
+c033c118 T hi_i2c_dma_start
+c033c130 T hi_i2c_dmac_config
+c033c164 T hi_i2c_start_rx
+c033c1a0 T hi_i2c_start_tx
+c033c1d8 T dma_to_i2c
+c033c204 t hi_i2c_do_dma_write
+c033c48c T hi_i2c_dma_write
+c033c550 T i2c_to_dma
+c033c588 t hi_i2c_do_dma_read
+c033c7e8 T hi_i2c_dma_read
+c033c8b0 t hi_i2c_xfer
+
+## 4. dmesg facts
+68:ssp-pl022 12120000.spi: ARM PL022 driver, device ID: 0x00800022
+69:ssp-pl022 12120000.spi: mapped registers from 0x12120000 to fea20000
+70:ssp-pl022 12121000.spi: ARM PL022 driver, device ID: 0x00800022
+71:ssp-pl022 12121000.spi: mapped registers from 0x12121000 to fea21000
+72:ssp-pl022 12122000.spi: ARM PL022 driver, device ID: 0x00800022
+73:ssp-pl022 12122000.spi: mapped registers from 0x12122000 to fea22000
+74:ssp-pl022 12123000.spi: ARM PL022 driver, device ID: 0x00800022
+75:ssp-pl022 12123000.spi: mapped registers from 0x12123000 to fea23000
+171:hisi-i2c-v110 12110000.i2c: HISILICON I2C V110 bus driver
+172:hisi-i2c-v110 12110000.i2c: mapped registers from 0x12110000 to 0xfea10000
+173:hisi-i2c-v110 12111000.i2c: HISILICON I2C V110 bus driver
+174:hisi-i2c-v110 12111000.i2c: mapped registers from 0x12111000 to 0xfea11000
+175:hisi-i2c-v110 12112000.i2c: HISILICON I2C V110 bus driver
+176:hisi-i2c-v110 12112000.i2c: mapped registers from 0x12112000 to 0xfea12000
+177:hisi-i2c-v110 12113000.i2c: HISILICON I2C V110 bus driver
+178:hisi-i2c-v110 12113000.i2c: mapped registers from 0x12113000 to 0xfea13000
+328:load hi_sensor_i2c.ko OK!!
+338:Kernel: ssp initial ok!
+339:load hi_ssp_sony.ko ...OK!
+340:hiwtdg init ok. ver=May  4 2018, 18:15:31.
+350:new_margin is [0x2000a]
+352:WDIOS_ENABLECARD
