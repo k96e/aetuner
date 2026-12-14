@@ -5,6 +5,7 @@
 #   make test       -> unit tests + qemu integration tests (needs qemu-arm, curl, python3)
 #   make native-test -> the same with the host gcc (no ARM toolchain / rootfs / qemu)
 #   make abicheck   -> compile-time check of SDK headers vs device-derived offsets (needs SDK_INC)
+#   make webui      -> regenerate src/webui.h from src/webui.html (the page served at GET /)
 #
 # CC must produce uClibc 0.9.33.2 binaries.  The reference build uses the
 # wrapper in toolchain/ (see README "Toolchain"); arm-hisiv500-linux-gcc works too:
@@ -55,7 +56,7 @@ abicheck:
 	@test -n "$(SDK_INC)" || { echo "set SDK_INC=<Hi3519V101 mpp/include>"; exit 1; }
 	$(CC) $(CFLAGS) -fsyntax-only -I$(SDK_INC) tests/abi_sdkcheck.c && echo "abicheck: SDK headers match device offsets"
 
-test: all build/ae_unittest
+test: all build/ae_unittest webui-check
 	@# empty uClibc ld.so.cache in the qemu root: otherwise qemu falls back to the host's glibc cache
 	@# and ld-uClibc prints "cache '/etc/ld.so.cache' is corrupt" on stderr of every run
 	@[ -f $(ROOTFS)/etc/ld.so.cache ] || { mkdir -p $(ROOTFS)/etc && printf 'ld.so-1.7.0\000\000\000\000\000\000' > $(ROOTFS)/etc/ld.so.cache; }
@@ -67,14 +68,21 @@ test: all build/ae_unittest
 HOSTCC     ?= gcc
 HOSTCFLAGS  = -O2 -std=gnu99 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
               -fno-strict-aliasing -fno-short-enums -Isrc -DAE_NO_MPI -DAE_NO_VREG
-native-test:
+native-test: webui-check
 	mkdir -p build/host/bin
 	$(HOSTCC) $(HOSTCFLAGS) -o build/host/ae_unittest tests/unittest.c $(COMMON)
 	$(HOSTCC) $(HOSTCFLAGS) -o build/host/bin/aetuner-mock $(TUNER)
 	build/host/ae_unittest tests/proc_umap_isp.txt
 	python3 -I tests/qemu_integration.py --native --bin build/host/bin
 
+# web page: edit src/webui.html, then `make webui` regenerates the committed src/webui.h
+webui:
+	python3 tools/mkwebui.py src/webui.html src/webui.h
+
+webui-check:
+	python3 tools/mkwebui.py --check src/webui.html src/webui.h
+
 clean:
 	rm -rf build bin
 
-.PHONY: all bin test clean abicheck native-test
+.PHONY: all bin test clean abicheck native-test webui webui-check
