@@ -1,4 +1,4 @@
-# aetuner HTTP API 参考（1.5.0）
+# aetuner HTTP API 参考（1.6.0）
 
 本文档面向调用 aetuner 接口的人：网页、脚本，或在设备上直接操作的人。内容按 `src/aetuner.c`、`src/http.c`、`src/config.c` 的实现整理。下面的返回示例按 mock 后端（`aetuner-mock`）的实际输出整理，`backend`、`io` 等字段换成了真机上的值；数值与真机不同，字段结构相同。
 
@@ -74,9 +74,9 @@
 | 401 | 设置了 `http_token`，但请求没带或带错 |
 | 404 | `/api/` 下没有这个接口（`unknown endpoint`），或路径不在 `/api/` 下（`not found`） |
 | 405 | 方法不对（`use POST`、`GET only`） |
-| 409 | `POST /api/restore` 写回快照失败，或 aetuner 打开的 HCG / 切到的 IR-CUT 夜间没能切回 |
+| 409 | `POST /api/restore` 写回快照失败，或 aetuner 打开的 HCG / 切到的 IR-CUT 夜间 / 关掉的 3DNR 没能切回 |
 | 413 | 请求超过 16 KB |
-| 503 | 内存不足；或 `GET /api/hcg`、`GET /api/ircut` 时对应开关已停用 / 读取失败 |
+| 503 | 内存不足；或 `GET /api/hcg`、`GET /api/ircut`、`GET /api/nr3d` 时对应开关已停用 / 读取失败 |
 
 ### 值的约定
 
@@ -96,7 +96,7 @@
 | 方法与路径 | 读写 | 作用 |
 |---|---|---|
 | `GET /` | — | 内置网页 |
-| [`GET /api/status`](#51-get-apistatus) | 只读 | 运行状态：当前曝光、接管状态、ISP 模块、HCG、IR-CUT、目标。适合每秒轮询 |
+| [`GET /api/status`](#51-get-apistatus) | 只读 | 运行状态：当前曝光、接管状态、ISP 模块、HCG、IR-CUT、3DNR、目标。适合每秒轮询 |
 | [`GET /api/effective`](#52-get-apieffective) | 只读 | 按配置键给出设备上实际生效的值。会现读硬件，不要每秒轮询 |
 | [`GET /api/config`](#53-get-apiconfig) | 只读 | 当前配置和由它生成的目标 |
 | [`POST /api/config`](#54-post-apiconfig) | 写 | 修改配置并立即应用 |
@@ -104,6 +104,7 @@
 | [`POST /api/enable`](#56-post-apienable) | 写 | 重新开始接管（`on=1`）或停止接管（`on=0`） |
 | [`GET /api/hcg`](#57-get-apihcg) | 只读 | 现读一次传感器 0x3009（HCG） |
 | [`GET /api/ircut`](#58-get-apiircut) | 只读 | 1.5.0：现读一次 IR-CUT 引脚（GPIO7_7） |
+| [`GET /api/nr3d`](#58a-get-apinr3d) | 只读 | 1.6.0：现读一次 VPSS 组 0 属性（3DNR 开关） |
 | [`GET /api/isp`](#59-get-apiisp) | 只读 | NR / DP / YUV 锐化 / Bayer 锐化的完整结构体 |
 | [`GET /api/raw`](#510-get-apiraw) | 只读 | 曝光相关 SDK 结构体的原始内容 |
 | [`GET /api/orig`](#511-get-apiorig) | 只读 | robcat 快照（恢复基线） |
@@ -112,7 +113,7 @@
 
 ### 5.1 `GET /api/status`
 
-返回进程的运行状态。每次调用会做一次 `QueryExposureInfo`，并经 `/dev/mem` 读一次 GPIO7（IR-CUT 引脚的状态，开关停用后不再读）；不读 I2C，也不做其他 Get。可以每秒轮询（网页就是这么做的）。
+返回进程的运行状态。每次调用会做一次 `QueryExposureInfo`，经 `/dev/mem` 读一次 GPIO7（IR-CUT 引脚的状态），并经 `/dev/vpss` 做一次 `GetGrpAttr`（3DNR 开关的状态）；开关停用后不再读。不读 I2C，也不做其他 Get。可以每秒轮询（网页就是这么做的）。
 
 示例（节选；`target` 与 `GET /api/config` 中的相同）：
 
@@ -146,6 +147,9 @@
           "check_s": 0, "io": "i2c", "bus": 0, "addr": 26, "error": ""},
   "ircut": {"mode": "keep", "wanted": -1, "avail": 1, "night": 0, "data_hex": "0x80", "dir_hex": "0x80",
             "set_by_aetuner": 0, "sets": 0, "reads": 1, "read_ts": 1797315773, "io": "devmem", "error": ""},
+  "nr3d": {"mode": "keep", "wanted": -1, "avail": 1, "on": 1, "state": -1, "set_by_aetuner": 0, "grp": 0,
+           "max_w": 1920, "max_h": 1080, "ref_frames": 2, "sets": 0, "overwrites": 0, "reads": 1,
+           "read_ts": 1797335725, "check_s": 5, "io": "dev", "error": ""},
   "guard_active": 0, "hold_rewrites": 0, "l500": 16890,
   "enforcing": 1, "enable": 1,
   "overwrite_count": 0, "last_overwrite_ts": 0, "last_overwrite": "",
@@ -238,6 +242,26 @@ GPIO7_7 控制滤光片：1 = 白天（滤光片挡上），0 = 夜间（滤光�
 
 和 HCG 不同，IR-CUT 写入后不回读，也没有周期检查（robcat 开机后不再写这个引脚）。开关被停用不影响曝光接管，`POST /api/enable?on=1` 会重新尝试。
 
+**3DNR**（`nr3d` 对象，1.6.0，与 `GET /api/nr3d` 相同）
+
+VPSS 组 0 的 `bNrEn`：时域 + 空域 3D 降噪的总开关（和 ISP 的 2D 降噪 `nr_enable` 无关）。每次 `/api/status` 都会读一次，所以这里是当前状态。背景见 [VPSS_3DNR.md](VPSS_3DNR.md)。
+
+| 字段 | 说明 |
+|---|---|
+| `mode` | 配置值：`"keep"`、`"off"`、`"on"` |
+| `wanted` | 1 = 要求打开，0 = 要求关闭，-1 = 不管（keep，或停止接管且不需要打开） |
+| `avail` | 1 = 可用，0 = 已停用（见 `error`），-1 = 还没读过 |
+| `on` | 最近一次读到的 `bNrEn`：1 开，0 关，-1 没读过 |
+| `state` | aetuner 写入并回读确认（或发现已经是）的值，-1 = 未知 |
+| `set_by_aetuner` | 1 = 当前的“关”由 aetuner 负责，停止接管、restore、`nr3d=keep` 或退出时会重新打开。设置 `nr3d=off` 时如果本来就是关的，也算 aetuner 的 |
+| `grp` / `max_w` / `max_h` / `ref_frames` | 组号（固定 0）；最近一次读到的组尺寸和参考帧数（没读到过时这三项不出现） |
+| `sets` / `overwrites` | 写入次数 / 发现被改回而重写的次数（例如 robcat 重新建组） |
+| `reads` / `read_ts` / `check_s` | 读取次数 / 最近一次读取的时间 / 定期检查间隔（`nr3d_check_s`） |
+| `io` | 访问方式：真机 `dev`（`/dev/vpss` 的 ioctl），mock 为 `mock` |
+| `error` | 停用或写入失败的原因。驱动错误码会翻译成名字，例如 `HI_ERR_VPSS 0xa0078009 (NOT_PERM)` |
+
+切换方式是 GetGrpAttr → 只改 `bNrEn` → SetGrpAttr → 再 GetGrpAttr 核对。每次读都检查结构体是否像预期的视频组，不像就停用开关、不写。没有 `/dev/vpss`、结构体异常、连续 3 次读或写失败都只停用这个开关，不影响曝光接管；`POST /api/enable?on=1` 会重新尝试。
+
 **接管与计数**
 
 | 字段 | 说明 |
@@ -260,7 +284,7 @@ GPIO7_7 控制滤光片：1 = 白天（滤光片挡上），0 = 夜间（滤光�
 
 按**配置键**给出设备上实际生效的值，单位和写法与配置相同（µs、1024 = 1 倍、枚举名、`auto`），方便和配置逐项对照。
 
-每次调用都会现读：`GetExposureAttr`、`GetAERouteAttrEx`、每个未停用 ISP 模块的完整 Get、IR-CUT 引脚，`hcg≠keep` 时还读一次 I2C。开销比 `/api/status` 大，不要每秒调用（网页 10 秒一次）。只接受 GET，POST 返回 405。
+每次调用都会现读：`GetExposureAttr`、`GetAERouteAttrEx`、每个未停用 ISP 模块的完整 Get、IR-CUT 引脚、VPSS 组 0 属性，`hcg≠keep` 时还读一次 I2C。开销比 `/api/status` 大，不要每秒调用（网页 10 秒一次）。只接受 GET，POST 返回 405。
 
 ```json
 {
@@ -281,13 +305,15 @@ GPIO7_7 控制滤光片：1 = 白天（滤光片挡上），0 = 夜间（滤光�
     "sharpen_enable": 1, "sharpen_texture": "auto", "sharpen_edge": "auto", "bayer_sharpen_enable": 1,
     "hcg": null,
     "ircut": "day",
+    "nr3d": "on",
     "watch_interval_ms": 1000, "settle_delay_s": 10, "restore_on_exit": 1,
     "http_port": 8899, "http_bind": "0.0.0.0", "...": "其余守护进程参数"
   },
   "source": {
     "ae": "ok", "route": "ok", "nr": "ok", "dp": "ok", "yuv_sharpen": "ok", "bayer_sharpen": "ok",
     "hcg": "not read (hcg=keep: I2C not accessed)",
-    "ircut": "ok"
+    "ircut": "ok",
+    "nr3d": "ok"
   },
   "restart_pending": [],
   "route_ex_valid": 1
@@ -308,6 +334,7 @@ GPIO7_7 控制滤光片：1 = 白天（滤光片挡上），0 = 夜间（滤光�
 - **ISP 键**：现读各模块。`nr_thresh`、`sharpen_texture`、`sharpen_edge` 在自动模式下给 `"auto"`。
 - **`hcg`**：1 / 0。`hcg=keep` 时不访问 I2C，给最近一次读到的值，从没读过则为 null（`source.hcg` 写明原因）。
 - **`ircut`**：现读 GPIO7_7，给 `"day"` / `"night"`；开关已停用或读取失败时为 null（`source.ircut` 写明原因）。
+- **`nr3d`**：1.6.0，现读 VPSS 组 0 的 `bNrEn`，给 `"on"` / `"off"`；开关已停用或读取失败时为 null（`source.nr3d` 写明原因）。`nr3d_check_s` 和其他守护进程参数一样给当前值。
 - **`enable`**：1 = 正在接管。
 - **其余键**（守护进程参数）：守护进程正在用的值。需要重启才生效的键给启动时的值。
 
@@ -364,7 +391,7 @@ null 表示当前读不到（原因见 `source`），或在当前 `ae_mode` 下�
 1. 逐个解析参数，任何一个键未知或值不合法 → 400，什么都不改；
 2. 检查键之间的约束（见下）→ 不通过则 400；
 3. 如果 `enable=1`，用新配置生成目标，并按 `SetExposureAttr` / `ISP_RouteExCheck` 的规则校验 → 不通过则 400；
-4. 换上新配置，立即应用：`enable=1` 时写入（Get → 只改受控字段 → Set → 读回），`enable` 从 1 改成 0 时写回快照；然后同步 HCG 和 IR-CUT；
+4. 换上新配置，立即应用：`enable=1` 时写入（Get → 只改受控字段 → Set → 读回），`enable` 从 1 改成 0 时写回快照；然后同步 HCG、IR-CUT 和 3DNR；
 5. 默认保存到配置文件。
 
 参数：
@@ -394,6 +421,10 @@ curl -X POST http://192.168.1.138:8899/api/config -d 'exp_max_us=60000&nr_thresh
   "ircut_applied": true,
   "ircut": {"mode": "keep", "wanted": -1, "avail": 1, "night": 0, "data_hex": "0x80", "dir_hex": "0x80",
             "set_by_aetuner": 0, "sets": 0, "reads": 12, "read_ts": 1797315116, "io": "devmem", "error": ""},
+  "nr3d_applied": true,
+  "nr3d": {"mode": "keep", "wanted": -1, "avail": 1, "on": 1, "state": -1, "set_by_aetuner": 0, "grp": 0,
+           "max_w": 1920, "max_h": 1080, "ref_frames": 2, "sets": 0, "overwrites": 0, "reads": 13,
+           "read_ts": 1797315116, "check_s": 5, "io": "dev", "error": ""},
   "target": {"exp_max_us": 30060, "exp_max_requested_us": 60000, "note": "exp_max 60000->30060 us = ...", "...": "..."},
   "config": {"...": "完整的新配置"}
 }
@@ -404,9 +435,10 @@ curl -X POST http://192.168.1.138:8899/api/config -d 'exp_max_us=60000&nr_thresh
 | `applied` | 写入（或 `enable=0` 时的恢复）是否成功。为 false 时新配置**已经换上**（没给 `persist=0` 时也已保存），只是这次写入失败；接管中的守护进程会在后续轮询中重试，原因看日志和 `/api/status` 的 `set_fail`、`get_fail` |
 | `hcg_applied` | HCG 同步是否成功（不需要动 HCG 时为 true；HCG 开关已停用而又需要切换时为 false） |
 | `ircut_applied` | 1.5.0：IR-CUT 切换是否成功，规则同 `hcg_applied` |
+| `nr3d_applied` | 1.6.0：3DNR 切换是否成功（含回读核对），规则同 `hcg_applied` |
 | `saved` | 是否已写入配置文件 |
 | `restart_required` | 这次改动中需要重启才生效的键（`http_port`、`http_bind`、`log_file`、`orig_file`、`ctl_socket`、`state_file`、`hcg_i2c_bus`、`hcg_i2c_addr`） |
-| `hcg` / `ircut` / `target` / `config` | 应用后的 HCG 状态、IR-CUT 状态（字段见 5.1）、目标、完整配置 |
+| `hcg` / `ircut` / `nr3d` / `target` / `config` | 应用后的 HCG、IR-CUT、3DNR 状态（字段见 5.1）、目标、完整配置 |
 
 键之间的约束（违反时返回 400 及对应的 `error`）：
 
@@ -418,13 +450,13 @@ curl -X POST http://192.168.1.138:8899/api/config -d 'exp_max_us=60000&nr_thresh
 | `route_mode=custom` 必须同时有 `route` | `route_mode=custom needs route=` |
 | 目标生成或 SDK 等效校验失败 | 具体原因，例如路线节点不合规 |
 
-单键错误的格式：`unknown key 'foo'`、`exp_max_us: 'abc' is not a valid value`、`ircut: 'dusk' is not a valid value`、`again_max: 100 out of range [1024, 4194303]`、`route: value too long`、`http_bind: illegal character`（字符串里不能有控制字符、`"`、`\`）。
+单键错误的格式：`unknown key 'foo'`、`exp_max_us: 'abc' is not a valid value`、`ircut: 'dusk' is not a valid value`、`nr3d: 'auto' is not a valid value`、`again_max: 100 out of range [1024, 4194303]`、`route: value too long`、`http_bind: illegal character`（字符串里不能有控制字符、`"`、`\`）。
 
 ---
 
 ### 5.5 `POST /api/restore`
 
-把 robcat 快照写回设备，把 `enable` 设为 0 并停止接管；如果 HCG 是 aetuner 打开的，会关回 LCG；如果 IR-CUT 的夜间是 aetuner 切的，会切回白天。写入后在后台守护 `hold_ms`（被 robcat 改回就重写），HTTP 不等待守护结束；`/api/status` 的 `guard_active` 变回 0 表示稳定。
+把 robcat 快照写回设备，把 `enable` 设为 0 并停止接管；如果 HCG 是 aetuner 打开的，会关回 LCG；如果 IR-CUT 的夜间是 aetuner 切的，会切回白天；如果 3DNR 是 aetuner 关的，会重新打开。写入后在后台守护 `hold_ms`（被 robcat 改回就重写），HTTP 不等待守护结束；`/api/status` 的 `guard_active` 变回 0 表示稳定。
 
 | 参数 | 说明 |
 |---|---|
@@ -434,7 +466,7 @@ curl -X POST http://192.168.1.138:8899/api/config -d 'exp_max_us=60000&nr_thresh
 {"ok":true,"enable":0,"saved":false}
 ```
 
-写回快照失败，或 HCG / IR-CUT 没能切回时，返回 409，`ok` 为 false。只接受 POST，其他方法返回 405。
+写回快照失败，或 HCG / IR-CUT / 3DNR 没能切回时，返回 409，`ok` 为 false。只接受 POST，其他方法返回 405。
 
 ---
 
@@ -445,14 +477,14 @@ curl -X POST http://192.168.1.138:8899/api/config -d 'exp_max_us=60000&nr_thresh
 | `on` | 必填，`1` 或 `0`，否则 400 `on=0|1 required` |
 | `persist` | **默认不保存**；`persist=1` 时把 `enable` 保存到配置文件 |
 
-- `on=1`：设置 `enable=1`，清除 ABI 熔断和连续失败计数，重新尝试被停用的 ISP 模块、HCG 开关和 IR-CUT 开关，重新生成目标并立即写入（包括按配置切换 HCG、IR-CUT）。目标生成失败时返回 400。用于“连续失败 5 次后暂停接管”“模块被停用”之后恢复。
+- `on=1`：设置 `enable=1`，清除 ABI 熔断和连续失败计数，重新尝试被停用的 ISP 模块、HCG、IR-CUT 和 3DNR 开关，重新生成目标并立即写入（包括按配置切换 HCG、IR-CUT、3DNR）。目标生成失败时返回 400。用于“连续失败 5 次后暂停接管”“模块被停用”之后恢复。
 - `on=0`：与 `POST /api/restore` 相同。
 
 ```json
 {"ok":true,"enable":1,"saved":false}
 ```
 
-`on=1` 时如果这次写入、HCG 或 IR-CUT 同步失败，返回 200 且 `ok:false`，`enable` 仍为 1，守护进程会继续重试。只接受 POST。
+`on=1` 时如果这次写入、HCG、IR-CUT 或 3DNR 同步失败，返回 200 且 `ok:false`，`enable` 仍为 1，守护进程会继续重试。只接受 POST。
 
 ---
 
@@ -482,6 +514,25 @@ curl -X POST http://192.168.1.138:8899/api/config -d 'exp_max_us=60000&nr_thresh
 
 - 这个接口只读，切换用 `POST /api/config` 的 `ircut=day|night|keep`；POST 本接口返回 405。
 - `/api/status` 每次也会读引脚，平时看状态用它就够了。
+
+---
+
+### 5.8a `GET /api/nr3d`
+
+1.6.0。经 `/dev/vpss` 对 VPSS 组 0 做一次 `GetGrpAttr`，返回 `{"ok":true,"nr3d":{...},"attr":[...]}`。`nr3d` 对象的字段见 5.1；`attr` 是读到的 `VPSS_GRP_ATTR_S`（96 字节）的 24 个 32 位字，字 5 是 `bNrEn`（各字的含义见 [VPSS_3DNR.md](VPSS_3DNR.md) §3）。
+
+```json
+{"ok":true,"nr3d":{"mode":"off","wanted":0,"avail":1,"on":0,"state":0,"set_by_aetuner":1,"grp":0,"max_w":1920,"max_h":1080,"ref_frames":2,"sets":1,"overwrites":0,"reads":4,"read_ts":1797335725,"check_s":5,"io":"dev","error":""},"attr":[1920,1080,23,0,0,0,0,2,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0]}
+```
+
+- 开关已停用或这次读取失败时：返回 503，`ok:false`，仍附带 `nr3d` 对象（没有 `attr`），原因在 `error`。例如没有 `/dev/vpss`：
+
+  ```json
+  {"ok":false,"nr3d":{"mode":"keep","wanted":-1,"avail":0,"on":-1,"state":-1,"set_by_aetuner":0,"grp":0,"sets":0,"overwrites":0,"reads":0,"read_ts":0,"check_s":5,"io":"dev","error":"GetGrpAttr of VPSS group 0 (/dev/vpss, dev) failed: No such file or directory"}}
+  ```
+
+- 这个接口只读，切换用 `POST /api/config` 的 `nr3d=off|on|keep`；POST 本接口返回 405。
+- `/api/status` 每次也会读，平时看状态用它就够了。
 
 ---
 
@@ -630,6 +681,13 @@ curl -X POST http://192.168.1.138:8899/api/config -d 'exp_max_us=60000&nr_thresh
 |---|---|---|---|---|
 | `ircut` | `day` / `night`（也接受 0 / 1） | keep | keep | `night` = 移开滤光片（GPIO7_7 = 0），`day` = 挡上（= 1），keep = 不切换（开机时 robcat 设为白天）。只在 `enable=1` 时生效；改回 keep、`enable=0`、restore 或退出时，aetuner 切到的夜间会切回白天。**只动滤光片**：ISP 仍是白天参数，饱和度仍自动，夜间画面偏红紫 |
 
+### 6.7a VPSS 3D 降噪（1.6.0）
+
+| 键 | 取值 | keep/auto | 默认 | 说明 |
+|---|---|---|---|---|
+| `nr3d` | `off` / `on`（也接受 0 / 1） | keep | keep | VPSS 组 0 的 `bNrEn`：`off` = 关掉时域 + 空域 3D 降噪，`on` = 打开，keep = 不写（robcat 建组时是开的）。只在 `enable=1` 时生效；改回 keep、`enable=0`、restore 或退出时，aetuner 关掉的 3DNR 会重新打开。只管开关，不改 robcat 按 ISO 写的降噪强度 |
+| `nr3d_check_s` | 0–3600 | — | 5 | `nr3d` 不是 keep 时每 n 秒读一次 `bNrEn`，被改回（例如 robcat 重新建组）就重写；0 = 只在读状态时读，不自动重写 |
+
 ### 6.8 守护进程
 
 | 键 | 取值 | 默认 | 重启 | 说明 |
@@ -645,7 +703,7 @@ curl -X POST http://192.168.1.138:8899/api/config -d 'exp_max_us=60000&nr_thresh
 | `http_token` | 字符串（≤63） | 空 | | 见第 3 节。改动立即生效 |
 | `ctl_socket` | 字符串（≤127） | `/mnt/ram/aetuner.sock` | ✓ | 本机控制套接字，空 = 不监听 |
 | `orig_file` | 字符串（≤255） | `/app/config/aetuner.orig` | ✓ | robcat 快照文件（不会被覆盖） |
-| `state_file` | 字符串（≤127） | `/mnt/ram/aetuner.state` | ✓ | 本次开机的基线、写入历史，以及 HCG / IR-CUT 是否由 aetuner 切换（kill -9 后重启也能切回），只放 tmpfs |
+| `state_file` | 字符串（≤127） | `/mnt/ram/aetuner.state` | ✓ | 本次开机的基线、写入历史，以及 HCG / IR-CUT / 3DNR 是否由 aetuner 切换（kill -9 后重启也能切回），只放 tmpfs |
 | `log_file` | 字符串（≤255） | 空 | ✓ | 空 = stderr；否则写文件，256 KB 后轮转到 `.1` |
 | `mock_revert_s` | 0–3600 | 0 | | 仅 mock 后端：每 N 秒模拟一次 robcat 改回 |
 | `mock_race` | 0–1000 | 0 | | 仅 mock 后端：接下来 N 次 Set 被模拟的 robcat 旧副本改回 |
@@ -670,7 +728,7 @@ curl -X POST http://192.168.1.138:8899/api/config -d 'exp_max_us=40000&antiflick
 
 ```sh
 curl -X POST http://192.168.1.138:8899/api/config \
-  -d 'ae_mode=slowshutter&antiflicker_en=0&slow_exp_max_us=1940000&exp_op=manual&me_exp_us=1500000&me_again=31744&me_dgain=1024&me_ispdgain=1024&dpc_dynamic=0&nr_thresh=8&sharpen_texture=0&sharpen_edge=0&persist=0'
+  -d 'ae_mode=slowshutter&antiflicker_en=0&slow_exp_max_us=1940000&exp_op=manual&me_exp_us=1500000&me_again=31744&me_dgain=1024&me_ispdgain=1024&dpc_dynamic=0&nr_thresh=8&sharpen_texture=0&sharpen_edge=0&nr3d=off&persist=0'
 ```
 
 然后看 `/api/status` 的 `manual_ok`、`manual_msg`，或者 `/api/effective` 的 `me_exp_us`。
@@ -691,6 +749,17 @@ curl -X POST http://192.168.1.138:8899/api/config -d 'ircut=day&persist=0'
 ```
 
 `ircut=keep` 也会把 aetuner 切到的夜间切回白天，之后不再管这个引脚。
+
+关掉机内 3D 降噪，确认后再打开：
+
+```sh
+curl -X POST http://192.168.1.138:8899/api/config -d 'nr3d=off&persist=0'
+curl http://192.168.1.138:8899/api/nr3d         # on 应为 0，attr 的第 6 个数（字 5）为 0
+cat /proc/umap/vpss                             # 设备上：VPSS GRP ATTR 和 VPSS NR PARAM 的 NrEn 为 N
+curl -X POST http://192.168.1.138:8899/api/config -d 'nr3d=keep&persist=0'
+```
+
+`nr3d=keep` 会把 aetuner 关掉的 3DNR 打开，之后只读不写。
 
 恢复出厂效果，之后重新接管：
 

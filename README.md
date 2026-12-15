@@ -12,7 +12,29 @@ aetuner 是一个常驻进程。它通过设备上的海思 MPI 库，从 robcat
 
 1.5.0 新增 IR-CUT 滤光片的手动开关：写 GPIO7_7 切换白天 / 夜间，网页多了“IR-CUT 滤光片”一栏（见第 0d 节和 [IRCUT.md](IRCUT.md)）。
 
+1.6.0 新增机内 3D 降噪（VPSS 3DNR）的手动开关：经 `/dev/vpss` 改 VPSS 组 0 的 `bNrEn`，写后回读确认，网页多了“3D 降噪”一栏（见第 0e 节和 [VPSS_3DNR.md](VPSS_3DNR.md)）。
+
 **交付内容**：`bin/` 下 3 个 ARM uClibc 二进制、现场测试包 `onsite/`、离线 ABI 校验 `ABI_CHECK.md`、robcat 分析 `ROBCAT_ANALYSIS.md`、源码、测试和工具链脚本。
+
+## 0e. 1.6.0 相对 1.5.0 的改动（VPSS 3DNR 开关）
+
+3D 降噪（时域 + 空域）在 VPSS 组 0 里做，和 ISP 的 2D 降噪（`nr_enable` / `nr_thresh`）无关。robcat 建组时打开（`bNrEn = 1`），之后只在 ISO 线程里按档位写降噪强度（`SetGrpNRSParam`），不再动开关；2026-12-15 现场确认运行中可以关掉、出帧正常、能再打开（VPSS_3DNR.md §4）。曝光、ISP、HCG、IR-CUT 的逻辑没有改动，1.5.0 的配置可以直接用（没有 `nr3d` 键即 `keep`）。
+
+| 项目 | 1.6.0 |
+|---|---|
+| 配置 | `nr3d` = `keep`（默认，只读不写）/ `off` / `on`；`nr3d_check_s`（默认 5 秒，`nr3d` 不是 `keep` 时定期检查，0 = 不定期检查）。和其他键一样走 `POST /api/config`、配置文件、`--set`；`enable=0` 时不生效 |
+| 写入 | 与设备 libmpi.so 相同的 ioctl：`open("/dev/vpss")`，绑定组 0，`GetGrpAttr`（96 字节）→ 只改字节偏移 20 的 `bNrEn` → `SetGrpAttr` → 再 `GetGrpAttr`，其余 23 个字必须和写入的一致。值没变就不写。不链接 libmpi 的 VPSS 函数 |
+| 保护 | 每次读都检查结构体像不像这个视频组（宽高、像素格式、布尔值、NR 属性），不像就停用开关、不写；ioctl 带 256 字节保护区。`make abicheck` 在编译期核对 SDK 头文件的 `VPSS_GRP_ATTR_S` 大小、13 个字段偏移和 ioctl 里的大小 |
+| 检查 | `nr3d` 不是 `keep` 时每 `nr3d_check_s` 秒读一次，被改回（例如 robcat 重新建组）就重写，计入 `overwrites`。`/api/status`（网页每秒一次）、`/api/effective`、`/api/nr3d` 也各读一次 |
+| 恢复 | 与 HCG / IR-CUT 相同：`nr3d=keep`、`enable=0`、`POST /api/restore`、`POST /api/enable?on=0`、SIGTERM（`restore_on_exit=1`）会把 aetuner 关掉的 3DNR 打开。是否由 aetuner 关闭记录在 tmpfs 状态文件（`vpss.nr3d_off=1`），kill -9 后在同一次开机内重启也能打开；`--once --restore` 同样。`--once --set nr3d=off` 退出后保持关闭 |
+| 故障隔离 | 没有 `/dev/vpss`、结构体不像预期、连续 3 次读或写失败（驱动错误码会被翻译，如 `HI_ERR_VPSS 0xa0078009 (NOT_PERM)`）只停用 3DNR 开关，曝光接管照常；`/api/status` 的 `nr3d.avail=0`、`nr3d.error` 说明原因，`POST /api/enable?on=1` 会重新尝试。`--once` 时没生效为 `RESULT: PARTIAL`、退出码 1 |
+| API | `/api/status` 新增 `nr3d` 对象：`mode`、`wanted`（1 开 / 0 关 / -1 不管）、`avail`、`on`（最近一次读到的 `bNrEn`）、`state`、`set_by_aetuner`、`grp`、`max_w`、`max_h`、`ref_frames`、`sets`、`overwrites`、`reads`、`read_ts`、`check_s`、`io`、`error`。`/api/effective` 的 `nr3d` 为 `on` / `off`。`GET /api/nr3d` 读一次（另给出 96 字节的 24 个字 `attr`；只读，切换用 `POST /api/config`，停用时 503）。`POST /api/config` 的回复多了 `nr3d_applied` 和 `nr3d` |
+| 网页 | 新增“3D 降噪（VPSS 3DNR）”一栏：保持 / 关闭 / 开启，右侧显示实际状态，下方状态行显示 `bNrEn`、组尺寸、参考帧数、切换次数、被改回次数和读取时间；“星空起点”预设填入 `关闭`，“日常默认”填回保持；停止接管时一并打开 |
+| 不做的事 | 不改降噪强度（NRS / NRX，robcat 按 ISO 写），只管开关；只管组 0（本机唯一的组） |
+| 后端 | 三种后端都用同一个开关；mock 后端模拟 `/dev/vpss`（存进共享状态文件），`AETUNER_MOCK_NR3D_FAIL=open|get|set`、`AETUNER_MOCK_NR3D_LAYOUT=bad`、`AETUNER_MOCK_NR3D_STUCK=1`、`AETUNER_MOCK_NR3D_RECREATE_S=n` |
+| 其他 | `onsite/collect.sh` 多收集一份 `/proc/umap/vpss`。ROBCAT_ANALYSIS §5 补注：robcat 的 ISO 表大部分是 3DNR 强度 |
+
+关掉后噪点明显增多，但没有时域降噪的拖影和涂抹；VPSS 每帧处理时间只少约 0.5 ms，帧率不变。
 
 ## 0d. 1.5.0 相对 1.4.0 的改动（IR-CUT 手动开关）
 
@@ -90,6 +112,7 @@ dpc_dynamic=0            # 动态坏点校正会把单像素的暗星当坏点�
 nr_thresh=8              # 2D 降噪调弱，保留暗星
 sharpen_texture=0
 sharpen_edge=0
+nr3d=off                 # 1.6.0：关掉 VPSS 3D 降噪（空域滤波会抹掉单像素的暗星）
 ```
 
 ## 0. 1.1.0 相对 1.0.0 的改动（对应 `TEST_REPORT_1.0.0.md`）
@@ -192,6 +215,7 @@ node4: exp_max_eff,  again_max, dgain_max, ispdgain_max
 | `POST /api/enable?on=1` | 重新开始接管（`on=0` 等同于 restore）；同时重新尝试被停用的 ISP 模块 |
 | `GET /api/hcg` | 1.3.0：单字节读一次传感器 0x3009，返回 `hcg` 对象（字段见第 0b 节）。只读；切换用 `POST /api/config` 的 `hcg=0|1|keep`。HCG 开关被停用时返回 503 |
 | `GET /api/ircut` | 1.5.0：读一次 GPIO7（IR-CUT 引脚），返回 `ircut` 对象（字段见第 0d 节）。只读；切换用 `POST /api/config` 的 `ircut=day|night|keep`。开关被停用时返回 503 |
+| `GET /api/nr3d` | 1.6.0：读一次 VPSS 组 0 的属性，返回 `nr3d` 对象（字段见第 0e 节）和 `attr`（24 个字）。只读；切换用 `POST /api/config` 的 `nr3d=off|on|keep`。开关被停用时返回 503 |
 | `GET /api/isp` | 1.2.0：NR / DP / YUV 锐化 / Bayer 锐化的完整结构体（带保护区的 Get，只读）。`/api/status` 里另有 `op_type`、`manual`（当前 stManual）、`manual_ok`、`manual_msg`、`sensor_max_exp_us`、`isp`（每个模块的 `avail` 1 可用 / 0 停用 / -1 未用、`sets`、`overwrites`、`error`、`live`，以及 `baseline`） |
 
 ```sh
@@ -207,7 +231,7 @@ curl -X POST http://192.168.1.138:8899/api/restore
 |---|---|---|
 | `mpi`（默认） | 只调用 7 个允许的函数（`src/be_mpi.c`）。离线证明了它们在别的进程里可用，调用闭包里没有任何 Init/Exit（ABI_CHECK §3、§4） | 主方案 |
 | `vreg` | 用和 libisp 相同的 `ioctl(VREG_DRV_GETADDR)` 查 VirtReg 物理地址，并与 `/proc/media-mem` 中的 `VirtReg0/1` **交叉核对，必须一致**；然后 mmap `/dev/mem`（`O_SYNC`、`MAP_SHARED`）。**只写值有变化的受控字段**，编码方式和写入顺序与 MPI 相同（路线：清更新标志 → 写入 → 置标志）。不碰 ISP 硬件寄存器（权重表） | MPI 不可用时的备选。aeprobe 的只读模式也用它交叉校验 MPI |
-| `mock` | 内存模拟，初始值取自设备快照。`tick()` 模拟 robcat：每 `mock_revert_s` 秒执行一次 SetDayParam；每 3 秒改一次 comp 和 EVBias，模拟 ISO 线程；`mock_race=N` 时模拟 N 次 stale-struct Set。Query 按设备的取整规则（L500=16890，先取整行再取整半周期，fixfps 最多 VMAX−2 行）模拟 AE 结果，能复现 1.0.0 现场的 19982µs。环境变量 `AETUNER_MOCK_STATE=<文件>` 可让多个进程共享同一个模拟 ISP（仅测试用）。1.2.0：Query 按手动值给出结果（固定帧率限一帧，慢快门可到 65533 行并降帧）；模拟 4 个 ISP 模块，SetDayParam 会把锐化和动态坏点改回；`AETUNER_MOCK_ISP_ABI=<模块>` 模拟结构体比头文件大，`AETUNER_MOCK_ISP_NOSYS=<模块>` 模拟缺符号。1.3.0：模拟传感器寄存器 0x3009（存进共享状态文件），`AETUNER_MOCK_SNS_REG` 初始值、`AETUNER_MOCK_SNS_FAIL=read|write|all` I2C 出错、`AETUNER_MOCK_SNS_STUCK=1` 写入无效、`AETUNER_MOCK_SNS_REINIT_S=n` 每 n 秒模拟传感器重新初始化。1.5.0：模拟 GPIO7（IR-CUT，存进共享状态文件），`AETUNER_MOCK_IRCUT_DIR`、`AETUNER_MOCK_IRCUT_FAIL=1` 见第 0d 节 | qemu 测试和现场演练 |
+| `mock` | 内存模拟，初始值取自设备快照。`tick()` 模拟 robcat：每 `mock_revert_s` 秒执行一次 SetDayParam；每 3 秒改一次 comp 和 EVBias，模拟 ISO 线程；`mock_race=N` 时模拟 N 次 stale-struct Set。Query 按设备的取整规则（L500=16890，先取整行再取整半周期，fixfps 最多 VMAX−2 行）模拟 AE 结果，能复现 1.0.0 现场的 19982µs。环境变量 `AETUNER_MOCK_STATE=<文件>` 可让多个进程共享同一个模拟 ISP（仅测试用）。1.2.0：Query 按手动值给出结果（固定帧率限一帧，慢快门可到 65533 行并降帧）；模拟 4 个 ISP 模块，SetDayParam 会把锐化和动态坏点改回；`AETUNER_MOCK_ISP_ABI=<模块>` 模拟结构体比头文件大，`AETUNER_MOCK_ISP_NOSYS=<模块>` 模拟缺符号。1.3.0：模拟传感器寄存器 0x3009（存进共享状态文件），`AETUNER_MOCK_SNS_REG` 初始值、`AETUNER_MOCK_SNS_FAIL=read|write|all` I2C 出错、`AETUNER_MOCK_SNS_STUCK=1` 写入无效、`AETUNER_MOCK_SNS_REINIT_S=n` 每 n 秒模拟传感器重新初始化。1.5.0：模拟 GPIO7（IR-CUT，存进共享状态文件），`AETUNER_MOCK_IRCUT_DIR`、`AETUNER_MOCK_IRCUT_FAIL=1` 见第 0d 节。1.6.0：模拟 `/dev/vpss` 的组 0 属性（存进共享状态文件），故障注入见第 0e 节 | qemu 测试和现场演练 |
 
 ## 6. 已知事实与限制（务必阅读）
 
@@ -220,6 +244,7 @@ curl -X POST http://192.168.1.138:8899/api/restore
 - **读-改-写的竞争（现场已证实，P0-2）**：robcat 的 ISO 线程每 40ms 检查一次，ISO 档位变化时执行 Get→改→Set。它 Get 之后、Set 之前 aetuner 写入的值，会被它的旧副本整体覆盖。1.0.0 的 diag2 里，restore 写入后就被这样改回，留下“曝光是 aetuner 的、路线是出厂的”混合状态。1.1.0 的应对是写入后保持校验（`hold_ms`）、常驻进程在 Set 后加密轮询，以及基于写入历史的基线纠正。反过来，robcat 被 aetuner 覆盖的字段（comp 等）不在受控范围内，它下一轮会自己写回；恢复时这些动态字段只写一次，不和 robcat 抢。
 - **夜间模式**：`Sony385_SetNightParam` 把 SysGain 上限设成 445888、ISPDGain 上限设成 1024。aetuner 默认会把这两项改成自己的值；如果希望夜间保留 robcat 的设置，把对应键设成 `keep`。
 - vreg 后端读不到权重表和直方图（它们在 ISP 硬件寄存器里），`ave_lum` 为 0。vreg 后端支持手动曝光，但**不支持 ISP 模块**（NR/DP/锐化不在 VirtReg 的 AE 区），这些键会被忽略并在状态里说明。
+- **1.6.0 待现场确认**：robcat 是否在运行中重新建组（例如在 App 里改分辨率或码流设置）。重新建组后 `bNrEn` 会回到 1，`nr3d_check_s` 会在几秒内重新关掉，`nr3d.overwrites` 会增加；如果看到它增加，说明有这条路径。
 - **1.3.0 待现场确认**：单字节读 0x3009 在设备上是否安全（先用厂商 `i2c_read` 试，见第 0b 节）；HCG 打开后 robcat 的日夜切换、重启 ISP 是否会把 0x3009 改回 0x02（可临时设 `hcg_check_s=10` 观察 `hcg.overwrites`）。
 - **1.2.0 待现场确认**：
   1. 手动曝光在慢快门模式下能否超过一帧（SDK 文档没有写明 AE 在手动模式下是否降帧）。看 `manual_ok`：如果快门停在一帧（约 39.9ms），说明需要另外降帧（例如 `HI_MPI_ISP_SetPubAttr` 的帧率，本版没有做）；
@@ -250,6 +275,17 @@ sh tests/onsite_flow.sh . devroot 3  # 02/03 现场脚本的离线全流程（�
 编译和测试用到的设备文件（uClibc 运行库、7 个海思库、`app_start.sh`）已放在 `devroot/`，清单和 md5 见 `devroot/README.md`。用一份新的设备导出时，先用 `toolchain/prep_rootfs.sh` 解包。zip 包会把 `libc.so.0` 等符号链接变成空文件，这个脚本会把它们还原。
 
 工具链：Ubuntu 的 `gcc-arm-linux-gnueabi`（gcc 13），`-mcpu=cortex-a7 -mfloat-abi=softfp`。头文件取自 uClibc 0.9.33.2 源码，`bits/uClibc_config.h` 和启动代码 `crt1.S` 是手写的。链接时只用设备上的原件（uClibc、海思 MPI/ISP/AE 库），不碰宿主机的 glibc；libgcc 静态链入。设备的 `ld-uClibc` 不认 RUNPATH，所以链接用的海思库副本把 SONAME 改成了 `/app/lib/` 下的绝对路径（`patchelf`）。用这套脚本重新编译 1.1.0 的源码，结果与 1.1.0 发布包的 `bin/` 逐字节相同。
+
+## 8e. 离线测试结果（1.6.0）
+
+| 测试 | 结果 |
+|---|---|
+| `ae_unittest` | **233/233 通过**（新增 21 项：`nr3d` 只接受 keep/off/on/0/1、`nr3d_check_s` 范围、ioctl 编码里的大小和方向、`bNrEn` 在字节 20、布局检查接受设备值并拒绝 5 种异常、驱动错误码翻译、状态文件 `vpss.nr3d_off` 往返） |
+| `tests/qemu_integration.py`（qemu） | **232/232 通过**（`--native` 为 225/225）。新增第 10 节 33 项：默认 keep 只读不写、每次状态请求读一次；`nr3d=off` 一次 Set、回读、只有字 5 变化、日志；重复设置不重写；`GET /api/nr3d`、POST 返回 405；`/api/effective`；`nr3d=keep` / `enable=0` / `/api/restore` / SIGTERM 都重新打开；robcat 重新建组后被定期检查发现并重新关掉；kill -9 后重启按状态文件打开；`--once`、`--dry-run`、`--once --restore`；Set 被拒、结构体异常、Set 无效（回读不一致）、没有 `/dev/vpss` 都只停用 3DNR 开关而曝光照常接管；网页含 3D 降噪一栏 |
+| 网页 | headless Chromium 对 mock 守护进程：3D 降噪一栏显示实际状态，点“关闭”→“应用”后状态行变为 `bNrEn = 0`，预设填入正确，无控制台错误 |
+| `make abicheck` | 通过：在原有 65 + 44 项之外，`VPSS_GRP_ATTR_S` 大小、13 个字段偏移和 2 个 ioctl 大小与 HIVIEW 头文件一致；把 `bNrEn` 的位置故意改错会编译失败 |
+| `onsite_selftest.sh` / `onsite_flow.sh` | 0 失败 |
+| 编译 | 无警告，重复编译结果逐字节相同；同一环境先重编 1.5.0 的源码，三个文件与 1.5.0 的 md5 逐字节相同。md5 见 `MD5SUMS.device` |
 
 ## 8d. 离线测试结果（1.5.0）
 
@@ -312,13 +348,14 @@ ARM 二进制按 BUILD.md 编译，在 qemu-arm 里用 `devroot` 中设备自己
 bin/        aetuner aeprobe aetuner-mock（ARM，uClibc，已 strip）
 conf/       aetuner.conf
 onsite/     ONSITE_TEST.md fetch.sh common.sh 01_probe.sh 02_once.sh 03_daemon.sh 04_install.sh 99_rollback.sh collect.sh
-src/        ae_abi.h abi_expect.h isp_abi.h isp_abi_expect.h isp_mod.[ch] sns.[ch] aetuner.c aeprobe.c ae_logic.[ch] be_mpi.c be_vreg.c be_mock.c vreg_map.[ch] config.[ch] http.[ch] isp_proc.[ch] util.[ch] webui.html webui.h（由 webui.html 生成） backends.c backend.h
+src/        ae_abi.h abi_expect.h isp_abi.h isp_abi_expect.h isp_mod.[ch] sns.[ch] ircut.[ch] vpss.[ch] aetuner.c aeprobe.c ae_logic.[ch] be_mpi.c be_vreg.c be_mock.c vreg_map.[ch] config.[ch] http.[ch] isp_proc.[ch] util.[ch] webui.html webui.h（由 webui.html 生成） backends.c backend.h
 tests/      unittest.c qemu_integration.py onsite_selftest.sh onsite_flow.sh abi_sdkcheck.c proc_umap_isp.txt
 toolchain/  bootstrap.sh prep_rootfs.sh mksysroot.sh armuc-gcc crt1.S uClibc_config.h（见 BUILD.md）
 devroot/    编译和 qemu 测试用的设备文件：uClibc 运行库、7 个海思库、app_start.sh（清单见 devroot/README.md）
 API.md      HTTP API 参考
 BUILD.md    编译指南
 IRCUT.md    IR-CUT 滤光片的软硬件情况（GPIO7_7，robcat 不自动切换）和手动切换方法
+VPSS_3DNR.md  机内 3D 降噪（VPSS 组 0 的 bNrEn、robcat 的 NRS 强度表、ioctl 和结构体、现场测试）和 1.6.0 的开关
 re/         逆向脚本 + evidence/（反汇编片段、字段映射、调用图、robcat 比对、robcat ISO 查找表）
 tools/      交接包里的现场工具（tn.py recv.py vreg_dump.sh snap.sh onvif.py），未改动；mkwebui.py 生成 src/webui.h
 MD5SUMS.device  fetch.sh 使用的下载清单

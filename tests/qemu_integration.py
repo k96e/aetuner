@@ -395,12 +395,19 @@ check(rc == 1 and "RESULT: PARTIAL" in out and "yuv_sharpen not applied" in out 
 
 print("== 7. 1.3.0: sensor HCG (IMX385 0x3009 bit 4, emulated I2C register in the mock)")
 import struct
-def sns_reg(path):            # the mock appends the 0x3009 value and GPIO7 DATA (u32 each) to its shared state file
+# the mock's shared state file ends with: 0x3009 (u32), GPIO7 DATA (u32), VPSS group 0 VPSS_GRP_ATTR_S (96 bytes)
+MOCK_TAIL = 4 + 4 + 96
+def mock_tail(path):
     with open(path, "rb") as f:
-        return struct.unpack("<I", f.read()[-8:-4])[0]
+        return f.read()[-MOCK_TAIL:]
+def sns_reg(path):
+    return struct.unpack("<I", mock_tail(path)[0:4])[0]
 def gpio7(path):
-    with open(path, "rb") as f:
-        return struct.unpack("<I", f.read()[-4:])[0]
+    return struct.unpack("<I", mock_tail(path)[4:8])[0]
+def vpss_attr(path):          # 24 u32 words
+    return list(struct.unpack("<24I", mock_tail(path)[8:]))
+def nr_en(path):              # bNrEn = word 5 (byte 20)
+    return vpss_attr(path)[5]
 M7 = os.path.join(W, "mock7.state")
 E7 = {"AETUNER_MOCK_STATE": M7}
 conf = write_conf("hcg.conf", mock_revert_s=0)
@@ -604,6 +611,110 @@ s, r, _ = http("GET", "/api/ircut")
 check(s == 503 and not r["ok"], "GET /api/ircut while disabled: 503")
 s, h, _ = http("GET", "/")
 check(s == 200 and "IR-CUT" in h and "ircutst" in h, "web page has the IR-CUT card")
+stop(p)
+
+print("== 10. 1.6.0: VPSS 3DNR (group 0 bNrEn, emulated /dev/vpss in the mock)")
+M10 = os.path.join(W, "mock10.state")
+E10 = {"AETUNER_MOCK_STATE": M10}
+conf = write_conf("nr3d.conf", mock_revert_s=0)
+p, logf = start("aetuner-mock", conf, env=E10)
+st = http("GET", "/api/status")[1]
+n3 = st["nr3d"]
+check(n3["mode"] == "keep" and n3["wanted"] == -1 and n3["sets"] == 0 and n3["avail"] == 1 and n3["on"] == 1 and n3["grp"] == 0
+      and n3["max_w"] == 1920 and n3["max_h"] == 1080 and n3["ref_frames"] == 2 and n3["check_s"] == 5,
+      "nr3d=keep (default): status reads group 0 (1920x1080, bNrEn 1, 2 ref frames), never writes")
+r0 = n3["reads"]
+st = http("GET", "/api/status")[1]
+check(st["nr3d"]["reads"] == r0 + 1, "one GetGrpAttr per status request")
+before = vpss_attr(M10)
+s, r, _ = http("POST", "/api/config", "nr3d=off&persist=0")
+after = vpss_attr(M10)
+check(s == 200 and r["nr3d_applied"] and r["nr3d"]["on"] == 0 and r["nr3d"]["state"] == 0 and r["nr3d"]["sets"] == 1
+      and r["nr3d"]["set_by_aetuner"] == 1, "POST nr3d=off: one SetGrpAttr, read back")
+check(after[5] == 0 and before[5] == 1 and after[:5] + after[6:] == before[:5] + before[6:], "only bNrEn (word 5) changed in the group attributes")
+check("vpss.nr3d_off=1" in open(os.path.join(W, "nr3d.conf.state")).read(), "state file records that aetuner switched 3DNR off")
+log = open(logf).read()
+check("3DNR off (api config): VPSS group 0 bNrEn 1 -> 0, read back ok" in log, "log: 3DNR off, read back ok")
+s, r, _ = http("POST", "/api/config", "nr3d=off&persist=0")
+check(s == 200 and r["nr3d"]["sets"] == 1, "nr3d=off again: already off, no second write")
+s, r, _ = http("GET", "/api/nr3d")
+check(s == 200 and r["ok"] and r["nr3d"]["on"] == 0 and len(r["attr"]) == 24 and r["attr"][5] == 0 and r["attr"][0] == 1920,
+      "GET /api/nr3d: bNrEn 0 and the 24 words of VPSS_GRP_ATTR_S")
+s, r, _ = http("POST", "/api/nr3d", "on=1")
+check(s == 405, "POST /api/nr3d refused (switch with /api/config)")
+e = http("GET", "/api/effective")[1]
+check(e["effective"]["nr3d"] == "off" and e["source"]["nr3d"] == "ok" and e["effective"]["nr3d_check_s"] == 5,
+      "GET /api/effective: nr3d = off, nr3d_check_s = 5")
+s, r, _ = http("POST", "/api/config", "nr3d=keep&persist=0")
+check(s == 200 and r["nr3d"]["on"] == 1 and r["nr3d"]["set_by_aetuner"] == 0 and nr_en(M10) == 1,
+      "nr3d=keep: the 3DNR aetuner switched off is switched back on")
+s, r, _ = http("POST", "/api/config", "nr3d=on&persist=0")
+check(s == 200 and r["nr3d"]["sets"] == 2, "nr3d=on while on: no write")
+http("POST", "/api/config", "nr3d=off&persist=0")
+s, r, _ = http("POST", "/api/enable", "on=0")
+check(s == 200 and r["ok"] and nr_en(M10) == 1, "POST /api/enable on=0 switches 3DNR back on")
+s, r, _ = http("POST", "/api/enable", "on=1")
+check(s == 200 and r["ok"] and nr_en(M10) == 0, "POST /api/enable on=1 switches it off again (nr3d=off in config)")
+s, r, _ = http("POST", "/api/restore", "")
+check(s == 200 and r["ok"] and nr_en(M10) == 1, "POST /api/restore switches 3DNR back on")
+http("POST", "/api/enable", "on=1")
+check(nr_en(M10) == 0, "off before SIGTERM")
+rc = stop(p)
+log = open(logf).read()
+check(rc == 0 and nr_en(M10) == 1 and "3DNR on (exit)" in log and "3DNR writes: " in log, "SIGTERM: restore_on_exit switches 3DNR back on")
+check("vpss.nr3d_off" not in open(os.path.join(W, "nr3d.conf.state")).read(), "state file: off flag cleared after the restore")
+
+# robcat re-creates the group (NR back on): nr3d_check_s finds it and writes again
+p, logf = start("aetuner-mock", conf, "--set", "nr3d=off", "--set", "nr3d_check_s=1", env=dict(E10, AETUNER_MOCK_NR3D_RECREATE_S="2"))
+ow = wait_for(lambda: http("GET", "/api/status")[1]["nr3d"]["overwrites"] >= 1, 12)
+time.sleep(1.5)
+st = http("GET", "/api/status")[1]
+log = open(logf).read()
+check(ow and st["nr3d"]["on"] == 0 and "behind aetuner's back" in log and "re-created VPSS group 0" in log,
+      "nr3d_check_s=1: re-created group (bNrEn 1) found and switched off again")
+stop(p)
+check(nr_en(M10) == 1, "and switched back on at exit")
+
+# kill -9 while off, restart with nr3d=keep: the state file says it was aetuner's
+p, logf = start("aetuner-mock", conf, "--set", "nr3d=off", env=E10)
+check(nr_en(M10) == 0, "daemon started with nr3d=off: bNrEn 0")
+stop(p, signal.SIGKILL)
+check(nr_en(M10) == 0, "kill -9 leaves 3DNR off")
+p, logf = start("aetuner-mock", conf, env=E10)
+st = http("GET", "/api/status")[1]
+log = open(logf).read()
+check(nr_en(M10) == 1 and "still off from an earlier aetuner run" in log and st["nr3d"]["set_by_aetuner"] == 0,
+      "restart with nr3d=keep: earlier off switched back on from the state file")
+stop(p)
+
+mk10 = lambda *a, env=None: run([os.path.join(BIN, "aetuner-mock"), "-c", conf, "--lock", os.path.join(W, "lock10"), "--once"] + list(a),
+                                env=dict(E10, **(env or {})))
+rc, out = mk10("--dry-run", "--set", "nr3d=off")
+check(rc == 0 and "DRY-RUN VPSS group 0 bNrEn: 1 -> 0 (3DNR off)" in out and nr_en(M10) == 1, "--once --dry-run nr3d=off: printed, not written")
+rc, out = mk10("--set", "nr3d=off")
+check(rc == 0 and "3DNR: off, VPSS group 0 bNrEn = 0 (read back)" in out and nr_en(M10) == 0, "--once nr3d=off: off, left off after exit")
+rc, out = mk10("--restore")
+check(rc == 0 and "3DNR: switched back on" in out and nr_en(M10) == 1, "--once --restore: 3DNR back on from the state file")
+
+# faults only disable the 3DNR switch; the AE part is still applied
+E10b = {"AETUNER_MOCK_STATE": ""}
+rc, out = mk10("--set", "nr3d=off", "--set", "state_file=" + os.path.join(W, "n1.state"), env=dict(E10b, AETUNER_MOCK_NR3D_FAIL="set"))
+check(rc == 1 and "RESULT: PARTIAL" in out and "3DNR: not applied" in out and "NOT_PERM" in out, "SetGrpAttr refused: PARTIAL, exit 1, error named")
+rc, out = mk10("--set", "nr3d=off", "--set", "state_file=" + os.path.join(W, "n2.state"), env=dict(E10b, AETUNER_MOCK_NR3D_LAYOUT="bad"))
+check(rc == 1 and "RESULT: PARTIAL" in out and "does not look as expected" in out, "unexpected VPSS_GRP_ATTR_S: switch disabled before any write")
+rc, out = mk10("--set", "nr3d=off", "--set", "state_file=" + os.path.join(W, "n3.state"), env=dict(E10b, AETUNER_MOCK_NR3D_STUCK="1"))
+check(rc == 1 and "RESULT: PARTIAL" in out and "differs at word 5" in out, "Set without effect: read-back mismatch reported")
+p, logf = start("aetuner-mock", conf, "--set", "state_file=" + os.path.join(W, "n4.state"), env=dict(E10b, AETUNER_MOCK_NR3D_FAIL="open"))
+s, r, _ = http("POST", "/api/config", "nr3d=off&persist=0")
+st = http("GET", "/api/status")[1]
+check(s == 200 and not r["nr3d_applied"] and st["nr3d"]["avail"] == 0 and "/dev/vpss" in st["nr3d"]["error"] and st["enforcing"] == 1
+      and st["range_max_us"] == 30060, "no /dev/vpss: only the 3DNR switch is disabled (AE still enforced)")
+s, r, _ = http("GET", "/api/nr3d")
+check(s == 503 and not r["ok"], "GET /api/nr3d while disabled: 503")
+e = http("GET", "/api/effective")[1]
+check(e["effective"]["nr3d"] is None and "/dev/vpss" in e["source"]["nr3d"], "GET /api/effective: nr3d null with the reason")
+s, h, _ = http("GET", "/")
+check(s == 200 and "3D 降噪" in h and "nr3dst" in h, "web page has the 3DNR card")
 stop(p)
 
 if args.native:
