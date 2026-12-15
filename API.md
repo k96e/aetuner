@@ -1,4 +1,4 @@
-# aetuner HTTP API 参考（1.4.0）
+# aetuner HTTP API 参考（1.5.0）
 
 本文档面向调用 aetuner 接口的人：网页、脚本，或在设备上直接操作的人。内容按 `src/aetuner.c`、`src/http.c`、`src/config.c` 的实现整理。下面的返回示例按 mock 后端（`aetuner-mock`）的实际输出整理，`backend`、`io` 等字段换成了真机上的值；数值与真机不同，字段结构相同。
 
@@ -74,9 +74,9 @@
 | 401 | 设置了 `http_token`，但请求没带或带错 |
 | 404 | `/api/` 下没有这个接口（`unknown endpoint`），或路径不在 `/api/` 下（`not found`） |
 | 405 | 方法不对（`use POST`、`GET only`） |
-| 409 | `POST /api/restore` 写回快照失败 |
+| 409 | `POST /api/restore` 写回快照失败，或 aetuner 打开的 HCG / 切到的 IR-CUT 夜间没能切回 |
 | 413 | 请求超过 16 KB |
-| 503 | 内存不足；或 `GET /api/hcg` 时 HCG 开关已停用 / 读取失败 |
+| 503 | 内存不足；或 `GET /api/hcg`、`GET /api/ircut` 时对应开关已停用 / 读取失败 |
 
 ### 值的约定
 
@@ -96,22 +96,23 @@
 | 方法与路径 | 读写 | 作用 |
 |---|---|---|
 | `GET /` | — | 内置网页 |
-| [`GET /api/status`](#51-get-apistatus) | 只读 | 运行状态：当前曝光、接管状态、ISP 模块、HCG、目标。适合每秒轮询 |
+| [`GET /api/status`](#51-get-apistatus) | 只读 | 运行状态：当前曝光、接管状态、ISP 模块、HCG、IR-CUT、目标。适合每秒轮询 |
 | [`GET /api/effective`](#52-get-apieffective) | 只读 | 按配置键给出设备上实际生效的值。会现读硬件，不要每秒轮询 |
 | [`GET /api/config`](#53-get-apiconfig) | 只读 | 当前配置和由它生成的目标 |
 | [`POST /api/config`](#54-post-apiconfig) | 写 | 修改配置并立即应用 |
 | [`POST /api/restore`](#55-post-apirestore) | 写 | 写回 robcat 快照，停止接管 |
 | [`POST /api/enable`](#56-post-apienable) | 写 | 重新开始接管（`on=1`）或停止接管（`on=0`） |
 | [`GET /api/hcg`](#57-get-apihcg) | 只读 | 现读一次传感器 0x3009（HCG） |
-| [`GET /api/isp`](#58-get-apiisp) | 只读 | NR / DP / YUV 锐化 / Bayer 锐化的完整结构体 |
-| [`GET /api/raw`](#59-get-apiraw) | 只读 | 曝光相关 SDK 结构体的原始内容 |
-| [`GET /api/orig`](#510-get-apiorig) | 只读 | robcat 快照（恢复基线） |
+| [`GET /api/ircut`](#58-get-apiircut) | 只读 | 1.5.0：现读一次 IR-CUT 引脚（GPIO7_7） |
+| [`GET /api/isp`](#59-get-apiisp) | 只读 | NR / DP / YUV 锐化 / Bayer 锐化的完整结构体 |
+| [`GET /api/raw`](#510-get-apiraw) | 只读 | 曝光相关 SDK 结构体的原始内容 |
+| [`GET /api/orig`](#511-get-apiorig) | 只读 | robcat 快照（恢复基线） |
 
 ---
 
 ### 5.1 `GET /api/status`
 
-返回进程的运行状态。除了调用一次 `QueryExposureInfo` 之外不访问硬件，也不读 I2C，可以每秒轮询（网页就是这么做的）。
+返回进程的运行状态。每次调用会做一次 `QueryExposureInfo`，并经 `/dev/mem` 读一次 GPIO7（IR-CUT 引脚的状态，开关停用后不再读）；不读 I2C，也不做其他 Get。可以每秒轮询（网页就是这么做的）。
 
 示例（节选；`target` 与 `GET /api/config` 中的相同）：
 
@@ -143,11 +144,13 @@
   "hcg": {"mode": "keep", "wanted": -1, "avail": -1, "reg": -1, "reg_hex": "", "on": -1, "state": -1,
           "set_by_aetuner": 0, "sets": 0, "overwrites": 0, "reads": 0, "read_ts": 0,
           "check_s": 0, "io": "i2c", "bus": 0, "addr": 26, "error": ""},
+  "ircut": {"mode": "keep", "wanted": -1, "avail": 1, "night": 0, "data_hex": "0x80", "dir_hex": "0x80",
+            "set_by_aetuner": 0, "sets": 0, "reads": 1, "read_ts": 1797315773, "io": "devmem", "error": ""},
   "guard_active": 0, "hold_rewrites": 0, "l500": 16890,
   "enforcing": 1, "enable": 1,
   "overwrite_count": 0, "last_overwrite_ts": 0, "last_overwrite": "",
   "set_count": 2, "set_fail": 0, "get_fail": 0, "abi_tripped": 0,
-  "uptime_s": 4, "backend": "mpi", "dry_run": 0, "version": "1.4.0", "sigfpe": 0,
+  "uptime_s": 4, "backend": "mpi", "dry_run": 0, "version": "1.5.0", "sigfpe": 0,
   "target_ok": 1,
   "target": { "...": "..." }
 }
@@ -217,6 +220,24 @@
 | `check_s` / `io` / `bus` / `addr` | 周期检查间隔；I/O 方式（真机 `i2c`，mock 为 `mock`）；I2C 总线号；7 位地址（十进制，26 = 0x1a） |
 | `error` | 停用原因 |
 
+**IR-CUT**（`ircut` 对象，1.5.0，与 `GET /api/ircut` 相同）
+
+GPIO7_7 控制滤光片：1 = 白天（滤光片挡上），0 = 夜间（滤光片移开）。每次 `/api/status` 都会读一次引脚，所以这里是当前状态。背景见 [IRCUT.md](IRCUT.md)。
+
+| 字段 | 说明 |
+|---|---|
+| `mode` | 配置值：`"keep"`、`"day"`、`"night"` |
+| `wanted` | 1 = 要求夜间，0 = 要求白天，-1 = 不管（keep，或停止接管且不需要切回） |
+| `avail` | 1 = 可用，0 = 已停用（见 `error`），-1 = 还没访问过 |
+| `night` | 1 = 夜间，0 = 白天，-1 = 未知。取最近一次读取或 aetuner 最近一次写入中较新的那个 |
+| `data_hex` / `dir_hex` | 最近一次读到的 GPIO7 数据（`0x121473fc`）和方向（`0x12147400`）寄存器，空串 = 没读过。bit7（0x80）是 IR-CUT 引脚。切换后不回读，所以在下一次读取之前，`data_hex` 可能还是切换前的值，以 `night` 为准 |
+| `set_by_aetuner` | 1 = 当前的夜间由 aetuner 负责，停止接管、restore、`ircut=keep` 或退出时会切回白天。设置 `ircut=night` 时如果引脚本来就是夜间，也算 aetuner 的 |
+| `sets` / `reads` / `read_ts` | 写入次数 / 读取次数 / 最近一次读取的时间 |
+| `io` | 访问方式：真机 `devmem`，mock 为 `mock` |
+| `error` | 停用或写入失败的原因。第一次访问时检查方向寄存器 bit7 是否为 1（输出），不是就停用、不写；`/dev/mem` 打不开也会停用 |
+
+和 HCG 不同，IR-CUT 写入后不回读，也没有周期检查（robcat 开机后不再写这个引脚）。开关被停用不影响曝光接管，`POST /api/enable?on=1` 会重新尝试。
+
 **接管与计数**
 
 | 字段 | 说明 |
@@ -239,7 +260,7 @@
 
 按**配置键**给出设备上实际生效的值，单位和写法与配置相同（µs、1024 = 1 倍、枚举名、`auto`），方便和配置逐项对照。
 
-每次调用都会现读：`GetExposureAttr`、`GetAERouteAttrEx`、每个未停用 ISP 模块的完整 Get，`hcg≠keep` 时还读一次 I2C。开销比 `/api/status` 大，不要每秒调用（网页 10 秒一次）。只接受 GET，POST 返回 405。
+每次调用都会现读：`GetExposureAttr`、`GetAERouteAttrEx`、每个未停用 ISP 模块的完整 Get、IR-CUT 引脚，`hcg≠keep` 时还读一次 I2C。开销比 `/api/status` 大，不要每秒调用（网页 10 秒一次）。只接受 GET，POST 返回 405。
 
 ```json
 {
@@ -259,12 +280,14 @@
     "nr_enable": 1, "nr_thresh": "auto", "dpc_dynamic": 1,
     "sharpen_enable": 1, "sharpen_texture": "auto", "sharpen_edge": "auto", "bayer_sharpen_enable": 1,
     "hcg": null,
+    "ircut": "day",
     "watch_interval_ms": 1000, "settle_delay_s": 10, "restore_on_exit": 1,
     "http_port": 8899, "http_bind": "0.0.0.0", "...": "其余守护进程参数"
   },
   "source": {
     "ae": "ok", "route": "ok", "nr": "ok", "dp": "ok", "yuv_sharpen": "ok", "bayer_sharpen": "ok",
-    "hcg": "not read (hcg=keep: I2C not accessed)"
+    "hcg": "not read (hcg=keep: I2C not accessed)",
+    "ircut": "ok"
   },
   "restart_pending": [],
   "route_ex_valid": 1
@@ -284,6 +307,7 @@
 - **`route`**：生效的 RouteEx，格式 `t:ag:dg:idg;...`；`bAERouteExValid=0` 时为空串。`route_mode` 无法从设备读回，固定为 null。
 - **ISP 键**：现读各模块。`nr_thresh`、`sharpen_texture`、`sharpen_edge` 在自动模式下给 `"auto"`。
 - **`hcg`**：1 / 0。`hcg=keep` 时不访问 I2C，给最近一次读到的值，从没读过则为 null（`source.hcg` 写明原因）。
+- **`ircut`**：现读 GPIO7_7，给 `"day"` / `"night"`；开关已停用或读取失败时为 null（`source.ircut` 写明原因）。
 - **`enable`**：1 = 正在接管。
 - **其余键**（守护进程参数）：守护进程正在用的值。需要重启才生效的键给启动时的值。
 
@@ -340,7 +364,7 @@ null 表示当前读不到（原因见 `source`），或在当前 `ae_mode` 下�
 1. 逐个解析参数，任何一个键未知或值不合法 → 400，什么都不改；
 2. 检查键之间的约束（见下）→ 不通过则 400；
 3. 如果 `enable=1`，用新配置生成目标，并按 `SetExposureAttr` / `ISP_RouteExCheck` 的规则校验 → 不通过则 400；
-4. 换上新配置，立即应用：`enable=1` 时写入（Get → 只改受控字段 → Set → 读回），`enable` 从 1 改成 0 时写回快照；然后同步 HCG；
+4. 换上新配置，立即应用：`enable=1` 时写入（Get → 只改受控字段 → Set → 读回），`enable` 从 1 改成 0 时写回快照；然后同步 HCG 和 IR-CUT；
 5. 默认保存到配置文件。
 
 参数：
@@ -367,6 +391,9 @@ curl -X POST http://192.168.1.138:8899/api/config -d 'exp_max_us=60000&nr_thresh
   "hcg": {"mode": "1", "wanted": 1, "avail": 1, "reg": 18, "reg_hex": "0x12", "on": 1, "state": 1,
           "set_by_aetuner": 1, "sets": 1, "overwrites": 0, "reads": 3, "read_ts": 1797315116,
           "check_s": 0, "io": "i2c", "bus": 0, "addr": 26, "error": ""},
+  "ircut_applied": true,
+  "ircut": {"mode": "keep", "wanted": -1, "avail": 1, "night": 0, "data_hex": "0x80", "dir_hex": "0x80",
+            "set_by_aetuner": 0, "sets": 0, "reads": 12, "read_ts": 1797315116, "io": "devmem", "error": ""},
   "target": {"exp_max_us": 30060, "exp_max_requested_us": 60000, "note": "exp_max 60000->30060 us = ...", "...": "..."},
   "config": {"...": "完整的新配置"}
 }
@@ -376,9 +403,10 @@ curl -X POST http://192.168.1.138:8899/api/config -d 'exp_max_us=60000&nr_thresh
 |---|---|
 | `applied` | 写入（或 `enable=0` 时的恢复）是否成功。为 false 时新配置**已经换上**（没给 `persist=0` 时也已保存），只是这次写入失败；接管中的守护进程会在后续轮询中重试，原因看日志和 `/api/status` 的 `set_fail`、`get_fail` |
 | `hcg_applied` | HCG 同步是否成功（不需要动 HCG 时为 true；HCG 开关已停用而又需要切换时为 false） |
+| `ircut_applied` | 1.5.0：IR-CUT 切换是否成功，规则同 `hcg_applied` |
 | `saved` | 是否已写入配置文件 |
 | `restart_required` | 这次改动中需要重启才生效的键（`http_port`、`http_bind`、`log_file`、`orig_file`、`ctl_socket`、`state_file`、`hcg_i2c_bus`、`hcg_i2c_addr`） |
-| `hcg` / `target` / `config` | 应用后的 HCG 状态、目标、完整配置 |
+| `hcg` / `ircut` / `target` / `config` | 应用后的 HCG 状态、IR-CUT 状态（字段见 5.1）、目标、完整配置 |
 
 键之间的约束（违反时返回 400 及对应的 `error`）：
 
@@ -390,13 +418,13 @@ curl -X POST http://192.168.1.138:8899/api/config -d 'exp_max_us=60000&nr_thresh
 | `route_mode=custom` 必须同时有 `route` | `route_mode=custom needs route=` |
 | 目标生成或 SDK 等效校验失败 | 具体原因，例如路线节点不合规 |
 
-单键错误的格式：`unknown key 'foo'`、`exp_max_us: 'abc' is not a valid value`、`again_max: 100 out of range [1024, 4194303]`、`route: value too long`、`http_bind: illegal character`（字符串里不能有控制字符、`"`、`\`）。
+单键错误的格式：`unknown key 'foo'`、`exp_max_us: 'abc' is not a valid value`、`ircut: 'dusk' is not a valid value`、`again_max: 100 out of range [1024, 4194303]`、`route: value too long`、`http_bind: illegal character`（字符串里不能有控制字符、`"`、`\`）。
 
 ---
 
 ### 5.5 `POST /api/restore`
 
-把 robcat 快照写回设备，把 `enable` 设为 0 并停止接管；如果 HCG 是 aetuner 打开的，会关回 LCG。写入后在后台守护 `hold_ms`（被 robcat 改回就重写），HTTP 不等待守护结束；`/api/status` 的 `guard_active` 变回 0 表示稳定。
+把 robcat 快照写回设备，把 `enable` 设为 0 并停止接管；如果 HCG 是 aetuner 打开的，会关回 LCG；如果 IR-CUT 的夜间是 aetuner 切的，会切回白天。写入后在后台守护 `hold_ms`（被 robcat 改回就重写），HTTP 不等待守护结束；`/api/status` 的 `guard_active` 变回 0 表示稳定。
 
 | 参数 | 说明 |
 |---|---|
@@ -406,7 +434,7 @@ curl -X POST http://192.168.1.138:8899/api/config -d 'exp_max_us=60000&nr_thresh
 {"ok":true,"enable":0,"saved":false}
 ```
 
-写回失败时返回 409，`ok` 为 false。只接受 POST，其他方法返回 405。
+写回快照失败，或 HCG / IR-CUT 没能切回时，返回 409，`ok` 为 false。只接受 POST，其他方法返回 405。
 
 ---
 
@@ -417,14 +445,14 @@ curl -X POST http://192.168.1.138:8899/api/config -d 'exp_max_us=60000&nr_thresh
 | `on` | 必填，`1` 或 `0`，否则 400 `on=0|1 required` |
 | `persist` | **默认不保存**；`persist=1` 时把 `enable` 保存到配置文件 |
 
-- `on=1`：设置 `enable=1`，清除 ABI 熔断和连续失败计数，重新尝试被停用的 ISP 模块和 HCG 开关，重新生成目标并立即写入。目标生成失败时返回 400。用于“连续失败 5 次后暂停接管”“模块被停用”之后恢复。
+- `on=1`：设置 `enable=1`，清除 ABI 熔断和连续失败计数，重新尝试被停用的 ISP 模块、HCG 开关和 IR-CUT 开关，重新生成目标并立即写入（包括按配置切换 HCG、IR-CUT）。目标生成失败时返回 400。用于“连续失败 5 次后暂停接管”“模块被停用”之后恢复。
 - `on=0`：与 `POST /api/restore` 相同。
 
 ```json
 {"ok":true,"enable":1,"saved":false}
 ```
 
-`on=1` 时如果这次写入或 HCG 同步失败，返回 200 且 `ok:false`，`enable` 仍为 1，守护进程会继续重试。只接受 POST。
+`on=1` 时如果这次写入、HCG 或 IR-CUT 同步失败，返回 200 且 `ok:false`，`enable` 仍为 1，守护进程会继续重试。只接受 POST。
 
 ---
 
@@ -438,7 +466,26 @@ curl -X POST http://192.168.1.138:8899/api/config -d 'exp_max_us=60000&nr_thresh
 
 ---
 
-### 5.8 `GET /api/isp`
+### 5.8 `GET /api/ircut`
+
+1.5.0。经 `/dev/mem` 读一次 GPIO7 的数据和方向寄存器，返回 `{"ok":true,"ircut":{...}}`，`ircut` 对象的字段见 5.1。
+
+```json
+{"ok":true,"ircut":{"mode":"night","wanted":1,"avail":1,"night":1,"data_hex":"0x00","dir_hex":"0x80","set_by_aetuner":1,"sets":1,"reads":5,"read_ts":1797315773,"io":"devmem","error":""}}
+```
+
+- 开关已停用或这次读取失败时：返回 503，`ok:false`，仍附带 `ircut` 对象，原因在 `error`。例如引脚不是输出：
+
+  ```json
+  {"ok":false,"ircut":{"mode":"keep","wanted":-1,"avail":0,"night":-1,"data_hex":"0x80","dir_hex":"0x00","set_by_aetuner":0,"sets":0,"reads":1,"read_ts":1797315781,"io":"devmem","error":"GPIO7_7 is not an output (GPIO7 DIR 0x00) - not the IR-CUT pin of this board, not touched"}}
+  ```
+
+- 这个接口只读，切换用 `POST /api/config` 的 `ircut=day|night|keep`；POST 本接口返回 405。
+- `/api/status` 每次也会读引脚，平时看状态用它就够了。
+
+---
+
+### 5.9 `GET /api/isp`
 
 对 4 个 ISP 模块各做一次带保护区的完整 Get，返回 SDK 结构体的全部字段（字段名与海思 SDK 相同）：
 
@@ -456,7 +503,7 @@ curl -X POST http://192.168.1.138:8899/api/config -d 'exp_max_us=60000&nr_thresh
 
 ---
 
-### 5.9 `GET /api/raw`
+### 5.10 `GET /api/raw`
 
 现读曝光相关的 4 个 SDK 结构体，原样输出：
 
@@ -475,7 +522,7 @@ curl -X POST http://192.168.1.138:8899/api/config -d 'exp_max_us=60000&nr_thresh
 
 ---
 
-### 5.10 `GET /api/orig`
+### 5.11 `GET /api/orig`
 
 当前的恢复基线（robcat 快照），也就是 restore 和退出时写回的内容。
 
@@ -577,7 +624,13 @@ curl -X POST http://192.168.1.138:8899/api/config -d 'exp_max_us=60000&nr_thresh
 | `hcg_i2c_bus` | 0–15 | — | 0 | ✓ | `/dev/i2c-N` |
 | `hcg_i2c_addr` | 0x03–0x77 | — | 0x1a | ✓ | 7 位地址（IMX385 为 0x1a，即 8 位写法的 0x34） |
 
-### 6.7 守护进程
+### 6.7 IR-CUT 滤光片（1.5.0）
+
+| 键 | 取值 | keep/auto | 默认 | 说明 |
+|---|---|---|---|---|
+| `ircut` | `day` / `night`（也接受 0 / 1） | keep | keep | `night` = 移开滤光片（GPIO7_7 = 0），`day` = 挡上（= 1），keep = 不切换（开机时 robcat 设为白天）。只在 `enable=1` 时生效；改回 keep、`enable=0`、restore 或退出时，aetuner 切到的夜间会切回白天。**只动滤光片**：ISP 仍是白天参数，饱和度仍自动，夜间画面偏红紫 |
+
+### 6.8 守护进程
 
 | 键 | 取值 | 默认 | 重启 | 说明 |
 |---|---|---|---|---|
@@ -592,7 +645,7 @@ curl -X POST http://192.168.1.138:8899/api/config -d 'exp_max_us=60000&nr_thresh
 | `http_token` | 字符串（≤63） | 空 | | 见第 3 节。改动立即生效 |
 | `ctl_socket` | 字符串（≤127） | `/mnt/ram/aetuner.sock` | ✓ | 本机控制套接字，空 = 不监听 |
 | `orig_file` | 字符串（≤255） | `/app/config/aetuner.orig` | ✓ | robcat 快照文件（不会被覆盖） |
-| `state_file` | 字符串（≤127） | `/mnt/ram/aetuner.state` | ✓ | 本次开机的基线和写入历史，只放 tmpfs |
+| `state_file` | 字符串（≤127） | `/mnt/ram/aetuner.state` | ✓ | 本次开机的基线、写入历史，以及 HCG / IR-CUT 是否由 aetuner 切换（kill -9 后重启也能切回），只放 tmpfs |
 | `log_file` | 字符串（≤255） | 空 | ✓ | 空 = stderr；否则写文件，256 KB 后轮转到 `.1` |
 | `mock_revert_s` | 0–3600 | 0 | | 仅 mock 后端：每 N 秒模拟一次 robcat 改回 |
 | `mock_race` | 0–1000 | 0 | | 仅 mock 后端：接下来 N 次 Set 被模拟的 robcat 旧副本改回 |
@@ -628,6 +681,16 @@ curl -X POST http://192.168.1.138:8899/api/config \
 curl -X POST http://192.168.1.138:8899/api/config -d 'hcg=1&persist=0'
 curl http://192.168.1.138:8899/api/hcg          # reg_hex 应为 0x12
 ```
+
+切到夜间（移开 IR-CUT 滤光片），确认后再切回：
+
+```sh
+curl -X POST http://192.168.1.138:8899/api/config -d 'ircut=night&persist=0'
+curl http://192.168.1.138:8899/api/ircut        # night 应为 1，data_hex 的 bit7 为 0
+curl -X POST http://192.168.1.138:8899/api/config -d 'ircut=day&persist=0'
+```
+
+`ircut=keep` 也会把 aetuner 切到的夜间切回白天，之后不再管这个引脚。
 
 恢复出厂效果，之后重新接管：
 
