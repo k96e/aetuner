@@ -159,6 +159,8 @@ node4: exp_max_eff,  again_max, dgain_max, ispdgain_max
 
 ## 4. HTTP API（端口 8899，返回 JSON，带 `Access-Control-Allow-Origin: *`）
 
+完整的接口参考（请求格式、鉴权、每个接口的返回示例和字段说明、错误码、全部配置键）见 [API.md](API.md)。下表是速查。
+
 | 方法与路径 | 作用 |
 |---|---|
 | `GET /` | 内嵌单页：实时状态每秒刷新；每项显示设定值和实际值，只提交改动过的键；“应用 / 应用并保存 / 撤销”、预设、停止接管 / 重新接管 |
@@ -283,6 +285,7 @@ src/        ae_abi.h abi_expect.h isp_abi.h isp_abi_expect.h isp_mod.[ch] sns.[c
 tests/      unittest.c qemu_integration.py onsite_selftest.sh onsite_flow.sh abi_sdkcheck.c proc_umap_isp.txt
 toolchain/  bootstrap.sh prep_rootfs.sh mksysroot.sh armuc-gcc crt1.S uClibc_config.h（见 BUILD.md）
 devroot/    编译和 qemu 测试用的设备文件：uClibc 运行库、7 个海思库、app_start.sh（清单见 devroot/README.md）
+API.md      HTTP API 参考
 BUILD.md    编译指南
 IRCUT.md    IR-CUT 滤光片的软硬件情况（GPIO7_7，robcat 不自动切换）和手动切换方法
 re/         逆向脚本 + evidence/（反汇编片段、字段映射、调用图、robcat 比对、robcat ISO 查找表）
