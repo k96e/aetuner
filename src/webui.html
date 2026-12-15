@@ -135,6 +135,11 @@ label.ck{display:flex;gap:8px;align-items:center;font-size:13px}
 <div class="rows" id="g-hcg"></div>
 <div class="desc" id="hcgst" style="margin-top:6px"></div></section>
 
+<section class="card"><div class="hd"><h2>IR-CUT 滤光片</h2></div>
+<p class="desc">GPIO7_7 电平：1 = 白天（滤光片挡上），0 = 夜间（滤光片移开）。纯手动开关，切换只写一次；robcat 开机切到白天后不再改它，状态随实时状态一起读取。改回“保持”、停止接管或退出时，aetuner 切到的夜间会被切回白天。只动滤光片：ISP 仍是白天参数，夜间画面会偏红紫。</p>
+<div class="rows" id="g-ircut"></div>
+<div class="desc" id="ircutst" style="margin-top:6px"></div></section>
+
 <section class="card"><details class="adv" id="adv"><summary>高级设置</summary>
 <p class="desc">robcat 会动态调整亮度补偿和 EV 偏置，一般不建议控制。</p>
 <div class="rows" id="g-adv"></div>
@@ -165,7 +170,7 @@ label.ck{display:flex;gap:8px;align-items:center;font-size:13px}
 </form></dialog>
 
 <dialog id="dstop"><form method="dialog">
-<h3>停止接管？</h3><p>把 robcat 的原始曝光、ISP 和 HCG 设置写回，并停止接管（enable=0）。写回后会在后台校验几秒，确认没有被改回。</p>
+<h3>停止接管？</h3><p>把 robcat 的原始曝光、ISP、HCG 和 IR-CUT 设置写回，并停止接管（enable=0）。写回后会在后台校验几秒，确认没有被改回。</p>
 <label class="ck"><input type="checkbox" id="stoppersist"> 同时保存到配置文件（重启后也不再接管）</label>
 <div class="btns"><button value="cancel">取消</button><button class="p" value="ok" style="background:var(--bad);border-color:var(--bad)">停止接管</button></div>
 </form></dialog>
@@ -202,6 +207,7 @@ const F=[
 {k:"sharpen_edge",g:"isp",l:"边缘锐化强度",t:"int",keep:1,auto:1,min:0,max:255},
 {k:"bayer_sharpen_enable",g:"isp",l:"Bayer 锐化",t:"enum",keep:1,o:B},
 {k:"hcg",g:"hcg",l:"转换增益",t:"enum",keep:1,o:[["1","HCG（高）"],["0","LCG（低）"]],h:"保持 = 不访问 I2C，沿用驱动默认（LCG）"},
+{k:"ircut",g:"ircut",l:"滤光片",t:"enum",keep:1,o:[["day","白天（挡上）"],["night","夜间（移开）"]],h:"保持 = 不切换，沿用开机状态（白天）"},
 {k:"exp_min_us",g:"adv",l:"快门下限",t:"us",keep:1,min:1,max:2e6},
 {k:"sysgain_max",g:"adv",l:"总增益上限",t:"gain",keep:1,auto:1,min:1024,max:2147483647,h:"自动 = 三项增益上限的乘积"},
 {k:"antiflicker_mode",g:"adv",l:"抗闪模式",t:"enum",keep:1,o:[["normal","普通"],["auto","自动"]],h:"robcat 用的是自动"},
@@ -236,7 +242,7 @@ me_dgain:"1024",me_ispdgain:"1024",dpc_dynamic:"0",nr_thresh:"8",sharpen_texture
 def:{exp_min_us:"keep",exp_max_us:"40000",again_max:"31744",dgain_max:"4096",ispdgain_max:"2048",sysgain_max:"auto",ae_mode:"fixfps",
 slow_gain_threshold:"32768",slow_exp_max_us:"80000",antiflicker_en:"1",antiflicker_freq:"50",route_mode:"auto",exp_op:"keep",
 me_exp_us:"keep",me_again:"keep",me_dgain:"keep",me_ispdgain:"keep",nr_enable:"keep",nr_thresh:"keep",dpc_dynamic:"keep",
-sharpen_enable:"keep",sharpen_texture:"keep",sharpen_edge:"keep",bayer_sharpen_enable:"keep",hcg:"keep"}};
+sharpen_enable:"keep",sharpen_texture:"keep",sharpen_edge:"keep",bayer_sharpen_enable:"keep",hcg:"keep",ircut:"keep"}};
 const S={cfg:null,eff:null,src:{},st:null,form:{},bad:{},online:null,busy:false,tok:localStorage.getItem("aetuner.token")||"",
 unsaved:sessionStorage.getItem("aetuner.unsaved")==="1",pend:[]};
 
@@ -323,7 +329,7 @@ el.className="act"+(df?" df":"");
 let tip="设备上的实际值";if(df&&!rp)tip+="与设定不同：可能被取整/截断，或尚未生效";
 if((e===null||e===undefined)&&S.src){const s=srcOf(k);if(s&&s!=="ok")tip=s}
 el.title=tip;el.innerHTML='<span>实际 </span><b>'+esc(t)+"</b>"}
-function srcOf(k){const f=FK[k];if(!f)return "";const m={nr_enable:"nr",nr_thresh:"nr",dpc_dynamic:"dp",sharpen_enable:"yuv_sharpen",sharpen_texture:"yuv_sharpen",sharpen_edge:"yuv_sharpen",bayer_sharpen_enable:"bayer_sharpen",hcg:"hcg",route:"route"}[k];
+function srcOf(k){const f=FK[k];if(!f)return "";const m={nr_enable:"nr",nr_thresh:"nr",dpc_dynamic:"dp",sharpen_enable:"yuv_sharpen",sharpen_texture:"yuv_sharpen",sharpen_edge:"yuv_sharpen",bayer_sharpen_enable:"bayer_sharpen",hcg:"hcg",ircut:"ircut",route:"route"}[k];
 if(m)return S.src[m];if(f.g==="ae"||f.g==="me"||f.g==="adv")return k==="exp_max_us"||k==="slow_exp_max_us"||k==="slow_gain_threshold"?"当前模式下不使用":S.src.ae;return ""}
 
 /* resolved value: the form value, or the actual one where the form says keep */
@@ -451,6 +457,12 @@ if(h){let t="0x3009 = "+(h.reg_hex||"未读")+(h.on==1?"（HCG）":h.on==0?"（L
 if(h.read_ts)t+=" · 最近读取 "+fTime(h.read_ts);
 let e="";if(h.avail==0)e=' · <span class="bad">开关已停用：'+esc(h.error)+"</span>";else if(h.error)e=' · <span class="bad">'+esc(h.error)+"</span>";
 $("#hcgst").innerHTML=esc(t)+e}
+const ic=j.ircut;
+if(ic){let t="GPIO7_7 = "+(ic.night==0?"1（白天，滤光片挡上）":ic.night==1?"0（夜间，滤光片移开）":"未读")+" · 切换 "+ic.sets+" 次";
+if(ic.read_ts)t+=" · 最近读取 "+fTime(ic.read_ts);
+let e="";if(ic.avail==0)e=' · <span class="bad">开关已停用：'+esc(ic.error)+"</span>";else if(ic.error)e=' · <span class="bad">'+esc(ic.error)+"</span>";
+$("#ircutst").innerHTML=esc(t)+e;
+if(S.eff&&ic.night>=0)S.eff.ircut=ic.night?"night":"day"}
 ctlState();update()}
 
 function ctlState(){
@@ -476,6 +488,7 @@ if(persist){if(j.saved){S.unsaved=false;out.push(["ok","已保存到配置文件
 else{S.unsaved=true;out.push(["mut","未保存：重启后失效。确认没问题后点“保存到配置文件”。"])}
 sessionStorage.setItem("aetuner.unsaved",S.unsaved?"1":"0");
 if(!j.hcg_applied)out.push(["warn","HCG 未生效："+(j.hcg&&j.hcg.error||"见 HCG 状态")]);
+if(j.ircut_applied===false)out.push(["warn","IR-CUT 未生效："+(j.ircut&&j.ircut.error||"见 IR-CUT 状态")]);
 if(j.restart_required&&j.restart_required.length)out.push(["warn","需重启 aetuner 才生效："+j.restart_required.join("、")]);
 if(j.target&&j.target.note)out.push(["mut","说明："+j.target.note]);
 S.cfg=j.config;F.forEach(f=>{if(S.cfg[f.k]!==undefined&&!S.bad[f.k])S.form[f.k]=String(S.cfg[f.k])});

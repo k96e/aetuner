@@ -50,6 +50,8 @@ typedef struct {
     long hcg;                  /* keep | 0 | 1 */
     long hcg_check_s;          /* 0 = read back only after own writes; n = also re-read every n s */
     long hcg_i2c_bus, hcg_i2c_addr;
+    /* 1.5.0: IR-CUT filter (GPIO7_7, see IRCUT.md) */
+    long ircut;                /* keep | 0 = day (filter in) | 1 = night (filter out) */
 } ae_cfg_t;
 
 /* longest exposure the sensor driver can produce: VMAX is clamped to 0xFFFF lines

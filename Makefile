@@ -28,7 +28,7 @@ LDFLAGS += -Wl,--gc-sections -Wl,-rpath,/app/lib -Wl,--enable-new-dtags
 MPILIBS  = -L$(CURDIR)/toolchain/sysroot/linkabs -Wl,--no-as-needed -l_hiae -lisp -lmpi -l_hidefog -lVoiceEngine -lupvqe -ldnvqe -lm -lpthread -ldl
 
 COMMON   = src/util.c src/config.c src/ae_logic.c src/isp_proc.c src/isp_mod.c
-TUNER    = src/aetuner.c src/http.c src/backends.c src/be_mock.c src/sns.c $(COMMON)
+TUNER    = src/aetuner.c src/http.c src/backends.c src/be_mock.c src/sns.c src/ircut.c $(COMMON)
 HDRS     = $(wildcard src/*.h)
 
 all: build/aetuner build/aeprobe build/aetuner-mock bin

@@ -395,7 +395,10 @@ check(rc == 1 and "RESULT: PARTIAL" in out and "yuv_sharpen not applied" in out 
 
 print("== 7. 1.3.0: sensor HCG (IMX385 0x3009 bit 4, emulated I2C register in the mock)")
 import struct
-def sns_reg(path):            # the mock appends the 0x3009 value (u32) to its shared state file
+def sns_reg(path):            # the mock appends the 0x3009 value and GPIO7 DATA (u32 each) to its shared state file
+    with open(path, "rb") as f:
+        return struct.unpack("<I", f.read()[-8:-4])[0]
+def gpio7(path):
     with open(path, "rb") as f:
         return struct.unpack("<I", f.read()[-4:])[0]
 M7 = os.path.join(W, "mock7.state")
@@ -522,6 +525,85 @@ s, r, _ = http("POST", "/api/effective", "x=1")
 check(s == 405, "POST /api/effective refused")
 s, h, _ = http("GET", "/")
 check(s == 200 and "/api/effective" in h and "应用并保存" in h, "web page uses /api/effective")
+stop(p)
+
+print("== 9. 1.5.0: IR-CUT (GPIO7_7, emulated GPIO7 in the mock)")
+M9 = os.path.join(W, "mock9.state")
+E9 = {"AETUNER_MOCK_STATE": M9}
+conf = write_conf("ircut.conf", mock_revert_s=0)
+p, logf = start("aetuner-mock", conf, env=E9)
+st = http("GET", "/api/status")[1]
+ic = st["ircut"]
+check(ic["mode"] == "keep" and ic["wanted"] == -1 and ic["sets"] == 0 and ic["avail"] == 1 and ic["night"] == 0
+      and ic["data_hex"] == "0x80" and ic["dir_hex"] == "0x80", "ircut=keep (default): status reads the pin (day, 0x80), never writes")
+r0 = ic["reads"]
+st = http("GET", "/api/status")[1]
+check(st["ircut"]["reads"] == r0 + 1, "one GPIO read per status request, no other reads")
+s, r, _ = http("POST", "/api/config", "ircut=night&persist=0")
+check(s == 200 and r["ircut_applied"] and r["ircut"]["night"] == 1 and r["ircut"]["sets"] == 1 and r["ircut"]["set_by_aetuner"] == 1
+      and r["ircut"]["reads"] == r0 + 1, "POST ircut=night: one masked write, no read-back")
+check(gpio7(M9) == 0x00, "mock GPIO7 bit 7 = 0 (filter out)")
+check("gpio.ircut_night=1" in open(os.path.join(W, "ircut.conf.state")).read(), "state file records that aetuner switched to night")
+s, r, _ = http("POST", "/api/config", "ircut=night&persist=0")
+check(s == 200 and r["ircut"]["sets"] == 1, "ircut=night again: already night, no second write")
+s, r, _ = http("GET", "/api/ircut")
+check(s == 200 and r["ok"] and r["ircut"]["night"] == 1 and r["ircut"]["data_hex"] == "0x00", "GET /api/ircut: reads 0x00 (night)")
+s, r, _ = http("POST", "/api/ircut", "night=1")
+check(s == 405, "POST /api/ircut refused (switch with /api/config)")
+e = http("GET", "/api/effective")[1]
+check(e["effective"]["ircut"] == "night" and e["source"]["ircut"] == "ok", "GET /api/effective: ircut = night")
+s, r, _ = http("POST", "/api/config", "ircut=keep&persist=0")
+check(s == 200 and r["ircut"]["night"] == 0 and r["ircut"]["set_by_aetuner"] == 0 and gpio7(M9) == 0x80,
+      "ircut=keep: the night aetuner set is switched back to day")
+s, r, _ = http("POST", "/api/config", "ircut=day&persist=0")
+check(s == 200 and r["ircut"]["sets"] == 2, "ircut=day while day: no write")
+http("POST", "/api/config", "ircut=night&persist=0")
+s, r, _ = http("POST", "/api/enable", "on=0")
+check(s == 200 and gpio7(M9) == 0x80, "POST /api/enable on=0 switches back to day")
+s, r, _ = http("POST", "/api/enable", "on=1")
+check(s == 200 and r["ok"] and gpio7(M9) == 0x00, "POST /api/enable on=1 switches to night again (ircut=night in config)")
+s, r, _ = http("POST", "/api/restore", "")
+check(s == 200 and gpio7(M9) == 0x80, "POST /api/restore switches back to day")
+http("POST", "/api/enable", "on=1")
+check(gpio7(M9) == 0x00, "night before SIGTERM")
+rc = stop(p)
+log = open(logf).read()
+check(rc == 0 and gpio7(M9) == 0x80 and "IR-CUT day, filter in (exit)" in log, "SIGTERM: restore_on_exit switches back to day")
+check("gpio.ircut_night" not in open(os.path.join(W, "ircut.conf.state")).read(), "state file: night flag cleared after the restore")
+
+# kill -9 at night, restart with ircut=keep: the state file says it was aetuner's
+p, logf = start("aetuner-mock", conf, "--set", "ircut=night", env=E9)
+check(gpio7(M9) == 0x00, "daemon started with ircut=night: pin 0")
+stop(p, signal.SIGKILL)
+p, logf = start("aetuner-mock", conf, env=E9)
+st = http("GET", "/api/status")[1]
+log = open(logf).read()
+check(gpio7(M9) == 0x80 and "still night from an earlier aetuner run" in log and st["ircut"]["set_by_aetuner"] == 0,
+      "restart with ircut=keep: earlier night switched back from the state file")
+stop(p)
+
+mk9 = lambda *a, env=None: run([os.path.join(BIN, "aetuner-mock"), "-c", conf, "--lock", os.path.join(W, "lock9"), "--once"] + list(a),
+                               env=dict(E9, **(env or {})))
+rc, out = mk9("--dry-run", "--set", "ircut=night")
+check(rc == 0 and "DRY-RUN IR-CUT GPIO7_7: 1 -> 0 (night)" in out and gpio7(M9) == 0x80, "--once --dry-run ircut=night: printed, not written")
+rc, out = mk9("--set", "ircut=night")
+check(rc == 0 and "IR-CUT: night, GPIO7_7 = 0" in out and gpio7(M9) == 0x00, "--once ircut=night: night, left at night after exit")
+rc, out = mk9("--restore")
+check(rc == 0 and "IR-CUT: switched back to day" in out and gpio7(M9) == 0x80, "--once --restore: back to day from the state file")
+
+# faults only disable the IR-CUT switch; the AE part is still applied
+E9b = {"AETUNER_MOCK_STATE": ""}
+rc, out = mk9("--set", "ircut=night", "--set", "state_file=" + os.path.join(W, "i1.state"), env=dict(E9b, AETUNER_MOCK_IRCUT_DIR="0x00"))
+check(rc == 1 and "RESULT: PARTIAL" in out and "GPIO7_7 is not an output" in out, "GPIO7_7 not an output: never written, PARTIAL, exit 1")
+p, logf = start("aetuner-mock", conf, "--set", "state_file=" + os.path.join(W, "i2.state"), env=dict(E9b, AETUNER_MOCK_IRCUT_FAIL="1"))
+s, r, _ = http("POST", "/api/config", "ircut=night&persist=0")
+st = http("GET", "/api/status")[1]
+check(s == 200 and not r["ircut_applied"] and st["ircut"]["avail"] == 0 and "/dev/mem" in st["ircut"]["error"] and st["enforcing"] == 1
+      and st["range_max_us"] == 30060, "no /dev/mem: only the IR-CUT switch is disabled (AE still enforced)")
+s, r, _ = http("GET", "/api/ircut")
+check(s == 503 and not r["ok"], "GET /api/ircut while disabled: 503")
+s, h, _ = http("GET", "/")
+check(s == 200 and "IR-CUT" in h and "ircutst" in h, "web page has the IR-CUT card")
 stop(p)
 
 if args.native:

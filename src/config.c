@@ -23,6 +23,7 @@ static const kenum_t E_AEMODE[] = { { "fixfps", AEM_FIXFPS }, { "slowshutter", A
 static const kenum_t E_AFMODE[] = { { "normal", 0 }, { "auto", 1 }, { NULL, 0 } };
 static const kenum_t E_STRAT[]  = { { "highlight", 0 }, { "lowlight", 1 }, { NULL, 0 } };
 static const kenum_t E_OPTYPE[] = { { "auto", EOP_AUTO }, { "manual", EOP_MANUAL }, { NULL, 0 } };
+static const kenum_t E_IRCUT[]  = { { "day", 0 }, { "night", 1 }, { NULL, 0 } };
 static const kenum_t E_ROUTE[]  = { { "auto", RM_AUTO }, { "sdk", RM_SDK }, { "custom", RM_CUSTOM }, { "keep", RM_KEEP }, { NULL, 0 } };
 
 #define I(k, mn, mx, keep, aut, en, h) { #k, T_INT, offsetof(ae_cfg_t, k), 0, mn, mx, keep, aut, en, h }
@@ -84,6 +85,7 @@ static const kdesc_t K[] = {
     I(hcg_check_s,         0, 3600,       0, 0, NULL,     "0 = read 0x3009 back only after aetuner's own writes; n = also re-read every n s"),
     I(hcg_i2c_bus,         0, 15,         0, 0, NULL,     "sensor I2C bus (/dev/i2c-N)"),
     I(hcg_i2c_addr,        0x03, 0x77,    0, 0, NULL,     "sensor 7-bit I2C address (IMX385: 0x1a = 0x34 in 8-bit form)"),
+    I(ircut,               0, 1,          1, 0, E_IRCUT,  "IR-CUT filter (GPIO7_7 via /dev/mem): day = filter in, night = filter out, keep = leave it (boot: day)"),
 };
 
 void cfg_defaults(ae_cfg_t *c)
@@ -132,6 +134,7 @@ void cfg_defaults(ae_cfg_t *c)
     c->hcg_check_s = 0;
     c->hcg_i2c_bus = 0;
     c->hcg_i2c_addr = 0x1a;
+    c->ircut = CFG_KEEP;
 }
 
 static const kdesc_t *find(const char *key)

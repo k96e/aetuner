@@ -20,13 +20,17 @@
  *   AETUNER_MOCK_SNS_REG=<v>         value after "sensor init" (default 0x02)
  *   AETUNER_MOCK_SNS_FAIL=read|write|all   I2C transfers fail with -EIO
  *   AETUNER_MOCK_SNS_STUCK=1         writes are acknowledged but do not change the register
- *   AETUNER_MOCK_SNS_REINIT_S=<n>    every n s the sensor is re-initialised (robcat restart) */
+ *   AETUNER_MOCK_SNS_REINIT_S=<n>    every n s the sensor is re-initialised (robcat restart)
+ * 1.5.0: GPIO7 (IR-CUT on bit 7, ircut.h), boot state day (DATA 0x80, DIR 0x80).  Fault injection:
+ *   AETUNER_MOCK_IRCUT_DIR=<v>       value of the GPIO7 direction register (bit 7 = 0: not an output)
+ *   AETUNER_MOCK_IRCUT_FAIL=1        /dev/mem cannot be opened (-EACCES) */
 #ifndef AE_NO_MOCK
 #include "backend.h"
 #include "ae_logic.h"
 #include "isp_mod.h"
 #include "util.h"
 #include "sns.h"
+#include "ircut.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -55,6 +59,7 @@ static unsigned m_isp_sets;
 static unsigned m_sns = SNS_LCG_VAL, m_sns_init = SNS_LCG_VAL;   /* IMX385 0x3009 */
 static int m_sns_reinit_s;
 static long long m_last_sns_reinit;
+static unsigned m_gpio7 = IRCUT_BIT, m_gpio7_dir = IRCUT_BIT;   /* GPIO7 DATA / DIR: day */
 static void *isp_ptr(int m)
 {
     switch (m) { case ISPM_NR: return &m_nr; case ISPM_DP: return &m_dp; case ISPM_YSHP: return &m_ys; case ISPM_BSHP: return &m_bs; }
@@ -80,6 +85,7 @@ static void state_load(void)
         }
         unsigned v;
         if (fread(&v, sizeof v, 1, f) == 1) m_sns = v & 0xff;
+        if (fread(&v, sizeof v, 1, f) == 1) m_gpio7 = v & 0xff;
     }
     fclose(f);
 }
@@ -95,6 +101,7 @@ static void state_save(void)
              fwrite(&m_rex, sizeof m_rex, 1, f) == 1 && fwrite(&m_route, sizeof m_route, 1, f) == 1;
     for (int m = 0; ok && m < ISPM_N; m++) ok = fwrite(isp_ptr(m), isp_mod_size(m), 1, f) == 1;
     if (ok) ok = fwrite(&m_sns, sizeof m_sns, 1, f) == 1;
+    if (ok) ok = fwrite(&m_gpio7, sizeof m_gpio7, 1, f) == 1;
     if (fclose(f) || !ok) { unlink(tmp); return; }
     rename(tmp, m_state_path);
 }
@@ -199,6 +206,8 @@ static void mock_init(void)
     if (s && *s) m_sns = m_sns_init = (unsigned)strtoul(s, NULL, 0) & 0xff;
     s = getenv("AETUNER_MOCK_SNS_REINIT_S");
     if (s && atoi(s) > 0) m_sns_reinit_s = atoi(s);
+    s = getenv("AETUNER_MOCK_IRCUT_DIR");
+    if (s && *s) m_gpio7_dir = (unsigned)strtoul(s, NULL, 0) & 0xff;
     m_last_revert = m_last_jitter = m_last_sns_reinit = now_ms();
     m_inited = 1;
     s = getenv("AETUNER_MOCK_STATE");
@@ -469,6 +478,32 @@ static int mk_sns_write(unsigned reg, unsigned val)
     return 0;
 }
 const sns_io_t sns_io_mock = { "mock", mk_sns_read, mk_sns_write };
+
+/* ---- emulated GPIO7 (IR-CUT on bit 7) ---- */
+static int ircut_fail(void)
+{
+    const char *s = getenv("AETUNER_MOCK_IRCUT_FAIL");
+    return s && atoi(s) > 0;
+}
+static int mk_ircut_read(unsigned *data, unsigned *dir)
+{
+    mock_init();
+    if (ircut_fail()) return -EACCES;
+    state_load();
+    *data = m_gpio7;
+    *dir = m_gpio7_dir;
+    return 0;
+}
+static int mk_ircut_write(int night)
+{
+    mock_init();
+    if (ircut_fail()) return -EACCES;
+    state_load();
+    m_gpio7 = night ? m_gpio7 & ~IRCUT_BIT : m_gpio7 | IRCUT_BIT;   /* masked write: bit 7 only */
+    state_save();
+    return 0;
+}
+const ircut_io_t ircut_io_mock = { "mock", mk_ircut_read, mk_ircut_write };
 
 const struct ae_backend be_mock = {
     "mock", mk_open, mk_get_exp, mk_set_exp, mk_get_rex, mk_set_rex,
