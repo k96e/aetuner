@@ -1,0 +1,162 @@
+/* aegrab.c - grab ONE frame (raw Bayer or YUV) from robcat's running pipeline and write it to a file.
+ *
+ *   aegrab raw -o /mnt/usb/f.raw     1920x1080 uint16 LE, 12 bit values, before the ISP
+ *   aegrab yuv -o /mnt/usb/f.nv21    1920x1080 NV21, as the video (VPSS group 0 channel 3)
+ *   aegrab --restore                 undo the VI dump state left by a killed raw grab
+ *
+ * Separate from aetuner on purpose: it never touches the exposure, and a slow USB disk or a
+ * failure here cannot stall or kill the exposure daemon.  See GRAB.md. */
+#include "grab.h"
+#include "util.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <errno.h>
+#include <signal.h>
+#include <unistd.h>
+
+typedef int            HI_S32;
+typedef unsigned int   HI_U32;
+typedef unsigned long long HI_U64;
+
+/* the device's libmpi (V1.0.4.0); struct pointers are passed as void * (layouts: grab.h) */
+extern HI_S32 HI_MPI_VI_GetDevDumpAttr(HI_S32 ViDev, void *pstDumpAttr);
+extern HI_S32 HI_MPI_VI_SetDevDumpAttr(HI_S32 ViDev, const void *pstDumpAttr);
+extern HI_S32 HI_MPI_VI_GetFrameDepth(HI_S32 ViChn, HI_U32 *pu32Depth);
+extern HI_S32 HI_MPI_VI_SetFrameDepth(HI_S32 ViChn, HI_U32 u32Depth);
+extern HI_S32 HI_MPI_VI_EnableBayerDump(HI_S32 ViDev);
+extern HI_S32 HI_MPI_VI_DisableBayerDump(HI_S32 ViDev);
+extern HI_S32 HI_MPI_VI_GetFrame(HI_S32 ViChn, void *pstFrameInfo, HI_S32 s32MilliSec);
+extern HI_S32 HI_MPI_VI_ReleaseFrame(HI_S32 ViChn, void *pstFrameInfo);
+extern HI_S32 HI_MPI_VPSS_GetDepth(HI_S32 VpssGrp, HI_S32 VpssChn, HI_U32 *pu32Depth);
+extern HI_S32 HI_MPI_VPSS_GetChnFrame(HI_S32 VpssGrp, HI_S32 VpssChn, void *pstVideoFrame, HI_S32 s32MilliSec);
+extern HI_S32 HI_MPI_VPSS_ReleaseChnFrame(HI_S32 VpssGrp, HI_S32 VpssChn, void *pstVideoFrame);
+extern HI_S32 HI_MPI_SYS_GetCurPts(HI_U64 *pu64CurPts);
+extern void  *HI_MPI_SYS_Mmap(HI_U32 u32PhyAddr, HI_U32 u32Size);
+extern HI_S32 HI_MPI_SYS_Munmap(void *pVirAddr, HI_U32 u32Size);
+
+static int m_get_dump(int dev, grab_dump_attr_t *a)        { return HI_MPI_VI_GetDevDumpAttr(dev, a); }
+static int m_set_dump(int dev, const grab_dump_attr_t *a)  { return HI_MPI_VI_SetDevDumpAttr(dev, a); }
+static int m_vi_get_depth(int chn, uint32_t *d)            { return HI_MPI_VI_GetFrameDepth(chn, d); }
+static int m_vi_set_depth(int chn, uint32_t d)             { return HI_MPI_VI_SetFrameDepth(chn, d); }
+static int m_en(int dev)                                   { return HI_MPI_VI_EnableBayerDump(dev); }
+static int m_dis(int dev)                                  { return HI_MPI_VI_DisableBayerDump(dev); }
+static int m_vi_get(int chn, void *f, int ms)              { return HI_MPI_VI_GetFrame(chn, f, ms); }
+static int m_vi_rel(int chn, const void *f)                { return HI_MPI_VI_ReleaseFrame(chn, (void *)f); }
+static int m_vp_depth(int g, int c, uint32_t *d)           { return HI_MPI_VPSS_GetDepth(g, c, d); }
+static int m_vp_get(int g, int c, void *f, int ms)         { return HI_MPI_VPSS_GetChnFrame(g, c, f, ms); }
+static int m_vp_rel(int g, int c, const void *f)           { return HI_MPI_VPSS_ReleaseChnFrame(g, c, (void *)f); }
+static int m_pts(uint64_t *p)                              { HI_U64 v = 0; int r = HI_MPI_SYS_GetCurPts(&v); *p = v; return r; }
+static void *m_mmap(uint32_t phy, uint32_t len)            { return HI_MPI_SYS_Mmap(phy, len); }
+static void m_munmap(void *p, uint32_t len)                { HI_MPI_SYS_Munmap(p, len); }
+
+static volatile sig_atomic_t g_stop;
+static void on_sig(int s) { (void)s; g_stop = 1; }
+static int m_stop(void) { return g_stop != 0; }
+
+static const grab_ops_t mpi_ops = {
+    m_get_dump, m_set_dump, m_vi_get_depth, m_vi_set_depth, m_en, m_dis, m_vi_get, m_vi_rel,
+    m_vp_depth, m_vp_get, m_vp_rel, m_pts, m_mmap, m_munmap, m_stop
+};
+
+#define STATE_DEFAULT "/mnt/ram/aegrab.state"
+
+static int usage(int rc)
+{
+    printf("aegrab %s - grab one frame of the running video pipeline\n"
+           "usage: aegrab raw|yuv -o FILE [options]\n"
+           "       aegrab --restore [--state FILE]\n"
+           "  raw            VI Bayer dump (before the ISP): width x height uint16 little endian, 12 bit values\n"
+           "  yuv            VPSS channel frame (after the ISP): NV21 (Y plane, then V/U interleaved), no padding\n"
+           "  -o FILE        output (written as FILE.tmp, then renamed)\n"
+           "  --skip N       discard N more new frames first (default: raw 1, yuv 0)\n"
+           "  --timeout-ms MS  give up after MS (default 15000; slow shutter = up to 2 s per frame)\n"
+           "  --vpss G:C     VPSS group:channel for yuv (default 0:3, must already have Depth > 0)\n"
+           "  --state FILE   raw: record of the original VI dump state (default " STATE_DEFAULT ")\n"
+           "  --restore      only undo a VI dump state left by a killed raw grab\n"
+           "  -v             verbose\n"
+           "exit: 0 ok, 1 failed (nothing left changed), 2 usage / device not usable, 3 VI dump state not restored\n",
+           GRAB_VERSION);
+    return rc;
+}
+
+static int parse_int_arg(const char *s, long lo, long hi, long *out)
+{
+    return parse_long(s, out) == 0 && *out >= lo && *out <= hi ? 0 : -1;
+}
+
+int main(int argc, char **argv)
+{
+    grab_opts_t opt = { GRAB_RAW, -1, 15000, 0, 3, STATE_DEFAULT };
+    const char *out = NULL;
+    int kind = -1, restore_only = 0, verbose = 0;
+    long v;
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+        if (!strcmp(a, "raw")) kind = GRAB_RAW;
+        else if (!strcmp(a, "yuv")) kind = GRAB_YUV;
+        else if (!strcmp(a, "-o") && i + 1 < argc) out = argv[++i];
+        else if (!strcmp(a, "--skip") && i + 1 < argc && !parse_int_arg(argv[++i], 0, 100, &v)) opt.skip = (int)v;
+        else if (!strcmp(a, "--timeout-ms") && i + 1 < argc && !parse_int_arg(argv[++i], 100, 600000, &v)) opt.timeout_ms = (int)v;
+        else if (!strcmp(a, "--vpss") && i + 1 < argc) {
+            int g, c;
+            char extra;
+            if (sscanf(argv[++i], "%d:%d%c", &g, &c, &extra) != 2 || g < 0 || g > 127 || c < 0 || c > 11) return usage(2);
+            opt.vpss_grp = g; opt.vpss_chn = c;
+        }
+        else if (!strcmp(a, "--state") && i + 1 < argc) opt.state_path = argv[++i];
+        else if (!strcmp(a, "--restore")) restore_only = 1;
+        else if (!strcmp(a, "-v")) verbose = 1;
+        else if (!strcmp(a, "--version")) { printf("aegrab %s\n", GRAB_VERSION); return 0; }
+        else if (!strcmp(a, "-h") || !strcmp(a, "--help")) return usage(0);
+        else { fprintf(stderr, "aegrab: bad argument '%s'\n", a); return usage(2); }
+    }
+    if (!restore_only && (kind < 0 || !out)) return usage(2);
+    if (out && strlen(out) > 250) { fprintf(stderr, "aegrab: output path too long\n"); return 2; }
+    log_init(NULL, verbose, 0);
+
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = on_sig;          /* no SA_RESTART: a blocking Get returns, the loop sees g_stop */
+    sigaction(SIGINT, &sa, NULL);
+    sigaction(SIGTERM, &sa, NULL);
+    sigaction(SIGHUP, &sa, NULL);
+    signal(SIGPIPE, SIG_IGN);
+
+    const char *need[3] = { kind == GRAB_YUV ? "/dev/vpss" : "/dev/vi", "/dev/mem", "/dev/sys" };
+    for (int i = 0; i < 3; i++) {
+        if (access(need[i], R_OK | W_OK) != 0) { fprintf(stderr, "aegrab: %s not accessible: %s\n", need[i], strerror(errno)); return 2; }
+    }
+
+    char err[512], msg[256];
+    if (restore_only) {
+        int r = grab_restore_stale(&mpi_ops, opt.state_path, msg, sizeof msg);
+        printf("%s: %s\n", r ? "RESTORE FAILED" : "RESTORE OK", msg[0] ? msg : "nothing to restore");
+        return r == GRAB_E_RESTORE ? 3 : r ? 1 : 0;
+    }
+
+    opt.kind = kind;
+    if (opt.skip < 0) opt.skip = kind == GRAB_RAW ? 1 : 0;
+    grab_img_t img;
+    long long t = now_ms();
+    int r = kind == GRAB_RAW ? grab_raw(&mpi_ops, &opt, &img, err, sizeof err) : grab_yuv(&mpi_ops, &opt, &img, err, sizeof err);
+    long long tg = now_ms() - t;
+    int rc = 0;
+    if (img.data) {
+        if (write_file_atomic(out, (const char *)img.data, img.len) != 0) {
+            fprintf(stderr, "aegrab: cannot write %s: %s\n", out, strerror(errno));
+            rc = 1;
+        } else {
+            printf("OK %s %ux%u %s pts=%llu wait_ms=%lld skipped=%d bytes=%lu file=%s\n", grab_kind_name(kind), img.width, img.height,
+                   kind == GRAB_RAW ? "uint16le-12bit" : "nv21", (unsigned long long)img.pts, tg, img.skipped,
+                   (unsigned long)img.len, out);
+        }
+        grab_img_free(&img);
+    }
+    if (r) {
+        fprintf(stderr, "aegrab: %s %s\n", r == GRAB_E_RESTORE ? "WARNING:" : "failed:", err);
+        if (r == GRAB_E_RESTORE) fprintf(stderr, "aegrab: run `aegrab --restore` (state in %s)\n", opt.state_path);
+        return r == GRAB_E_RESTORE ? 3 : 1;
+    }
+    return rc;
+}

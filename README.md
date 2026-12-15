@@ -12,7 +12,21 @@ aetuner 是一个常驻进程。它通过设备上的海思 MPI 库，从 robcat
 
 1.5.0 新增 IR-CUT 滤光片的手动开关：写 GPIO7_7 切换白天 / 夜间，网页多了“IR-CUT 滤光片”一栏（见第 0d 节和 [IRCUT.md](IRCUT.md)）。
 
-**交付内容**：`bin/` 下 3 个 ARM uClibc 二进制、现场测试包 `onsite/`、离线 ABI 校验 `ABI_CHECK.md`、robcat 分析 `ROBCAT_ANALYSIS.md`、源码、测试和工具链脚本。
+**交付内容**：`bin/` 下 4 个 ARM uClibc 二进制（含单帧抓取工具 `aegrab`）、现场测试包 `onsite/`、离线 ABI 校验 `ABI_CHECK.md`、robcat 分析 `ROBCAT_ANALYSIS.md`、源码、测试和工具链脚本。
+
+## 0e. 单帧抓取工具 aegrab（独立程序，1.0.0）
+
+`bin/aegrab` 从 robcat 正在运行的视频通路里取一帧写成文件，与 aetuner 分开运行，不碰曝光。详细说明见 [GRAB.md](GRAB.md)。
+
+| 命令 | 取什么 | 输出 |
+|---|---|---|
+| `aegrab raw -o /mnt/usb/f.raw` | VI Bayer dump（ISP 之前） | 1920×1080 uint16 小端，12 bit 值，RGGB，没有减黑电平 |
+| `aegrab yuv -o /mnt/usb/f.nv21` | VPSS 组 0 通道 3（ISP 之后，与视频相同） | 1920×1080 NV21 |
+| `aegrab --restore` | — | 撤销被 kill -9 的 raw 抓取留下的 VI dump 状态 |
+
+只取请求之后的新帧（按 pts 丢掉队列里的旧帧），raw 默认再丢 1 帧。yuv 不改任何配置。raw 期间临时打开 VI dump，借用公共池 0 的一块缓冲，结束、出错或收到信号时都会恢复；原值先写进 `/mnt/ram/aegrab.state`，kill -9 后下次运行或 `--restore` 时恢复。帧结构体在设备上是 184 字节，比 SDK 头文件少 8 字节，所以不直接用头文件，而是带保护区读取，读到的字段不合理就停止（GRAB.md 第 5 节）。
+
+aetuner、aeprobe、aetuner-mock 没有改动，`bin/` 下这三个文件与 1.5.0 逐字节相同。
 
 ## 0d. 1.5.0 相对 1.4.0 的改动（IR-CUT 手动开关）
 

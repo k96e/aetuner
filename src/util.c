@@ -1,5 +1,9 @@
 /* util.c - logging, time, parsing, file and string-buffer helpers */
 #include "util.h"
+
+#ifndef AE_LOG_NAME
+#define AE_LOG_NAME "aetuner"   /* aegrab builds util.c with -DAE_LOG_NAME=\"aegrab\" */
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -52,7 +56,7 @@ void logm(int lvl, const char *fmt, ...)
     localtime_r(&t, &tmv);
     char ts[32];
     strftime(ts, sizeof ts, "%m-%d %H:%M:%S", &tmv);
-    fprintf(g_log, "%s %s aetuner: ", ts, tag[lvl < 0 ? 0 : (lvl > 3 ? 3 : lvl)]);
+    fprintf(g_log, "%s %s " AE_LOG_NAME ": ", ts, tag[lvl < 0 ? 0 : (lvl > 3 ? 3 : lvl)]);
     va_list ap;
     va_start(ap, fmt);
     vfprintf(g_log, fmt, ap);

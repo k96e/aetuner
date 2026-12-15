@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""qemu-arm integration tests for aetuner / aetuner-mock / aeprobe (handoff 6.2).
+"""qemu-arm integration tests for aetuner / aetuner-mock / aeprobe / aegrab (handoff 6.2).
 
 python3 -I tests/qemu_integration.py --rootfs <qemu root with lib/ app/> --bin bin
 python3 -I tests/qemu_integration.py --native --bin build/host/bin   (host-built aetuner-mock, no qemu;
@@ -626,6 +626,27 @@ else:
   check(rc == 0 and "HCG: on, 0x3009 = 0x12" in out, "aetuner --backend mock: HCG uses the emulated register")
   rc, out = run([os.path.join(BIN, "aetuner"), "--version"])
   check(rc == 0 and "mpi vreg mock" in out, "aetuner --version lists backends")
+
+  print("== 5b. aegrab: loads with the device libmpi, argument checks, no device -> exit 2, nothing written")
+  G = os.path.join(BIN, "aegrab")
+  gst = os.path.join(W, "aegrab.state")
+  rc, out = run([G, "--version"])
+  check(rc == 0 and out.startswith("aegrab "), "aegrab --version (libmpi + audio libs resolved by ld-uClibc)")
+  rc, out = run([G, "--help"])
+  check(rc == 0 and "raw|yuv" in out and "--restore" in out, "aegrab --help")
+  for bad in ([], ["raw"], ["-o", "x"], ["yuv", "-o", "x", "--vpss", "0:12"], ["raw", "-o", "x", "--skip", "-1"],
+              ["raw", "-o", "x", "--timeout-ms", "5"], ["jpg", "-o", "x"]):
+      rc, out = run([G] + bad)
+      check(rc == 2, "aegrab %s -> usage, exit 2" % " ".join(bad))
+  t0 = time.time()
+  outf = os.path.join(W, "f.raw")
+  rc, out = run([G, "raw", "-o", outf, "--state", gst], timeout=30)
+  check(rc == 2 and "/dev/vi not accessible" in out and time.time() - t0 < 10, "aegrab raw without /dev/vi -> exit 2 quickly")
+  check(not os.path.exists(gst) and not os.path.exists(outf), "aegrab raw failed before any change: no state file, no output")
+  rc, out = run([G, "yuv", "-o", outf], timeout=30)
+  check(rc == 2 and "/dev/vpss not accessible" in out, "aegrab yuv without /dev/vpss -> exit 2")
+  rc, out = run([G, "--restore", "--state", gst], timeout=30)
+  check(rc == 2, "aegrab --restore without /dev/vi -> exit 2")
 
 print("\nintegration: %d passed, %d failed  (work dir %s)" % (PASS, FAIL, W))
 sys.exit(1 if FAIL else 0)
