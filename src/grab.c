@@ -269,13 +269,27 @@ int grab_raw(const grab_ops_t *o, const grab_opts_t *opt, grab_img_t *img, char 
     want.dump_sel = GRAB_DUMP_SEL_PORT;
     uint64_t t0 = 0;
     if ((r = o->vi_set_dump_attr(GRAB_VI_DEV, &want))) { snprintf(err, n, "HI_MPI_VI_SetDevDumpAttr: %#x", (unsigned)r); rc = GRAB_E_MPI; goto out; }
-    if ((r = o->vi_set_depth(GRAB_VI_RAW_CHN, 1))) { snprintf(err, n, "HI_MPI_VI_SetFrameDepth(%d, 1): %#x", GRAB_VI_RAW_CHN, (unsigned)r); rc = GRAB_E_MPI; goto out; }
     if ((r = o->cur_pts(&t0))) { snprintf(err, n, "HI_MPI_SYS_GetCurPts: %#x", (unsigned)r); rc = GRAB_E_MPI; goto out; }
     enabled = 1;
     if ((r = o->vi_enable_dump(GRAB_VI_DEV))) { snprintf(err, n, "HI_MPI_VI_EnableBayerDump: %#x", (unsigned)r); rc = GRAB_E_MPI; goto out; }
+    /* 1.0.1: the raw channel depth is set AFTER EnableBayerDump (order of the SDK's vi_bayerdump;
+     * 1.0.0 set it before and got no frame on the device - enabling may reset the raw channel) */
+    if ((r = o->vi_set_depth(GRAB_VI_RAW_CHN, 1))) { snprintf(err, n, "HI_MPI_VI_SetFrameDepth(%d, 1): %#x", GRAB_VI_RAW_CHN, (unsigned)r); rc = GRAB_E_MPI; goto out; }
+    {
+        grab_dump_attr_t now_a;
+        uint32_t now_d = 0;
+        int ra = o->vi_get_dump_attr(GRAB_VI_DEV, &now_a), rd = o->vi_get_depth(GRAB_VI_RAW_CHN, &now_d);
+        if (!ra && !rd)
+            LOGI("dump on: attr type %u pixfmt %u crop %u sel %u; raw channel %d depth %u", now_a.dump_type, now_a.pixfmt,
+                 now_a.crop_en, now_a.dump_sel, GRAB_VI_RAW_CHN, now_d);
+        else LOGW("read back after EnableBayerDump: GetDevDumpAttr %#x, GetFrameDepth %#x", (unsigned)ra, (unsigned)rd);
+    }
 
     src_t s = { o, opt, vi_get, vi_rel };
-    if ((rc = next_frame(&s, &fr, t0, now_ms() + deadline_of(opt), &img->skipped, err, n))) goto out;
+    if ((rc = next_frame(&s, &fr, t0, now_ms() + deadline_of(opt), &img->skipped, err, n))) {
+        if (rc == GRAB_E_TIMEOUT && o->diag) o->diag("raw: no frame while the dump is on");   /* before restoring */
+        goto out;
+    }
     held = 1;
     const grab_frame_lead_t *f = &fr.f;
     img->width = f->width; img->height = f->height; img->stride0 = f->stride[0]; img->pixfmt = f->pixfmt;

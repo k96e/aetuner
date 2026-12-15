@@ -54,9 +54,25 @@ static volatile sig_atomic_t g_stop;
 static void on_sig(int s) { (void)s; g_stop = 1; }
 static int m_stop(void) { return g_stop != 0; }
 
+/* raw timeout: show what the VI driver and the VB pools say while the dump is still on */
+static void m_diag(const char *why)
+{
+    static const char *const files[] = { "/proc/umap/vi", "/proc/umap/vb" };
+    fprintf(stderr, "aegrab: --- diagnostics (%s) ---\n", why);
+    for (unsigned i = 0; i < sizeof files / sizeof files[0]; i++) {
+        FILE *f = fopen(files[i], "r");
+        char line[512];
+        fprintf(stderr, "aegrab: === %s\n", files[i]);
+        if (!f) { fprintf(stderr, "aegrab: (cannot open: %s)\n", strerror(errno)); continue; }
+        while (fgets(line, sizeof line, f)) fputs(line, stderr);
+        fclose(f);
+    }
+    fprintf(stderr, "aegrab: --- end of diagnostics ---\n");
+}
+
 static const grab_ops_t mpi_ops = {
     m_get_dump, m_set_dump, m_vi_get_depth, m_vi_set_depth, m_en, m_dis, m_vi_get, m_vi_rel,
-    m_vp_depth, m_vp_get, m_vp_rel, m_pts, m_mmap, m_munmap, m_stop
+    m_vp_depth, m_vp_get, m_vp_rel, m_pts, m_mmap, m_munmap, m_stop, m_diag
 };
 
 #define STATE_DEFAULT "/mnt/ram/aegrab.state"

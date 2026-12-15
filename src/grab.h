@@ -18,7 +18,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GRAB_VERSION "1.0.0"
+#define GRAB_VERSION "1.0.1"
 
 /* ---- device ABI (libmpi of Hi3519V101 V1.0.4.0, see GRAB.md section 4) ---- */
 #define GRAB_VI_DEV          0
@@ -77,6 +77,7 @@ typedef struct {
     void *(*mmap)(uint32_t phy, uint32_t len);       /* HI_MPI_SYS_Mmap (uncached /dev/mem) */
     void  (*munmap)(void *p, uint32_t len);
     int   (*stop_requested)(void);                   /* SIGINT/SIGTERM seen */
+    void  (*diag)(const char *why);                  /* optional: print device state (raw timeout, dump still on) */
 } grab_ops_t;
 
 enum { GRAB_RAW = 0, GRAB_YUV = 1 };

@@ -1,6 +1,13 @@
 # aegrab：单帧抓取（raw / yuv）
 
-`aegrab` 是与 aetuner 分开的小工具（`bin/aegrab`，约 17 KB）。它从 robcat 正在运行的视频通路里取**一帧**，写成文件后退出。它不读写曝光，与 aetuner 互不依赖；两者同时运行没有问题。
+`aegrab` 是与 aetuner 分开的小工具（`bin/aegrab`，约 21 KB）。它从 robcat 正在运行的视频通路里取**一帧**，写成文件后退出。它不读写曝光，与 aetuner 互不依赖；两者同时运行没有问题。
+
+## 0. 版本记录
+
+| 版本 | 设备实测 | 改动 |
+|---|---|---|
+| 1.0.0 | **yuv 成功**：`OK yuv 1920x1080 nv21 ... wait_ms=89 skipped=8`，丢掉的正好是通道 3 队列里的 8 帧旧帧。说明帧结构体按 184 字节处理、pts 过滤、内存映射都没问题。**raw 失败**：dump 属性设置和 `EnableBayerDump` 都返回成功，但 15 s 内 raw 通道 18 每次都返回 `0xa010800e`（`HI_ERR_VI_BUF_EMPTY`），一帧也没有 | — |
+| 1.0.1 | 待测 | raw 通道的帧深度改为在 `EnableBayerDump` **之后**设置（按 SDK 工具的顺序；怀疑打开 dump 会把 raw 通道复位、帧深度清零）。打开后回读 dump 属性和帧深度并打印。raw 超时时，在恢复之前把 `/proc/umap/vi` 和 `/proc/umap/vb` 打到 stderr，用来区分“没有缓冲块”（看 `VbFail`、VIU 占用块数）和“根本没出帧” |
 
 做成独立程序的原因：写 U 盘可能卡住几秒，帧结构体的 ABI 也有风险（第 4 节）。放在 aetuner 里，这两种情况都会拖住或打断曝光接管。
 
@@ -72,7 +79,7 @@ ffmpeg -f rawvideo -pix_fmt bayer_rggb16le -s 1920x1080 -i f.raw -vf "lutrgb=r=v
 
 | | raw | yuv |
 |---|---|---|
-| 改动 | 临时改 VI dev 0 的 dump 属性（RAW，12bpp，不裁剪，取自 VI 端口），把 raw 通道 18 的帧深度设为 1，打开 Bayer dump。抓完后关闭 dump，帧深度和 dump 属性改回原值 | 不改任何配置 |
+| 改动 | 临时改 VI dev 0 的 dump 属性（RAW，12bpp，不裁剪，取自 VI 端口），打开 Bayer dump，再把 raw 通道 18 的帧深度设为 1。抓完后关闭 dump，帧深度和 dump 属性改回原值 | 不改任何配置 |
 | 缓冲块 | 打开 dump 期间，从公共池 0 借 1 块（12bpp 紧凑格式 3,110,400 字节，池 0 的块是 3,159,552 字节）。性能检查时池 0 最少仍有 17 块空闲。16bpp 的 dump 放不进任何公共块，所以固定用 12bpp | 不额外占块。取帧时占着 VPSS 队列里的 1 块，复制完立即归还 |
 | 内存带宽 | 打开期间，每帧多写约 3 MB | 无 |
 | 对视频 | 视频照常编码，不中断 | 无影响。但如果 robcat 或 face_server 也从这个通道取帧（例如人脸检测），aegrab 取走的帧它就拿不到了，丢的帧数等于第 3 节中 `skipped` 加 1 |
@@ -139,6 +146,6 @@ cat /proc/umap/vb /proc/umap/vi /proc/umap/vpss /proc/umap/venc > /mnt/ram/after
 
 ## 7. 测试
 
-- `make test` / `make native-test`：单元测试用模拟的 MPI 覆盖 raw 和 yuv 的完整流程。包括：恢复后 VI 状态与原来完全一致；每一帧都被释放；旧帧被丢弃；GetFrame 出错、像素格式不对、保护区被写、超时、被信号打断时都能恢复；恢复失败时保留状态文件，之后可以恢复；kill -9 后下次运行先恢复；不完整的状态文件；12 bit 解包；NV21 去除行填充；yuv 拒绝帧深度为 0 的通道。
+- `make test` / `make native-test`：单元测试用模拟的 MPI 覆盖 raw 和 yuv 的完整流程（模拟的 MPI 在打开 dump 时会把 raw 通道帧深度清零，所以按 1.0.0 的顺序会取不到帧）。包括：恢复后 VI 状态与原来完全一致；每一帧都被释放；旧帧被丢弃；GetFrame 出错、像素格式不对、保护区被写、超时、被信号打断时都能恢复；恢复失败时保留状态文件，之后可以恢复；kill -9 后下次运行先恢复；不完整的状态文件；12 bit 解包；NV21 去除行填充；yuv 拒绝帧深度为 0 的通道。
 - qemu 集成测试（第 5b 节）：aegrab 能在 qemu 里用设备的 ld-uClibc 和 libmpi 正常加载，参数检查正确，没有设备节点时以退出码 2 退出，不留状态文件和输出文件。
 - 真实取帧只能在设备上验证（第 6 节）。

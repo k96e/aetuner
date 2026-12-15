@@ -14,9 +14,9 @@ aetuner 是一个常驻进程。它通过设备上的海思 MPI 库，从 robcat
 
 **交付内容**：`bin/` 下 4 个 ARM uClibc 二进制（含单帧抓取工具 `aegrab`）、现场测试包 `onsite/`、离线 ABI 校验 `ABI_CHECK.md`、robcat 分析 `ROBCAT_ANALYSIS.md`、源码、测试和工具链脚本。
 
-## 0e. 单帧抓取工具 aegrab（独立程序，1.0.0）
+## 0e. 单帧抓取工具 aegrab（独立程序，1.0.1）
 
-`bin/aegrab` 从 robcat 正在运行的视频通路里取一帧写成文件，与 aetuner 分开运行，不碰曝光。详细说明见 [GRAB.md](GRAB.md)。
+`bin/aegrab` 从 robcat 正在运行的视频通路里取一帧写成文件，与 aetuner 分开运行，不碰曝光。详细说明见 [GRAB.md](GRAB.md)。1.0.0 上机：yuv 成功，raw 取不到帧；1.0.1 调整了 dump 的调用顺序并在超时时输出诊断（GRAB.md 第 0 节）。
 
 | 命令 | 取什么 | 输出 |
 |---|---|---|

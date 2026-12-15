@@ -636,7 +636,7 @@ static struct {
     grab_dump_attr_t attr;
     uint32_t depth, vdepth;
     int enabled, gets, rels, old_frames, fail_get, bad_pixfmt, overflow, fail_restore_depth, empty, stop_after;
-    int set_attr_calls, saw_raw_attr, saw_depth1;
+    int set_attr_calls, saw_raw_attr, saw_depth1, diags;
     uint64_t now;
     unsigned char raw[MH][100], y[MH][80], c[MH / 2][80];
 } M;
@@ -657,7 +657,7 @@ static int mk_vi_set_depth(int chn, uint32_t d)
     M.depth = d;
     return 0;
 }
-static int mk_en(int dev) { M.enabled = 1; return 0; }
+static int mk_en(int dev) { M.enabled = 1; M.depth = 0; return 0; }   /* hypothesis of the 1.0.0 field failure */
 static int mk_dis(int dev) { if (!M.enabled) return (int)0xa0108009u; M.enabled = 0; return 0; }
 static int mk_pts(uint64_t *p) { *p = M.now; return 0; }
 static void mk_fill(grab_frame_t *f, int yuv)
@@ -678,7 +678,7 @@ static int mk_any_get(void *fr, int yuv)
     if (M.stop_after && M.gets >= M.stop_after) return (int)0xa010800eu;
     if (M.empty) return yuv ? (int)0xa007800eu : (int)0xa010800eu;
     if (M.fail_get) return (int)0xa0108010u;
-    if (!yuv && !M.enabled) return (int)0xa010800eu;
+    if (!yuv && (!M.enabled || M.depth == 0)) return (int)0xa010800eu;
     M.gets++;
     mk_fill(fr, yuv);
     return 0;
@@ -697,9 +697,10 @@ static void *mk_mmap(uint32_t phy, uint32_t len)
 }
 static void mk_munmap(void *p, uint32_t len) { }
 static int mk_stop(void) { return M.stop_after && M.gets >= M.stop_after; }
+static void mk_diag(const char *why) { if (M.enabled) M.diags++; }
 static const grab_ops_t mk_ops = {
     mk_get_dump, mk_set_dump, mk_vi_get_depth, mk_vi_set_depth, mk_en, mk_dis, mk_vi_get, mk_vi_rel,
-    mk_vp_depth, mk_vp_get, mk_vp_rel, mk_pts, mk_mmap, mk_munmap, mk_stop
+    mk_vp_depth, mk_vp_get, mk_vp_rel, mk_pts, mk_mmap, mk_munmap, mk_stop, mk_diag
 };
 static const grab_dump_attr_t mk_orig = { 0, 16, 0, 0, 0, 0, 0, 0 };   /* robcat's (made-up) dump attribute */
 
@@ -798,6 +799,7 @@ static void test_grab(void)
     long long t = now_ms();
     r = grab_raw(&mk_ops, &o, &img, err, sizeof err);
     T(r == GRAB_E_TIMEOUT && now_ms() - t < 1500 && mk_vi_clean(), "raw: timeout after ~300 ms, restored (%s)", err);
+    T(M.diags == 1, "raw timeout: diagnostics printed once, while the dump was still on");
     o.timeout_ms = 2000;
 
     /* raw: signal while waiting */
