@@ -317,3 +317,20 @@ mpi 后端走 MPI 本身；vreg 后端按上表写，先写数值、再写各分
 1. 启动后看日志：每个用到的模块都应有 `ISP module <名字>: HI_MPI_ISP_Get...Attr ok (<大小> bytes, guard intact)`；
 2. `aetuner --http GET /api/isp`：检查数值是否合理（例如 NR `au8Thresh` 是递增的 16 个数、DP 的阈值都 ≤ 0xFFF、`u16BrightCount` 与标定的热像素数量相当）；
 3. 换了固件版本时，对新的 `libisp.so` 重复 11.2 的反汇编核对（`arm-linux-gnueabi-objdump -d --no-show-raw-insn`，起止地址取自 `readelf --dyn-syms`），看存储指令的偏移是否等于 `src/isp_abi_expect.h`。不一致时把结构体和这份表改成新库的布局再编译。
+
+## 12. 1.6.0 新增：VPSS 组属性（3DNR 开关）
+
+3DNR 开关只读写一个结构体 `VPSS_GRP_ATTR_S`（96 字节），走 `/dev/vpss` 的 ioctl，不调用 libmpi 的 VPSS 函数。来源和核对：
+
+| 项目 | 依据 |
+|---|---|
+| 访问路径 | 设备 libmpi.so（md5 `d2de8ab145de5cf023ba480179d5e41c`）的 `HI_MPI_VPSS_GetGrpAttr`（0x35d90）/ `SetGrpAttr`（0x35f20）：按组号取 fd，没有就 `open("/dev/vpss", O_RDONLY)` 并 `ioctl(0x4004502a, &(grp << 16))` 绑定，然后一次 ioctl，返回值就是驱动的 `HI_ERR_*`。没有 Init，也不需要 `HI_MPI_SYS_Init`（`re/evidence/libmpi_vpss_grpattr.txt`） |
+| 大小 | ioctl 编码：Get `0x80605001`、Set `0x40605000`，都是 96 字节。HIVIEW V1.0.5.0 头文件的 `sizeof(VPSS_GRP_ATTR_S)` 也是 96；同一文件里 NRS / NRX / SnapNRS / NRSAutoInfo / GrpQuery / GrpParam 的大小（48 / 204 / 36 / 36 / 16 / 32）也和设备库的 ioctl 编码全部一致，说明 VPSS 头文件与设备的 V1.0.4.0 相同 |
+| 偏移 | 头文件：`bNrEn` 在字节 20（字 5），NR 属性在字 6..9。`tests/abi_sdkcheck.c` 断言 `sizeof`、13 个字段偏移和 2 个 ioctl 大小（`make abicheck`）；把 `VGA_NR` 故意改成 6 会编译失败 |
+| 现场 | 2026-12-15 设备上 GetGrpAttr 的 96 字节与头文件逐字吻合：1920、1080、23（SP420）、0、0、**1**、0、2、0、0、0、1（nodie）、0……（`re/evidence/vpss_device_2026-12-15.txt`） |
+
+运行时保护（`src/vpss.c`、`src/aetuner.c`）：
+
+1. **越界**：ioctl 的缓冲区后面有 256 字节保护区，被改动就报错，不使用读到的数据；
+2. **取值**：每次读都要通过 `vpss_attr_plausible()`（宽高 64..8192、像素格式 ≤ 64、5 个布尔值只能 0/1、视频类型、参考帧 1..4、参考源和输出模式在枚举范围内、去隔行模式 ≤ 3），不通过就停用开关，一个字节也不写；
+3. **写入**：只改字 5，其余 23 个字原样写回；写后再读，24 个字必须与写入的完全相同，否则报错，连续 3 次停用。

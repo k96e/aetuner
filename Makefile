@@ -30,7 +30,7 @@ MPILIBS  = -L$(CURDIR)/toolchain/sysroot/linkabs -Wl,--no-as-needed -l_hiae -lis
 GRABLIBS = -L$(CURDIR)/toolchain/sysroot/linkabs -Wl,--no-as-needed -lmpi -lVoiceEngine -lupvqe -ldnvqe -lm -lpthread -ldl
 
 COMMON   = src/util.c src/config.c src/ae_logic.c src/isp_proc.c src/isp_mod.c
-TUNER    = src/aetuner.c src/http.c src/backends.c src/be_mock.c src/sns.c src/ircut.c $(COMMON)
+TUNER    = src/aetuner.c src/http.c src/backends.c src/be_mock.c src/sns.c src/ircut.c src/vpss.c $(COMMON)
 GRAB     = src/aegrab.c src/grab.c src/util.c
 HDRS     = $(wildcard src/*.h)
 
@@ -51,8 +51,8 @@ build/aetuner-mock: $(TUNER) $(HDRS) | build
 build/aegrab: $(GRAB) $(HDRS) | build
 	$(CC) $(CFLAGS) -DAE_LOG_NAME='"aegrab"' -o $@ $(GRAB) $(LDFLAGS) $(GRABLIBS)
 
-build/ae_unittest: tests/unittest.c $(COMMON) src/grab.c $(HDRS) | build
-	$(CC) $(CFLAGS) -DAE_NO_MPI -DAE_NO_VREG -o $@ tests/unittest.c $(COMMON) src/grab.c $(LDFLAGS)
+build/ae_unittest: tests/unittest.c src/vpss.c src/grab.c $(COMMON) $(HDRS) | build
+	$(CC) $(CFLAGS) -DAE_NO_MPI -DAE_NO_VREG -o $@ tests/unittest.c src/vpss.c src/grab.c $(COMMON) $(LDFLAGS)
 
 bin: build/aetuner build/aeprobe build/aetuner-mock build/aegrab
 	mkdir -p bin
@@ -76,7 +76,7 @@ HOSTCFLAGS  = -O2 -std=gnu99 -Wall -Wextra -Wno-unused-parameter -Wno-missing-fi
               -fno-strict-aliasing -fno-short-enums -Isrc -DAE_NO_MPI -DAE_NO_VREG
 native-test: webui-check
 	mkdir -p build/host/bin
-	$(HOSTCC) $(HOSTCFLAGS) -o build/host/ae_unittest tests/unittest.c $(COMMON) src/grab.c
+	$(HOSTCC) $(HOSTCFLAGS) -o build/host/ae_unittest tests/unittest.c src/vpss.c src/grab.c $(COMMON)
 	$(HOSTCC) $(HOSTCFLAGS) -o build/host/bin/aetuner-mock $(TUNER)
 	build/host/ae_unittest tests/proc_umap_isp.txt
 	python3 -I tests/qemu_integration.py --native --bin build/host/bin

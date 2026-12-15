@@ -835,6 +835,7 @@ int ae_state_save(const char *path, const ae_snapshot_t *bl, const ae_history_t 
     }
     if (h->hcg_on) sb_puts(&b, "sns.hcg_on=1\n");
     if (h->ircut_night) sb_puts(&b, "gpio.ircut_night=1\n");
+    if (h->nr3d_off) sb_puts(&b, "vpss.nr3d_off=1\n");
     int r = b.oom ? -1 : write_file_atomic(path, b.p, b.len);
     sb_free(&b);
     return r;
@@ -855,6 +856,7 @@ int ae_state_load(const char *path, ae_snapshot_t *bl, ae_history_t *h, char *er
         else if (!strncmp(l, "taken_at=", 9)) bl->taken_at = atol(l + 9);
         else if (!strncmp(l, "sns.hcg_on=", 11)) h->hcg_on = atoi(l + 11) == 1;
         else if (!strncmp(l, "gpio.ircut_night=", 17)) h->ircut_night = atoi(l + 17) == 1;
+        else if (!strncmp(l, "vpss.nr3d_off=", 14)) h->nr3d_off = atoi(l + 14) == 1;
         else if (!strncmp(l, "isp.bl.", 7) || !strncmp(l, "isp.hist.", 9)) {
             int bl_line = l[4] == 'b';
             char *eq = strchr(l, '=');
