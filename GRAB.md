@@ -8,7 +8,8 @@
 |---|---|---|
 | 1.0.0 | **yuv 成功**：`OK yuv 1920x1080 nv21 ... wait_ms=89 skipped=8`，丢掉的正好是通道 3 队列里的 8 帧旧帧。说明帧结构体按 184 字节处理、pts 过滤、内存映射都没问题。**raw 失败**：dump 属性设置和 `EnableBayerDump` 都返回成功，但 15 s 内 raw 通道 18 每次都返回 `0xa010800e`（`HI_ERR_VI_BUF_EMPTY`），一帧也没有 | — |
 | 1.0.1 | yuv 的颜色按 NV21 解释正常（待用户确认实物颜色）。**raw 仍失败**，但诊断给出了关键信息：打开 dump 后回读属性已生效（pixfmt 14），通道 18 的帧深度是 1；`/proc/umap/vb` 池 0 里 **VIU 占 4 块**（平时固定 2 块），`MinFree` 从 17 降到 15。说明硬件 dump 在工作、缓冲块也够，只是帧没有进通道 18 的队列 | raw 通道的帧深度改为在 `EnableBayerDump` **之后**设置（按 SDK 工具的顺序；怀疑打开 dump 会把 raw 通道复位、帧深度清零）。打开后回读 dump 属性和帧深度并打印。raw 超时时，在恢复之前把 `/proc/umap/vi` 和 `/proc/umap/vb` 打到 stderr，用来区分“没有缓冲块”（看 `VbFail`、VIU 占用块数）和“根本没出帧” |
-| 1.0.2 | 待测 | 新增 `--raw-chn N`（18～22，默认 18）：从哪个 VI 通道取 dump 帧。SDK 头文件注释说 dev 0 有 3 个 raw 通道（18、19、20），18 是 `VIU_GET_RAW_CHN` 宏算的，V1.0.4.0 可能不同。打开 dump 后打印 18～22 各通道的帧深度。状态文件多记一项 `chn=`（旧文件没有这一项时按 18 处理） |
+| 1.0.2 | yuv 颜色经实物确认为 NV21（蓝色窗帘）。**raw 在通道 19 成功**：`--raw-chn 19` 输出 `OK raw 1920x1080 ... wait_ms=384 skipped=1`；18 和 20 仍然超时。打开 dump 后通道 18～22 的帧深度只有被设置的那个为 1，没有别的通道被驱动改动。图像检查：值在 98～4095 之间，Gr 和 Gb 两个绿色平面均值几乎相同（782.4 / 783.1，中位数都是 598），说明 RGGB 排列和 12 bit 拼包顺序都对；最暗处 R/B 约 230、G 约 248，即黑电平约 240；去马赛克后画面正常，没有错位或条纹 | 新增 `--raw-chn N`（18～22，默认 18）：从哪个 VI 通道取 dump 帧。SDK 头文件注释说 dev 0 有 3 个 raw 通道（18、19、20），18 是 `VIU_GET_RAW_CHN` 宏算的，V1.0.4.0 可能不同。打开 dump 后打印 18～22 各通道的帧深度。状态文件多记一项 `chn=`（旧文件没有这一项时按 18 处理） |
+| 1.0.3 | — | `--raw-chn` 默认值改为 19。旧版本留下的状态文件没有 `chn=`，仍按 18 恢复（那几版只用过 18） |
 
 做成独立程序的原因：写 U 盘可能卡住几秒，帧结构体的 ABI 也有风险（第 4 节）。放在 aetuner 里，这两种情况都会拖住或打断曝光接管。
 
@@ -27,7 +28,7 @@ aegrab --restore
 | `-o FILE` | 输出文件。先写 `FILE.tmp`，fsync 后再改名，拔盘或断电不会留下半个文件 |
 | `--skip N` | 再多丢 N 帧新帧，取之后的那一帧。默认 raw 为 1，yuv 为 0（见第 3 节） |
 | `--timeout-ms MS` | 整次抓取的超时，默认 15000。慢快门下一帧最长约 2 s |
-| `--raw-chn N` | raw 从哪个 VI 通道取帧，18～22，默认 18（见第 0 节 1.0.2） |
+| `--raw-chn N` | raw 从哪个 VI 通道取帧，18～22，默认 19（设备实测，见第 0 节）。一般不需要改 |
 | `--vpss G:C` | yuv 用的 VPSS 组号和通道号，默认 `0:3`。该通道必须已有用户队列（`/proc/umap/vpss` 里 Depth > 0），aegrab 不改 robcat 的通道配置 |
 | `--state FILE` | raw 用的状态文件，默认 `/mnt/ram/aegrab.state`（tmpfs）。`/tmp` 只有 1 MB，不要放在那里 |
 | `--restore` | 只做恢复：撤销被 kill -9 的 raw 抓取留下的 VI dump 状态 |
@@ -50,8 +51,8 @@ OK raw 1920x1080 uint16le-12bit pts=123456789 wait_ms=180 skipped=1 bytes=414720
 
 | 类型 | 格式 | 1080p 大小 |
 |---|---|---|
-| raw | 每像素一个 uint16（小端），值为 0～4095（12 bit），按行排列，没有行填充，没有文件头。Bayer 排列以 `/proc/umap/isp` 的 `Bayer` 为准（本机为 RGGB）。**没有减黑电平** | 1920×1080×2 = 4,147,200 字节 |
-| yuv | NV21：先是 Y 平面（宽×高），再是 V/U 交错的色度平面（宽×高/2）。没有行填充，没有文件头 | 1920×1080×1.5 = 3,110,400 字节 |
+| raw | 每像素一个 uint16（小端），值为 0～4095（12 bit），按行排列，没有行填充，没有文件头。Bayer 排列为 RGGB（与 `/proc/umap/isp` 的 `Bayer` 一致，已用实拍数据核对）。**没有减黑电平**，实测黑电平约 240 | 1920×1080×2 = 4,147,200 字节 |
+| yuv | NV21：先是 Y 平面（宽×高），再是 V/U 交错的色度平面（宽×高/2）。没有行填充，没有文件头。已用实拍颜色核对 | 1920×1080×1.5 = 3,110,400 字节 |
 
 在电脑上查看：
 
@@ -65,7 +66,7 @@ ffmpeg -f rawvideo -pix_fmt bayer_rggb16le -s 1920x1080 -i f.raw -vf "lutrgb=r=v
 
 第二条把 12 bit 值放大 16 倍再去马赛克，只用于快速预览，没有白平衡和黑电平校正。分析用 numpy 直接读：`np.fromfile("f.raw", "<u2").reshape(1080, 1920)`。
 
-如果 yuv 预览的颜色红蓝对调，把 `nv21` 换成 `nv12`。海思的 SP420 按惯例是 VU 顺序（NV21），但这台设备还没实际核对过。
+两种格式都已在设备上用实拍数据核对过（第 0 节 1.0.2）。
 
 ## 3. 拿到的是哪一帧
 
@@ -81,7 +82,7 @@ ffmpeg -f rawvideo -pix_fmt bayer_rggb16le -s 1920x1080 -i f.raw -vf "lutrgb=r=v
 
 | | raw | yuv |
 |---|---|---|
-| 改动 | 临时改 VI dev 0 的 dump 属性（RAW，12bpp，不裁剪，取自 VI 端口），打开 Bayer dump，再把 raw 通道 18 的帧深度设为 1。抓完后关闭 dump，帧深度和 dump 属性改回原值 | 不改任何配置 |
+| 改动 | 临时改 VI dev 0 的 dump 属性（RAW，12bpp，不裁剪，取自 VI 端口），打开 Bayer dump，再把 raw 通道 19 的帧深度设为 1。抓完后关闭 dump，帧深度和 dump 属性改回原值 | 不改任何配置 |
 | 缓冲块 | 打开 dump 期间，从公共池 0 借 1 块（12bpp 紧凑格式 3,110,400 字节，池 0 的块是 3,159,552 字节）。性能检查时池 0 最少仍有 17 块空闲。16bpp 的 dump 放不进任何公共块，所以固定用 12bpp | 不额外占块。取帧时占着 VPSS 队列里的 1 块，复制完立即归还 |
 | 内存带宽 | 打开期间，每帧多写约 3 MB | 无 |
 | 对视频 | 视频照常编码，不中断 | 无影响。但如果 robcat 或 face_server 也从这个通道取帧（例如人脸检测），aegrab 取走的帧它就拿不到了，丢的帧数等于第 3 节中 `skipped` 加 1 |
@@ -102,7 +103,7 @@ aegrab 只调用 14 个 libmpi 函数：VI 的 Get/SetDevDumpAttr、Enable/Disab
 |---|---|---|
 | `VI_DUMP_ATTR_S` | 32 字节（ioctl `0x4020492f` / `0x80204930`） | 与 HIVIEW 头文件一致 |
 | `VIDEO_FRAME_INFO_S` | **184 字节**（`VI_ReleaseFrame` 的 ioctl `0x40b84915`、`VPSS_ReleaseChnFrame` 的 `0x40b8501f`；`VI_GetFrame` 的 `0xc0c04914` = 184 + 超时参数，内部按 0xb8 字节 memcpy） | HIVIEW（V1.0.5.0）头文件是 192 字节，**不能直接用**。差的 8 字节应当在结构体末尾的 `VIDEO_SUPPLEMENT_S` 里（推测是 V1.0.5.0 新增的 DNG 地址字段），所以 `u32PoolId` 的位置与头文件不同。aegrab 只读前 116 字节（宽、高、像素格式、压缩方式、物理地址、步长、pts），整个结构体原样交还给 Release* |
-| raw 通道 | 18（`--raw-chn` 可改） | `VIU_GET_RAW_CHN(0)` = `VIU_MAX_CHN_NUM`（2 + 16）+ 0。`VI_GetFrame` / `VI_SetFrameDepth` 接受的通道号上限是 22（`cmp r0, #0x16`） |
+| raw 通道 | **19**（`--raw-chn` 可改） | 设备实测：dump 帧进的是通道 19，18 和 20 一直为空。V1.0.5.0 头文件的 `VIU_GET_RAW_CHN(0)` 算出的是 18（`VIU_MAX_CHN_NUM` 2 + 16，再加 0），和这个固件不一致。`VI_GetFrame` / `VI_SetFrameDepth` 接受的通道号上限是 22（`cmp r0, #0x16`） |
 | VPSS 参数范围 | 组 ≤ 127，通道 ≤ 11 | `cmp r0, #0x7f`、`cmp r1, #0xb` |
 | 像素格式枚举 | Bayer 12bpp = 14，SP420 = 23 | 取自 HIVIEW 头文件。V1.0.4.0 的枚举值没有在库里直接验证过；运行时检查返回帧的格式，不符就停止（见下） |
 | `HI_MPI_SYS_Mmap` / `Munmap` | 自己按页对齐，以 `O_RDWR\|O_DSYNC` 打开 `/dev/mem` 映射（不经缓存） | 与 aetuner 的 vreg 路径相同（ABI_CHECK §3） |
@@ -138,7 +139,7 @@ cat /proc/umap/vb /proc/umap/vi /proc/umap/vpss /proc/umap/venc > /mnt/ram/befor
 cat /proc/umap/vb /proc/umap/vi /proc/umap/vpss /proc/umap/venc > /mnt/ram/after.txt
 ```
 
-要核对的项目：
+要核对的项目（1、3 已在 1.0.2 实测通过，见第 0 节）：
 
 1. 两次抓取都输出 `OK`，尺寸为 1920x1080。如果 raw 报 “not a 12 bit Bayer frame (want pixfmt 14)”，说明 V1.0.4.0 的枚举值和头文件不同，把 stderr 的整行发回来即可，VI 状态已经恢复。
 2. 对比 `before.txt` 和 `after.txt`：VI 的 `VbFail` 没有增加，VENC 没有丢帧，VB 池 0 的 `MinFree` 不低于 16。抓取期间看着实时画面，确认没有卡顿。

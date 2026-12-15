@@ -71,7 +71,7 @@ sh tests/onsite_flow.sh . devroot 1
 | 1.3.0 编译 | 无警告。md5：aetuner `598d44951ea0645edcafb90ad48dba4d`、aeprobe `edec4b6e70f82b5e28516bc761d1d019`、aetuner-mock `af0f419e9ae58394c3817a0f7d0a0eac`（也写在 `MD5SUMS.device` 里） |
 | 1.4.0 编译 | 无警告，重复编译结果逐字节相同。同一环境先重编 1.3.0 的源码，三个文件与上一行的 md5 逐字节相同。md5：aetuner `27c11a6c1a474bfe91231fd6b5010f4a`、aeprobe `35cd01c953ca2327ac147fb3bf387365`、aetuner-mock `efa5c4f3b746a3fdc56cbddc3a9c5054`（也写在 `MD5SUMS.device` 里） |
 | 1.5.0 编译 | 无警告，重复编译结果逐字节相同。同一环境先重编 1.4.0 的源码，三个文件与上一行的 md5 逐字节相同。md5：aetuner `e614d0ee37b8e22bb0369d4b13f5406d`、aeprobe `2a29b1a8c642622ee8d41351dba2e917`、aetuner-mock `627c157164a4ed7b9623948e512160cf`（也写在 `MD5SUMS.device` 里） |
-| aegrab 1.0.2 编译 | 无警告，`make clean && make` 两次结果逐字节相同（1.0.0 为 `913752d7fbfde71573d30fd0dd5499e0`，1.0.1 为 `6682829a0d5f48f1099753d4a19816c5`）。aetuner、aeprobe、aetuner-mock 与上一行（1.5.0）的 md5 逐字节相同（`util.c` 的日志前缀改为编译期宏，aetuner 的展开结果不变）。md5：aegrab `c82ed64e11e9197e3a4cd303615718ee`（也写在 `MD5SUMS.device` 里） |
+| aegrab 1.0.3 编译 | 无警告，`make clean && make` 两次结果逐字节相同（1.0.0 `913752d7…`，1.0.1 `6682829a…`，1.0.2 `c82ed64e11e9197e3a4cd303615718ee`）。aetuner、aeprobe、aetuner-mock 与上一行（1.5.0）的 md5 逐字节相同（`util.c` 的日志前缀改为编译期宏，aetuner 的展开结果不变）。md5：aegrab `64ac56ae6312013d198431760253c05c`（也写在 `MD5SUMS.device` 里） |
 | `make test` | 单元测试 243/243，qemu 集成测试 213/213（含第 5、5b 节；1.5.0 时为 212/212、199/199，1.4.0 时为 202/202、173/173，1.3.0 时为 159/159，1.2.0 时为 187/187、130/130） |
 | `make abicheck` | 通过：HIVIEW 头文件与设备库反汇编得到的 65 项 AE 偏移、44 项 ISP 偏移全部一致 |
 | `onsite_selftest.sh` / `onsite_flow.sh` | 0 失败 |

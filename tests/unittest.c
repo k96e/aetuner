@@ -649,10 +649,10 @@ static int mk_set_dump(int dev, const grab_dump_attr_t *a)
     M.attr = *a;
     return 0;
 }
-static int mk_vi_get_depth(int chn, uint32_t *d) { if (chn < GRAB_VI_RAW_CHN || chn > GRAB_VI_RAW_CHN_MAX) return (int)0xa0108002u; *d = M.dep[chn]; return 0; }
+static int mk_vi_get_depth(int chn, uint32_t *d) { if (chn < GRAB_VI_RAW_CHN_MIN || chn > GRAB_VI_RAW_CHN_MAX) return (int)0xa0108002u; *d = M.dep[chn]; return 0; }
 static int mk_vi_set_depth(int chn, uint32_t d)
 {
-    if (chn < GRAB_VI_RAW_CHN || chn > GRAB_VI_RAW_CHN_MAX) return (int)0xa0108002u;
+    if (chn < GRAB_VI_RAW_CHN_MIN || chn > GRAB_VI_RAW_CHN_MAX) return (int)0xa0108002u;
     if (d != 1 && M.fail_restore_depth) return (int)0xa0108003u;
     if (d == 1) M.saw_depth1 = 1;
     M.dep[chn] = d;
@@ -684,7 +684,7 @@ static int mk_any_get(void *fr, int yuv, int chn)
     mk_fill(fr, yuv);
     return 0;
 }
-static int mk_vi_get(int chn, void *f, int ms) { return chn >= GRAB_VI_RAW_CHN && chn <= GRAB_VI_RAW_CHN_MAX ? mk_any_get(f, 0, chn) : (int)0xa0108002u; }
+static int mk_vi_get(int chn, void *f, int ms) { return chn >= GRAB_VI_RAW_CHN_MIN && chn <= GRAB_VI_RAW_CHN_MAX ? mk_any_get(f, 0, chn) : (int)0xa0108002u; }
 static int mk_vi_rel(int chn, const void *f) { M.rels++; return 0; }
 static int mk_vp_depth(int g, int c, uint32_t *d) { *d = (g == 0 && c == 3) ? M.vdepth : 0; return 0; }
 static int mk_vp_get(int g, int c, void *f, int ms) { return mk_any_get(f, 1, 0); }
@@ -709,7 +709,7 @@ static void mk_reset(void)
 {
     memset(&M, 0, sizeof M);
     M.attr = mk_orig;
-    M.deliver = GRAB_VI_RAW_CHN;
+    M.deliver = GRAB_VI_RAW_CHN;   /* 19, as on the device */
     M.vdepth = 8;
     M.now = 5000000;
     /* raw: pixel (x,y) = (y * 64 + x) * 7 & 0xfff, packed 12 bit LE */
@@ -753,7 +753,7 @@ static void test_grab(void)
     unlink(st);
     T(grab_state_read(st, &b, &ch, &d, &pid) == 1, "no state file -> 1");
     { const char *old = "aegrab_state=1\npid=5\ndepth=2\nattr=0 1 2 3 4 5 6 7\nend=1\n"; write_file_atomic(st, old, strlen(old)); }
-    T(grab_state_read(st, &b, &ch, &d, &pid) == 0 && ch == GRAB_VI_RAW_CHN && d == 2, "1.0.0/1.0.1 state file (no chn=) -> channel 18");
+    T(grab_state_read(st, &b, &ch, &d, &pid) == 0 && ch == GRAB_VI_RAW_CHN_MIN && d == 2, "1.0.0/1.0.1 state file (no chn=) -> channel 18");
     unlink(st);
 
     /* raw: success */
@@ -770,19 +770,19 @@ static void test_grab(void)
     T(M.gets == M.rels, "raw: every frame released (%d/%d)", M.gets, M.rels);
     grab_img_free(&img);
 
-    /* frames delivered on another raw channel: default 18 times out, --raw-chn 19 works and its depth is restored */
+    /* the device queues the dump frames on channel 19: --raw-chn 18 (1.0.0..1.0.2 default) times out;
+     * frames on another channel are found with --raw-chn and that channel's depth is restored */
     mk_reset();
-    M.deliver = 19;
+    o.raw_chn = 18;
     o.timeout_ms = 300;
     r = grab_raw(&mk_ops, &o, &img, err, sizeof err);
     T(r == GRAB_E_TIMEOUT && mk_vi_clean(), "raw: frames on channel 19, reading 18 -> timeout, restored");
     mk_reset();
-    M.deliver = 19;
-    M.dep[19] = 0;
-    o.raw_chn = 19;
+    M.deliver = 20;
+    o.raw_chn = 20;
     o.timeout_ms = 2000;
     r = grab_raw(&mk_ops, &o, &img, err, sizeof err);
-    T(r == 0 && img.width == MW && mk_vi_clean() && !file_exists(st), "raw --raw-chn 19: ok, channel 19 depth restored (%s)", err);
+    T(r == 0 && img.width == MW && mk_vi_clean() && !file_exists(st), "raw --raw-chn 20: ok, channel 20 depth restored (%s)", err);
     grab_img_free(&img);
     o.raw_chn = 23;
     r = grab_raw(&mk_ops, &o, &img, err, sizeof err);

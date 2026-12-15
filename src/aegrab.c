@@ -1,6 +1,6 @@
 /* aegrab.c - grab ONE frame (raw Bayer or YUV) from robcat's running pipeline and write it to a file.
  *
- *   aegrab raw -o /mnt/usb/f.raw     1920x1080 uint16 LE, 12 bit values, before the ISP
+ *   aegrab raw -o /mnt/usb/f.raw     1920x1080 uint16 LE, 12 bit values, RGGB, before the ISP
  *   aegrab yuv -o /mnt/usb/f.nv21    1920x1080 NV21, as the video (VPSS group 0 channel 3)
  *   aegrab --restore                 undo the VI dump state left by a killed raw grab
  *
@@ -88,7 +88,7 @@ static int usage(int rc)
            "  --skip N       discard N more new frames first (default: raw 1, yuv 0)\n"
            "  --timeout-ms MS  give up after MS (default 15000; slow shutter = up to 2 s per frame)\n"
            "  --vpss G:C     VPSS group:channel for yuv (default 0:3, must already have Depth > 0)\n"
-           "  --raw-chn N    VI channel the raw dump is read from, 18..22 (default 18)\n"
+           "  --raw-chn N    VI channel the raw dump is read from, 18..22 (default 19)\n"
            "  --state FILE   raw: record of the original VI dump state (default " STATE_DEFAULT ")\n"
            "  --restore      only undo a VI dump state left by a killed raw grab\n"
            "  -v             verbose\n"
@@ -122,7 +122,7 @@ int main(int argc, char **argv)
             opt.vpss_grp = g; opt.vpss_chn = c;
         }
         else if (!strcmp(a, "--state") && i + 1 < argc) opt.state_path = argv[++i];
-        else if (!strcmp(a, "--raw-chn") && i + 1 < argc && !parse_int_arg(argv[++i], GRAB_VI_RAW_CHN, GRAB_VI_RAW_CHN_MAX, &v)) opt.raw_chn = (int)v;
+        else if (!strcmp(a, "--raw-chn") && i + 1 < argc && !parse_int_arg(argv[++i], GRAB_VI_RAW_CHN_MIN, GRAB_VI_RAW_CHN_MAX, &v)) opt.raw_chn = (int)v;
         else if (!strcmp(a, "--restore")) restore_only = 1;
         else if (!strcmp(a, "-v")) verbose = 1;
         else if (!strcmp(a, "--version")) { printf("aegrab %s\n", GRAB_VERSION); return 0; }

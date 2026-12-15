@@ -14,13 +14,13 @@ aetuner 是一个常驻进程。它通过设备上的海思 MPI 库，从 robcat
 
 **交付内容**：`bin/` 下 4 个 ARM uClibc 二进制（含单帧抓取工具 `aegrab`）、现场测试包 `onsite/`、离线 ABI 校验 `ABI_CHECK.md`、robcat 分析 `ROBCAT_ANALYSIS.md`、源码、测试和工具链脚本。
 
-## 0e. 单帧抓取工具 aegrab（独立程序，1.0.2）
+## 0e. 单帧抓取工具 aegrab（独立程序，1.0.3）
 
-`bin/aegrab` 从 robcat 正在运行的视频通路里取一帧写成文件，与 aetuner 分开运行，不碰曝光。详细说明见 [GRAB.md](GRAB.md)。1.0.0 / 1.0.1 上机：yuv 成功；raw 的 dump 已在工作（VIU 多占 2 块缓冲），但通道 18 取不到帧。1.0.2 加了 `--raw-chn` 用来找正确的通道（GRAB.md 第 0 节）。
+`bin/aegrab` 从 robcat 正在运行的视频通路里取一帧写成文件，与 aetuner 分开运行，不碰曝光。详细说明见 [GRAB.md](GRAB.md)。raw 和 yuv 都已上机实测通过：dump 帧在 VI 通道 19（SDK 头文件的宏算出的是 18，与这个固件不符），RGGB、12 bit 拼包、NV21 都已用实拍数据核对（GRAB.md 第 0 节）。
 
 | 命令 | 取什么 | 输出 |
 |---|---|---|
-| `aegrab raw -o /mnt/usb/f.raw` | VI Bayer dump（ISP 之前） | 1920×1080 uint16 小端，12 bit 值，RGGB，没有减黑电平 |
+| `aegrab raw -o /mnt/usb/f.raw` | VI Bayer dump（ISP 之前），VI 通道 19 | 1920×1080 uint16 小端，12 bit 值，RGGB，没有减黑电平（实测约 240） |
 | `aegrab yuv -o /mnt/usb/f.nv21` | VPSS 组 0 通道 3（ISP 之后，与视频相同） | 1920×1080 NV21 |
 | `aegrab --restore` | — | 撤销被 kill -9 的 raw 抓取留下的 VI dump 状态 |
 

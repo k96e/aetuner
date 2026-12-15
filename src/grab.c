@@ -104,12 +104,12 @@ int grab_state_read(const char *path, grab_dump_attr_t *a, int *chn, uint32_t *d
     uint32_t w[8];
     unsigned d;
     long p;
-    int c = GRAB_VI_RAW_CHN;   /* 1.0.0 / 1.0.1 files have no chn= line: they always used 18 */
+    int c = GRAB_VI_RAW_CHN_MIN;   /* 1.0.0 / 1.0.1 files have no chn= line: they always used 18 */
     char *s;
     if (!strstr(buf, "aegrab_state=1\n") || !strstr(buf, "\nend=1\n")) return -1;
     if (!(s = strstr(buf, "\npid=")) || sscanf(s + 5, "%ld", &p) != 1) return -1;
     if (!(s = strstr(buf, "\ndepth=")) || sscanf(s + 7, "%u", &d) != 1) return -1;
-    if ((s = strstr(buf, "\nchn=")) && (sscanf(s + 5, "%d", &c) != 1 || c < GRAB_VI_RAW_CHN || c > GRAB_VI_RAW_CHN_MAX)) return -1;
+    if ((s = strstr(buf, "\nchn=")) && (sscanf(s + 5, "%d", &c) != 1 || c < GRAB_VI_RAW_CHN_MIN || c > GRAB_VI_RAW_CHN_MAX)) return -1;
     if (!(s = strstr(buf, "\nattr=")) ||
         sscanf(s + 6, "%x %x %x %x %x %x %x %x", &w[0], &w[1], &w[2], &w[3], &w[4], &w[5], &w[6], &w[7]) != 8) return -1;
     memcpy(a, w, sizeof w);
@@ -256,7 +256,7 @@ int grab_raw(const grab_ops_t *o, const grab_opts_t *opt, grab_img_t *img, char 
     grab_dump_attr_t orig, want;
     uint32_t odepth = 0;
     int chn = raw_chn(opt);
-    if (chn < GRAB_VI_RAW_CHN || chn > GRAB_VI_RAW_CHN_MAX) { snprintf(err, n, "raw channel %d outside %d..%d", chn, GRAB_VI_RAW_CHN, GRAB_VI_RAW_CHN_MAX); return GRAB_E_FORMAT; }
+    if (chn < GRAB_VI_RAW_CHN_MIN || chn > GRAB_VI_RAW_CHN_MAX) { snprintf(err, n, "raw channel %d outside %d..%d", chn, GRAB_VI_RAW_CHN_MIN, GRAB_VI_RAW_CHN_MAX); return GRAB_E_FORMAT; }
     if ((r = o->vi_get_dump_attr(GRAB_VI_DEV, &orig))) { snprintf(err, n, "HI_MPI_VI_GetDevDumpAttr: %#x", (unsigned)r); return GRAB_E_MPI; }
     if ((r = o->vi_get_depth(chn, &odepth))) { snprintf(err, n, "HI_MPI_VI_GetFrameDepth(%d): %#x", chn, (unsigned)r); return GRAB_E_MPI; }
     LOGI("VI dev %d dump attr: type %u pixfmt %u crop %u sel %u; raw channel %d depth %u", GRAB_VI_DEV,
@@ -288,11 +288,11 @@ int grab_raw(const grab_ops_t *o, const grab_opts_t *opt, grab_img_t *img, char 
         if (!ra) LOGI("dump on: attr type %u pixfmt %u crop %u sel %u; reading channel %d", now_a.dump_type, now_a.pixfmt,
                       now_a.crop_en, now_a.dump_sel, chn);
         else LOGW("read back after EnableBayerDump: GetDevDumpAttr %#x", (unsigned)ra);
-        /* 1.0.2: the depth of every raw channel (dev 0 has 18..20 per the SDK header), read only */
+        /* the depth of every raw channel 18..22 (read only), for diagnosis */
         char dl[160];
         size_t l = 0;
         dl[0] = 0;
-        for (int c = GRAB_VI_RAW_CHN; c <= GRAB_VI_RAW_CHN_MAX && l < sizeof dl; c++) {
+        for (int c = GRAB_VI_RAW_CHN_MIN; c <= GRAB_VI_RAW_CHN_MAX && l < sizeof dl; c++) {
             uint32_t d = 0;
             int rr = o->vi_get_depth(c, &d);
             l += (size_t)(rr ? snprintf(dl + l, sizeof dl - l, " %d:err %#x", c, (unsigned)rr) : snprintf(dl + l, sizeof dl - l, " %d:%u", c, d));

@@ -1,6 +1,6 @@
 /* grab.h - aegrab: grab ONE frame from the running pipeline of robcat, from a second process.
  *
- *   raw: VI Bayer dump of VI dev 0 (raw channel 18 = VIU_MAX_CHN_NUM + dev), 12 bit packed,
+ *   raw: VI Bayer dump of VI dev 0, read from VI channel 19 (found on the device, see GRAB.md), 12 bit packed,
  *        unpacked to 16 bit little endian.  Same frame as the video, before the ISP.
  *   yuv: HI_MPI_VPSS_GetChnFrame of a VPSS channel that already has a user queue
  *        (depth > 0; on this device group 0 channel 3, 1920x1080, depth 8).  Written as
@@ -18,11 +18,13 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GRAB_VERSION "1.0.2"
+#define GRAB_VERSION "1.0.3"
 
 /* ---- device ABI (libmpi of Hi3519V101 V1.0.4.0, see GRAB.md section 4) ---- */
 #define GRAB_VI_DEV          0
-#define GRAB_VI_RAW_CHN      18      /* VIU_GET_RAW_CHN(0): VIU_MAX_CHN_NUM (2 + 16) + 0 (default of --raw-chn) */
+#define GRAB_VI_RAW_CHN_MIN  18      /* VIU_MAX_CHN_NUM (2 + 16): first raw channel; VIU_GET_RAW_CHN(0) of the V1.0.5.0 header */
+#define GRAB_VI_RAW_CHN      19      /* default of --raw-chn: on the device (V1.0.4.0, linear mode) the dump frames of
+                                      * dev 0 are queued on channel 19; 18 and 20 stay empty (aegrab 1.0.2 field test) */
 #define GRAB_VI_RAW_CHN_MAX  22      /* GetFrame / SetFrameDepth accept ViChn <= 22 (cmp r0, #0x16) */
 #define GRAB_VI_DUMP_SIZE    32      /* VI_DUMP_ATTR_S: ioctl 0x4020492f / 0x80204930 */
 #define GRAB_FRAME_SIZE      184     /* VIDEO_FRAME_INFO_S: ReleaseFrame ioctls 0x40b84915 (VI), 0x40b8501f (VPSS).
@@ -89,7 +91,7 @@ typedef struct {
     int      timeout_ms;    /* whole capture */
     int      vpss_grp, vpss_chn;
     const char *state_path; /* raw: tmpfs record of the original VI dump state */
-    int      raw_chn;       /* raw: VI channel the dump frames are read from, 18..22; 0 = GRAB_VI_RAW_CHN */
+    int      raw_chn;       /* raw: VI channel the dump frames are read from, 18..22; 0 = GRAB_VI_RAW_CHN (19) */
 } grab_opts_t;
 
 typedef struct {
