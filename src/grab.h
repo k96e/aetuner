@@ -18,11 +18,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GRAB_VERSION "1.0.1"
+#define GRAB_VERSION "1.0.2"
 
 /* ---- device ABI (libmpi of Hi3519V101 V1.0.4.0, see GRAB.md section 4) ---- */
 #define GRAB_VI_DEV          0
-#define GRAB_VI_RAW_CHN      18      /* VIU_GET_RAW_CHN(0): VIU_MAX_CHN_NUM (2 + 16) + 0 */
+#define GRAB_VI_RAW_CHN      18      /* VIU_GET_RAW_CHN(0): VIU_MAX_CHN_NUM (2 + 16) + 0 (default of --raw-chn) */
+#define GRAB_VI_RAW_CHN_MAX  22      /* GetFrame / SetFrameDepth accept ViChn <= 22 (cmp r0, #0x16) */
 #define GRAB_VI_DUMP_SIZE    32      /* VI_DUMP_ATTR_S: ioctl 0x4020492f / 0x80204930 */
 #define GRAB_FRAME_SIZE      184     /* VIDEO_FRAME_INFO_S: ReleaseFrame ioctls 0x40b84915 (VI), 0x40b8501f (VPSS).
                                       * The V1.0.5.0 headers say 192: do NOT use them. */
@@ -88,6 +89,7 @@ typedef struct {
     int      timeout_ms;    /* whole capture */
     int      vpss_grp, vpss_chn;
     const char *state_path; /* raw: tmpfs record of the original VI dump state */
+    int      raw_chn;       /* raw: VI channel the dump frames are read from, 18..22; 0 = GRAB_VI_RAW_CHN */
 } grab_opts_t;
 
 typedef struct {
@@ -120,8 +122,8 @@ void grab_frame_init(grab_frame_t *fr);
 int  grab_frame_guard_ok(const grab_frame_t *fr);
 int  grab_check_frame(const grab_frame_t *fr, int kind, char *err, size_t n);
 void grab_unpack12(const unsigned char *src, uint32_t stride, uint32_t w, uint32_t h, uint16_t *dst);
-int  grab_state_write(const char *path, const grab_dump_attr_t *a, uint32_t depth, long pid);
-int  grab_state_read(const char *path, grab_dump_attr_t *a, uint32_t *depth, long *pid);
+int  grab_state_write(const char *path, const grab_dump_attr_t *a, int chn, uint32_t depth, long pid);
+int  grab_state_read(const char *path, grab_dump_attr_t *a, int *chn, uint32_t *depth, long *pid);
 const char *grab_kind_name(int kind);
 
 #endif

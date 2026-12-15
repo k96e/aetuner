@@ -81,12 +81,12 @@ void grab_unpack12(const unsigned char *src, uint32_t stride, uint32_t w, uint32
 
 /* ---------------- state file (raw only) ---------------- */
 
-int grab_state_write(const char *path, const grab_dump_attr_t *a, uint32_t depth, long pid)
+int grab_state_write(const char *path, const grab_dump_attr_t *a, int chn, uint32_t depth, long pid)
 {
     const uint32_t *w = (const uint32_t *)a;
     char buf[256];
-    int len = snprintf(buf, sizeof buf, "aegrab_state=1\npid=%ld\ndepth=%u\nattr=%08x %08x %08x %08x %08x %08x %08x %08x\nend=1\n",
-                       pid, depth, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
+    int len = snprintf(buf, sizeof buf, "aegrab_state=1\npid=%ld\nchn=%d\ndepth=%u\nattr=%08x %08x %08x %08x %08x %08x %08x %08x\nend=1\n",
+                       pid, chn, depth, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
     int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0644);
     if (fd < 0) return -1;
     int ok = write(fd, buf, (size_t)len) == len;
@@ -97,20 +97,23 @@ int grab_state_write(const char *path, const grab_dump_attr_t *a, uint32_t depth
 }
 
 /* 0 = valid, 1 = no file, -1 = present but incomplete (killed while writing: nothing was changed yet) */
-int grab_state_read(const char *path, grab_dump_attr_t *a, uint32_t *depth, long *pid)
+int grab_state_read(const char *path, grab_dump_attr_t *a, int *chn, uint32_t *depth, long *pid)
 {
     char buf[512];
     if (read_file(path, buf, sizeof buf) < 0) return errno == ENOENT ? 1 : -1;
     uint32_t w[8];
     unsigned d;
     long p;
+    int c = GRAB_VI_RAW_CHN;   /* 1.0.0 / 1.0.1 files have no chn= line: they always used 18 */
     char *s;
     if (!strstr(buf, "aegrab_state=1\n") || !strstr(buf, "\nend=1\n")) return -1;
     if (!(s = strstr(buf, "\npid=")) || sscanf(s + 5, "%ld", &p) != 1) return -1;
     if (!(s = strstr(buf, "\ndepth=")) || sscanf(s + 7, "%u", &d) != 1) return -1;
+    if ((s = strstr(buf, "\nchn=")) && (sscanf(s + 5, "%d", &c) != 1 || c < GRAB_VI_RAW_CHN || c > GRAB_VI_RAW_CHN_MAX)) return -1;
     if (!(s = strstr(buf, "\nattr=")) ||
         sscanf(s + 6, "%x %x %x %x %x %x %x %x", &w[0], &w[1], &w[2], &w[3], &w[4], &w[5], &w[6], &w[7]) != 8) return -1;
     memcpy(a, w, sizeof w);
+    *chn = c;
     *depth = d;
     *pid = p;
     return 0;
@@ -129,14 +132,14 @@ static int pid_is_aegrab(long pid)
 }
 
 /* put the VI dump back: dump off, raw channel depth, dump attribute.  Returns 0 or GRAB_E_RESTORE. */
-static int vi_restore(const grab_ops_t *o, const grab_dump_attr_t *a, uint32_t depth, int disable, char *msg, size_t n)
+static int vi_restore(const grab_ops_t *o, const grab_dump_attr_t *a, int chn, uint32_t depth, int disable, char *msg, size_t n)
 {
     int rd = disable ? o->vi_disable_dump(GRAB_VI_DEV) : 0;
-    int rp = o->vi_set_depth(GRAB_VI_RAW_CHN, depth);
+    int rp = o->vi_set_depth(chn, depth);
     int ra = o->vi_set_dump_attr(GRAB_VI_DEV, a);
     if (rp || ra) {
         snprintf(msg, n, "VI dump state NOT restored (DisableBayerDump %#x, SetFrameDepth(%d,%u) %#x, SetDevDumpAttr %#x)",
-                 (unsigned)rd, GRAB_VI_RAW_CHN, depth, (unsigned)rp, (unsigned)ra);
+                 (unsigned)rd, chn, depth, (unsigned)rp, (unsigned)ra);
         return GRAB_E_RESTORE;
     }
     if (rd) LOGW("DisableBayerDump: %#x (dump probably already off)", (unsigned)rd);
@@ -148,8 +151,9 @@ int grab_restore_stale(const grab_ops_t *o, const char *path, char *msg, size_t 
     grab_dump_attr_t a;
     uint32_t depth;
     long pid;
+    int chn;
     msg[0] = 0;
-    int r = grab_state_read(path, &a, &depth, &pid);
+    int r = grab_state_read(path, &a, &chn, &depth, &pid);
     if (r == 1) return 0;
     if (r < 0) {
         /* written before any change: an incomplete file means nothing was touched */
@@ -159,9 +163,9 @@ int grab_restore_stale(const grab_ops_t *o, const char *path, char *msg, size_t 
     }
     if (pid_is_aegrab(pid)) { snprintf(msg, n, "another aegrab (pid %ld) is capturing raw (%s)", pid, path); return GRAB_E_BUSY; }
     LOGW("restoring the VI dump state left by pid %ld (%s)", pid, path);
-    if (vi_restore(o, &a, depth, 1, msg, n)) return GRAB_E_RESTORE;
+    if (vi_restore(o, &a, chn, depth, 1, msg, n)) return GRAB_E_RESTORE;
     unlink(path);
-    snprintf(msg, n, "VI dump state of pid %ld restored (dump off, raw channel depth %u)", pid, depth);
+    snprintf(msg, n, "VI dump state of pid %ld restored (dump off, channel %d depth %u)", pid, chn, depth);
     return 0;
 }
 
@@ -174,8 +178,9 @@ typedef struct {
     int  (*rel)(const grab_opts_t *opt, const grab_ops_t *o, const void *fr);
 } src_t;
 
-static int vi_get(const grab_opts_t *opt, const grab_ops_t *o, void *fr, int ms) { (void)opt; return o->vi_get_frame(GRAB_VI_RAW_CHN, fr, ms); }
-static int vi_rel(const grab_opts_t *opt, const grab_ops_t *o, const void *fr) { (void)opt; return o->vi_release_frame(GRAB_VI_RAW_CHN, fr); }
+static int raw_chn(const grab_opts_t *opt) { return opt->raw_chn ? opt->raw_chn : GRAB_VI_RAW_CHN; }
+static int vi_get(const grab_opts_t *opt, const grab_ops_t *o, void *fr, int ms) { return o->vi_get_frame(raw_chn(opt), fr, ms); }
+static int vi_rel(const grab_opts_t *opt, const grab_ops_t *o, const void *fr) { return o->vi_release_frame(raw_chn(opt), fr); }
 static int vp_get(const grab_opts_t *opt, const grab_ops_t *o, void *fr, int ms) { return o->vpss_get_frame(opt->vpss_grp, opt->vpss_chn, fr, ms); }
 static int vp_rel(const grab_opts_t *opt, const grab_ops_t *o, const void *fr) { return o->vpss_release_frame(opt->vpss_grp, opt->vpss_chn, fr); }
 
@@ -250,11 +255,13 @@ int grab_raw(const grab_ops_t *o, const grab_opts_t *opt, grab_img_t *img, char 
 
     grab_dump_attr_t orig, want;
     uint32_t odepth = 0;
+    int chn = raw_chn(opt);
+    if (chn < GRAB_VI_RAW_CHN || chn > GRAB_VI_RAW_CHN_MAX) { snprintf(err, n, "raw channel %d outside %d..%d", chn, GRAB_VI_RAW_CHN, GRAB_VI_RAW_CHN_MAX); return GRAB_E_FORMAT; }
     if ((r = o->vi_get_dump_attr(GRAB_VI_DEV, &orig))) { snprintf(err, n, "HI_MPI_VI_GetDevDumpAttr: %#x", (unsigned)r); return GRAB_E_MPI; }
-    if ((r = o->vi_get_depth(GRAB_VI_RAW_CHN, &odepth))) { snprintf(err, n, "HI_MPI_VI_GetFrameDepth(%d): %#x", GRAB_VI_RAW_CHN, (unsigned)r); return GRAB_E_MPI; }
+    if ((r = o->vi_get_depth(chn, &odepth))) { snprintf(err, n, "HI_MPI_VI_GetFrameDepth(%d): %#x", chn, (unsigned)r); return GRAB_E_MPI; }
     LOGI("VI dev %d dump attr: type %u pixfmt %u crop %u sel %u; raw channel %d depth %u", GRAB_VI_DEV,
-         orig.dump_type, orig.pixfmt, orig.crop_en, orig.dump_sel, GRAB_VI_RAW_CHN, odepth);
-    if (grab_state_write(opt->state_path, &orig, odepth, (long)getpid())) {
+         orig.dump_type, orig.pixfmt, orig.crop_en, orig.dump_sel, chn, odepth);
+    if (grab_state_write(opt->state_path, &orig, chn, odepth, (long)getpid())) {
         snprintf(err, n, "cannot create state file %s: %s (nothing changed)", opt->state_path, strerror(errno));
         return errno == EEXIST ? GRAB_E_BUSY : GRAB_E_MPI;
     }
@@ -274,15 +281,23 @@ int grab_raw(const grab_ops_t *o, const grab_opts_t *opt, grab_img_t *img, char 
     if ((r = o->vi_enable_dump(GRAB_VI_DEV))) { snprintf(err, n, "HI_MPI_VI_EnableBayerDump: %#x", (unsigned)r); rc = GRAB_E_MPI; goto out; }
     /* 1.0.1: the raw channel depth is set AFTER EnableBayerDump (order of the SDK's vi_bayerdump;
      * 1.0.0 set it before and got no frame on the device - enabling may reset the raw channel) */
-    if ((r = o->vi_set_depth(GRAB_VI_RAW_CHN, 1))) { snprintf(err, n, "HI_MPI_VI_SetFrameDepth(%d, 1): %#x", GRAB_VI_RAW_CHN, (unsigned)r); rc = GRAB_E_MPI; goto out; }
+    if ((r = o->vi_set_depth(chn, 1))) { snprintf(err, n, "HI_MPI_VI_SetFrameDepth(%d, 1): %#x", chn, (unsigned)r); rc = GRAB_E_MPI; goto out; }
     {
         grab_dump_attr_t now_a;
-        uint32_t now_d = 0;
-        int ra = o->vi_get_dump_attr(GRAB_VI_DEV, &now_a), rd = o->vi_get_depth(GRAB_VI_RAW_CHN, &now_d);
-        if (!ra && !rd)
-            LOGI("dump on: attr type %u pixfmt %u crop %u sel %u; raw channel %d depth %u", now_a.dump_type, now_a.pixfmt,
-                 now_a.crop_en, now_a.dump_sel, GRAB_VI_RAW_CHN, now_d);
-        else LOGW("read back after EnableBayerDump: GetDevDumpAttr %#x, GetFrameDepth %#x", (unsigned)ra, (unsigned)rd);
+        int ra = o->vi_get_dump_attr(GRAB_VI_DEV, &now_a);
+        if (!ra) LOGI("dump on: attr type %u pixfmt %u crop %u sel %u; reading channel %d", now_a.dump_type, now_a.pixfmt,
+                      now_a.crop_en, now_a.dump_sel, chn);
+        else LOGW("read back after EnableBayerDump: GetDevDumpAttr %#x", (unsigned)ra);
+        /* 1.0.2: the depth of every raw channel (dev 0 has 18..20 per the SDK header), read only */
+        char dl[160];
+        size_t l = 0;
+        dl[0] = 0;
+        for (int c = GRAB_VI_RAW_CHN; c <= GRAB_VI_RAW_CHN_MAX && l < sizeof dl; c++) {
+            uint32_t d = 0;
+            int rr = o->vi_get_depth(c, &d);
+            l += (size_t)(rr ? snprintf(dl + l, sizeof dl - l, " %d:err %#x", c, (unsigned)rr) : snprintf(dl + l, sizeof dl - l, " %d:%u", c, d));
+        }
+        LOGI("raw channel depths:%s", dl);
     }
 
     src_t s = { o, opt, vi_get, vi_rel };
@@ -308,7 +323,7 @@ out:
     free(packed);
     if (rc) grab_img_free(img);
     char rmsg[256];
-    if (vi_restore(o, &orig, odepth, enabled, rmsg, sizeof rmsg)) {
+    if (vi_restore(o, &orig, chn, odepth, enabled, rmsg, sizeof rmsg)) {
         /* keep the state file: the next run or `aegrab --restore` retries */
         if (rc) { size_t l = strlen(err); snprintf(err + l, n - l, "; %s", rmsg); }
         else snprintf(err, n, "%s", rmsg);   /* the image (if any) is still returned */

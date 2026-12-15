@@ -635,7 +635,7 @@ else:
   rc, out = run([G, "--help"])
   check(rc == 0 and "raw|yuv" in out and "--restore" in out, "aegrab --help")
   for bad in ([], ["raw"], ["-o", "x"], ["yuv", "-o", "x", "--vpss", "0:12"], ["raw", "-o", "x", "--skip", "-1"],
-              ["raw", "-o", "x", "--timeout-ms", "5"], ["jpg", "-o", "x"]):
+              ["raw", "-o", "x", "--timeout-ms", "5"], ["raw", "-o", "x", "--raw-chn", "23"], ["jpg", "-o", "x"]):
       rc, out = run([G] + bad)
       check(rc == 2, "aegrab %s -> usage, exit 2" % " ".join(bad))
   t0 = time.time()

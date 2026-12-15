@@ -88,6 +88,7 @@ static int usage(int rc)
            "  --skip N       discard N more new frames first (default: raw 1, yuv 0)\n"
            "  --timeout-ms MS  give up after MS (default 15000; slow shutter = up to 2 s per frame)\n"
            "  --vpss G:C     VPSS group:channel for yuv (default 0:3, must already have Depth > 0)\n"
+           "  --raw-chn N    VI channel the raw dump is read from, 18..22 (default 18)\n"
            "  --state FILE   raw: record of the original VI dump state (default " STATE_DEFAULT ")\n"
            "  --restore      only undo a VI dump state left by a killed raw grab\n"
            "  -v             verbose\n"
@@ -103,7 +104,7 @@ static int parse_int_arg(const char *s, long lo, long hi, long *out)
 
 int main(int argc, char **argv)
 {
-    grab_opts_t opt = { GRAB_RAW, -1, 15000, 0, 3, STATE_DEFAULT };
+    grab_opts_t opt = { GRAB_RAW, -1, 15000, 0, 3, STATE_DEFAULT, GRAB_VI_RAW_CHN };
     const char *out = NULL;
     int kind = -1, restore_only = 0, verbose = 0;
     long v;
@@ -121,6 +122,7 @@ int main(int argc, char **argv)
             opt.vpss_grp = g; opt.vpss_chn = c;
         }
         else if (!strcmp(a, "--state") && i + 1 < argc) opt.state_path = argv[++i];
+        else if (!strcmp(a, "--raw-chn") && i + 1 < argc && !parse_int_arg(argv[++i], GRAB_VI_RAW_CHN, GRAB_VI_RAW_CHN_MAX, &v)) opt.raw_chn = (int)v;
         else if (!strcmp(a, "--restore")) restore_only = 1;
         else if (!strcmp(a, "-v")) verbose = 1;
         else if (!strcmp(a, "--version")) { printf("aegrab %s\n", GRAB_VERSION); return 0; }

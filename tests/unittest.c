@@ -634,7 +634,8 @@ static void test_v15_ircut(void)
 #define MH 64
 static struct {
     grab_dump_attr_t attr;
-    uint32_t depth, vdepth;
+    uint32_t dep[GRAB_VI_RAW_CHN_MAX + 1], vdepth;
+    int deliver;   /* VI channel the emulated driver queues the dump frames to */
     int enabled, gets, rels, old_frames, fail_get, bad_pixfmt, overflow, fail_restore_depth, empty, stop_after;
     int set_attr_calls, saw_raw_attr, saw_depth1, diags;
     uint64_t now;
@@ -648,16 +649,16 @@ static int mk_set_dump(int dev, const grab_dump_attr_t *a)
     M.attr = *a;
     return 0;
 }
-static int mk_vi_get_depth(int chn, uint32_t *d) { *d = chn == GRAB_VI_RAW_CHN ? M.depth : 99; return 0; }
+static int mk_vi_get_depth(int chn, uint32_t *d) { if (chn < GRAB_VI_RAW_CHN || chn > GRAB_VI_RAW_CHN_MAX) return (int)0xa0108002u; *d = M.dep[chn]; return 0; }
 static int mk_vi_set_depth(int chn, uint32_t d)
 {
-    if (chn != GRAB_VI_RAW_CHN) return (int)0xa0108002u;
+    if (chn < GRAB_VI_RAW_CHN || chn > GRAB_VI_RAW_CHN_MAX) return (int)0xa0108002u;
     if (d != 1 && M.fail_restore_depth) return (int)0xa0108003u;
     if (d == 1) M.saw_depth1 = 1;
-    M.depth = d;
+    M.dep[chn] = d;
     return 0;
 }
-static int mk_en(int dev) { M.enabled = 1; M.depth = 0; return 0; }   /* hypothesis of the 1.0.0 field failure */
+static int mk_en(int dev) { M.enabled = 1; memset(M.dep, 0, sizeof M.dep); return 0; }   /* enabling resets the raw channels */
 static int mk_dis(int dev) { if (!M.enabled) return (int)0xa0108009u; M.enabled = 0; return 0; }
 static int mk_pts(uint64_t *p) { *p = M.now; return 0; }
 static void mk_fill(grab_frame_t *f, int yuv)
@@ -673,20 +674,20 @@ static void mk_fill(grab_frame_t *f, int yuv)
     l->pts = M.old_frames > 0 ? (M.old_frames--, 1000) : M.now - 1000;
     if (M.overflow) f->b[GRAB_FRAME_SIZE + 3] = 0;
 }
-static int mk_any_get(void *fr, int yuv)
+static int mk_any_get(void *fr, int yuv, int chn)
 {
     if (M.stop_after && M.gets >= M.stop_after) return (int)0xa010800eu;
     if (M.empty) return yuv ? (int)0xa007800eu : (int)0xa010800eu;
     if (M.fail_get) return (int)0xa0108010u;
-    if (!yuv && (!M.enabled || M.depth == 0)) return (int)0xa010800eu;
+    if (!yuv && (!M.enabled || chn != M.deliver || M.dep[chn] == 0)) return (int)0xa010800eu;
     M.gets++;
     mk_fill(fr, yuv);
     return 0;
 }
-static int mk_vi_get(int chn, void *f, int ms) { return chn == GRAB_VI_RAW_CHN ? mk_any_get(f, 0) : (int)0xa0108002u; }
+static int mk_vi_get(int chn, void *f, int ms) { return chn >= GRAB_VI_RAW_CHN && chn <= GRAB_VI_RAW_CHN_MAX ? mk_any_get(f, 0, chn) : (int)0xa0108002u; }
 static int mk_vi_rel(int chn, const void *f) { M.rels++; return 0; }
 static int mk_vp_depth(int g, int c, uint32_t *d) { *d = (g == 0 && c == 3) ? M.vdepth : 0; return 0; }
-static int mk_vp_get(int g, int c, void *f, int ms) { return mk_any_get(f, 1); }
+static int mk_vp_get(int g, int c, void *f, int ms) { return mk_any_get(f, 1, 0); }
 static int mk_vp_rel(int g, int c, const void *f) { M.rels++; return 0; }
 static void *mk_mmap(uint32_t phy, uint32_t len)
 {
@@ -708,7 +709,7 @@ static void mk_reset(void)
 {
     memset(&M, 0, sizeof M);
     M.attr = mk_orig;
-    M.depth = 0;
+    M.deliver = GRAB_VI_RAW_CHN;
     M.vdepth = 8;
     M.now = 5000000;
     /* raw: pixel (x,y) = (y * 64 + x) * 7 & 0xfff, packed 12 bit LE */
@@ -724,7 +725,8 @@ static void mk_reset(void)
 
 static int mk_vi_clean(void)
 {
-    return !memcmp(&M.attr, &mk_orig, sizeof mk_orig) && M.depth == 0 && !M.enabled;
+    for (int c = 0; c <= GRAB_VI_RAW_CHN_MAX; c++) if (M.dep[c]) return 0;
+    return !memcmp(&M.attr, &mk_orig, sizeof mk_orig) && !M.enabled;
 }
 
 static void test_grab(void)
@@ -744,11 +746,15 @@ static void test_grab(void)
     grab_dump_attr_t a = { 1, 2, 3, -4, 5, 6, 7, 8 }, b;
     uint32_t d;
     long pid;
-    T(grab_state_write(st, &a, 3, 1234) == 0 && grab_state_read(st, &b, &d, &pid) == 0 && !memcmp(&a, &b, sizeof a) && d == 3 && pid == 1234,
+    int ch;
+    T(grab_state_write(st, &a, 19, 3, 1234) == 0 && grab_state_read(st, &b, &ch, &d, &pid) == 0 && !memcmp(&a, &b, sizeof a) && ch == 19 && d == 3 && pid == 1234,
       "state file round trip");
-    T(grab_state_write(st, &a, 3, 1234) != 0, "state file is created exclusively (second writer refused)");
+    T(grab_state_write(st, &a, 19, 3, 1234) != 0, "state file is created exclusively (second writer refused)");
     unlink(st);
-    T(grab_state_read(st, &b, &d, &pid) == 1, "no state file -> 1");
+    T(grab_state_read(st, &b, &ch, &d, &pid) == 1, "no state file -> 1");
+    { const char *old = "aegrab_state=1\npid=5\ndepth=2\nattr=0 1 2 3 4 5 6 7\nend=1\n"; write_file_atomic(st, old, strlen(old)); }
+    T(grab_state_read(st, &b, &ch, &d, &pid) == 0 && ch == GRAB_VI_RAW_CHN && d == 2, "1.0.0/1.0.1 state file (no chn=) -> channel 18");
+    unlink(st);
 
     /* raw: success */
     mk_reset();
@@ -763,6 +769,25 @@ static void test_grab(void)
     T(okpix, "raw: unpacked pixels match");
     T(M.gets == M.rels, "raw: every frame released (%d/%d)", M.gets, M.rels);
     grab_img_free(&img);
+
+    /* frames delivered on another raw channel: default 18 times out, --raw-chn 19 works and its depth is restored */
+    mk_reset();
+    M.deliver = 19;
+    o.timeout_ms = 300;
+    r = grab_raw(&mk_ops, &o, &img, err, sizeof err);
+    T(r == GRAB_E_TIMEOUT && mk_vi_clean(), "raw: frames on channel 19, reading 18 -> timeout, restored");
+    mk_reset();
+    M.deliver = 19;
+    M.dep[19] = 0;
+    o.raw_chn = 19;
+    o.timeout_ms = 2000;
+    r = grab_raw(&mk_ops, &o, &img, err, sizeof err);
+    T(r == 0 && img.width == MW && mk_vi_clean() && !file_exists(st), "raw --raw-chn 19: ok, channel 19 depth restored (%s)", err);
+    grab_img_free(&img);
+    o.raw_chn = 23;
+    r = grab_raw(&mk_ops, &o, &img, err, sizeof err);
+    T(r == GRAB_E_FORMAT && !file_exists(st), "raw --raw-chn 23 refused before any change");
+    o.raw_chn = 0;
 
     /* raw: frames queued before the request are discarded */
     mk_reset();
@@ -821,8 +846,8 @@ static void test_grab(void)
 
     /* killed run: device left in dump mode, state file present -> next grab restores first */
     mk_reset();
-    grab_state_write(st, &mk_orig, 0, 999999);
-    M.attr.pixfmt = GRAB_PIXFMT_BAYER_12; M.depth = 1; M.enabled = 1;
+    grab_state_write(st, &mk_orig, GRAB_VI_RAW_CHN, 0, 999999);
+    M.attr.pixfmt = GRAB_PIXFMT_BAYER_12; M.dep[GRAB_VI_RAW_CHN] = 1; M.enabled = 1;
     r = grab_raw(&mk_ops, &o, &img, err, sizeof err);
     T(r == 0 && mk_vi_clean() && !file_exists(st), "raw after kill -9: stale state restored, grab ok (%s)", err);
     grab_img_free(&img);
@@ -844,7 +869,7 @@ static void test_grab(void)
     for (int y = 0; oky && y < MH; y++) for (int x = 0; x < MW; x++) if (img.data[y * MW + x] != (unsigned char)(y * 16 + x)) oky = 0;
     for (int y = 0; oky && y < MH / 2; y++) for (int x = 0; x < MW; x++) if (img.data[MW * MH + y * MW + x] != (unsigned char)(200 + y + x % 2)) oky = 0;
     T(oky, "yuv: NV21 planes copied without stride padding");
-    T(M.set_attr_calls == 0 && M.depth == 0, "yuv: VI untouched");
+    T(M.set_attr_calls == 0 && mk_vi_clean(), "yuv: VI untouched");
     grab_img_free(&img);
     mk_reset();
     M.vdepth = 0;
