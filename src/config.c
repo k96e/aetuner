@@ -24,6 +24,7 @@ static const kenum_t E_AFMODE[] = { { "normal", 0 }, { "auto", 1 }, { NULL, 0 } 
 static const kenum_t E_STRAT[]  = { { "highlight", 0 }, { "lowlight", 1 }, { NULL, 0 } };
 static const kenum_t E_OPTYPE[] = { { "auto", EOP_AUTO }, { "manual", EOP_MANUAL }, { NULL, 0 } };
 static const kenum_t E_IRCUT[]  = { { "day", 0 }, { "night", 1 }, { NULL, 0 } };
+static const kenum_t E_ONOFF[]  = { { "off", 0 }, { "on", 1 }, { NULL, 0 } };
 static const kenum_t E_ROUTE[]  = { { "auto", RM_AUTO }, { "sdk", RM_SDK }, { "custom", RM_CUSTOM }, { "keep", RM_KEEP }, { NULL, 0 } };
 
 #define I(k, mn, mx, keep, aut, en, h) { #k, T_INT, offsetof(ae_cfg_t, k), 0, mn, mx, keep, aut, en, h }
@@ -86,6 +87,8 @@ static const kdesc_t K[] = {
     I(hcg_i2c_bus,         0, 15,         0, 0, NULL,     "sensor I2C bus (/dev/i2c-N)"),
     I(hcg_i2c_addr,        0x03, 0x77,    0, 0, NULL,     "sensor 7-bit I2C address (IMX385: 0x1a = 0x34 in 8-bit form)"),
     I(ircut,               0, 1,          1, 0, E_IRCUT,  "IR-CUT filter (GPIO7_7 via /dev/mem): day = filter in, night = filter out, keep = leave it (boot: day)"),
+    I(nr3d,                0, 1,          1, 0, E_ONOFF,  "VPSS 3DNR (group 0 bNrEn via /dev/vpss): off | on | keep = leave it (robcat: on)"),
+    I(nr3d_check_s,        0, 3600,       0, 0, NULL,     "while nr3d is not keep: re-read bNrEn every n s, write again if changed (0 = only on status reads)"),
 };
 
 void cfg_defaults(ae_cfg_t *c)
@@ -135,6 +138,8 @@ void cfg_defaults(ae_cfg_t *c)
     c->hcg_i2c_bus = 0;
     c->hcg_i2c_addr = 0x1a;
     c->ircut = CFG_KEEP;
+    c->nr3d = CFG_KEEP;
+    c->nr3d_check_s = 5;
 }
 
 static const kdesc_t *find(const char *key)

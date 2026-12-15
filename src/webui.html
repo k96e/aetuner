@@ -140,6 +140,11 @@ label.ck{display:flex;gap:8px;align-items:center;font-size:13px}
 <div class="rows" id="g-ircut"></div>
 <div class="desc" id="ircutst" style="margin-top:6px"></div></section>
 
+<section class="card"><div class="hd"><h2>3D 降噪（VPSS 3DNR）</h2></div>
+<p class="desc">VPSS 组 0 的 bNrEn，即时域 + 空域 3D 降噪的总开关，和上面 ISP 的 2D 降噪是两回事。robcat 建组时打开，之后只按 ISO 档位改降噪强度、不再动这个开关，所以关掉后它改的强度不起作用。切换方式：读组属性 → 只改 bNrEn → 写回 → 回读确认。改回“保持”、停止接管或退出时，aetuner 关掉的 3DNR 会被重新打开。关闭后噪点会明显变多，但没有拖影和涂抹。</p>
+<div class="rows" id="g-nr3d"></div>
+<div class="desc" id="nr3dst" style="margin-top:6px"></div></section>
+
 <section class="card"><details class="adv" id="adv"><summary>高级设置</summary>
 <p class="desc">robcat 会动态调整亮度补偿和 EV 偏置，一般不建议控制。</p>
 <div class="rows" id="g-adv"></div>
@@ -170,7 +175,7 @@ label.ck{display:flex;gap:8px;align-items:center;font-size:13px}
 </form></dialog>
 
 <dialog id="dstop"><form method="dialog">
-<h3>停止接管？</h3><p>把 robcat 的原始曝光、ISP、HCG 和 IR-CUT 设置写回，并停止接管（enable=0）。写回后会在后台校验几秒，确认没有被改回。</p>
+<h3>停止接管？</h3><p>把 robcat 的原始曝光、ISP、HCG、IR-CUT 和 3D 降噪设置写回，并停止接管（enable=0）。写回后会在后台校验几秒，确认没有被改回。</p>
 <label class="ck"><input type="checkbox" id="stoppersist"> 同时保存到配置文件（重启后也不再接管）</label>
 <div class="btns"><button value="cancel">取消</button><button class="p" value="ok" style="background:var(--bad);border-color:var(--bad)">停止接管</button></div>
 </form></dialog>
@@ -208,6 +213,7 @@ const F=[
 {k:"bayer_sharpen_enable",g:"isp",l:"Bayer 锐化",t:"enum",keep:1,o:B},
 {k:"hcg",g:"hcg",l:"转换增益",t:"enum",keep:1,o:[["1","HCG（高）"],["0","LCG（低）"]],h:"保持 = 不访问 I2C，沿用驱动默认（LCG）"},
 {k:"ircut",g:"ircut",l:"滤光片",t:"enum",keep:1,o:[["day","白天（挡上）"],["night","夜间（移开）"]],h:"保持 = 不切换，沿用开机状态（白天）"},
+{k:"nr3d",g:"nr3d",l:"3D 降噪",t:"enum",keep:1,o:[["off","关闭"],["on","开启"]],h:"保持 = 不动，沿用 robcat 的设置（开启）"},
 {k:"exp_min_us",g:"adv",l:"快门下限",t:"us",keep:1,min:1,max:2e6},
 {k:"sysgain_max",g:"adv",l:"总增益上限",t:"gain",keep:1,auto:1,min:1024,max:2147483647,h:"自动 = 三项增益上限的乘积"},
 {k:"antiflicker_mode",g:"adv",l:"抗闪模式",t:"enum",keep:1,o:[["normal","普通"],["auto","自动"]],h:"robcat 用的是自动"},
@@ -224,6 +230,7 @@ const F=[
 {k:"hold_ms",g:"run",l:"写后校验时长",t:"int",min:0,max:60000,u:"ms"},
 {k:"hold_max_ms",g:"run",l:"写后校验上限",t:"int",min:0,max:120000,u:"ms"},
 {k:"hcg_check_s",g:"run",l:"HCG 定期回读",t:"int",min:0,max:3600,u:"s",h:"0 = 只在自己写入后回读"},
+{k:"nr3d_check_s",g:"run",l:"3DNR 定期检查",t:"int",min:0,max:3600,u:"s",h:"3D 降噪不为“保持”时每隔 n 秒读一次，被改回就重写；0 = 只在读状态时读"},
 {k:"restore_on_exit",g:"run",l:"退出时恢复",t:"enum",o:B},
 {k:"settle_delay_s",g:"run",l:"启动等待",t:"int",min:0,max:600,u:"s"},
 {k:"isp_ready_timeout_s",g:"run",l:"ISP 就绪超时",t:"int",min:1,max:3600,u:"s"},
@@ -238,11 +245,11 @@ const F=[
 const FK={};F.forEach(f=>FK[f.k]=f);
 const PRE={
 star:{ae_mode:"slowshutter",antiflicker_en:"0",slow_exp_max_us:"1940000",exp_op:"manual",me_exp_us:"1500000",me_again:"31744",
-me_dgain:"1024",me_ispdgain:"1024",dpc_dynamic:"0",nr_thresh:"8",sharpen_texture:"0",sharpen_edge:"0"},
+me_dgain:"1024",me_ispdgain:"1024",dpc_dynamic:"0",nr_thresh:"8",sharpen_texture:"0",sharpen_edge:"0",nr3d:"off"},
 def:{exp_min_us:"keep",exp_max_us:"40000",again_max:"31744",dgain_max:"4096",ispdgain_max:"2048",sysgain_max:"auto",ae_mode:"fixfps",
 slow_gain_threshold:"32768",slow_exp_max_us:"80000",antiflicker_en:"1",antiflicker_freq:"50",route_mode:"auto",exp_op:"keep",
 me_exp_us:"keep",me_again:"keep",me_dgain:"keep",me_ispdgain:"keep",nr_enable:"keep",nr_thresh:"keep",dpc_dynamic:"keep",
-sharpen_enable:"keep",sharpen_texture:"keep",sharpen_edge:"keep",bayer_sharpen_enable:"keep",hcg:"keep",ircut:"keep"}};
+sharpen_enable:"keep",sharpen_texture:"keep",sharpen_edge:"keep",bayer_sharpen_enable:"keep",hcg:"keep",ircut:"keep",nr3d:"keep"}};
 const S={cfg:null,eff:null,src:{},st:null,form:{},bad:{},online:null,busy:false,tok:localStorage.getItem("aetuner.token")||"",
 unsaved:sessionStorage.getItem("aetuner.unsaved")==="1",pend:[]};
 
@@ -329,7 +336,7 @@ el.className="act"+(df?" df":"");
 let tip="设备上的实际值";if(df&&!rp)tip+="与设定不同：可能被取整/截断，或尚未生效";
 if((e===null||e===undefined)&&S.src){const s=srcOf(k);if(s&&s!=="ok")tip=s}
 el.title=tip;el.innerHTML='<span>实际 </span><b>'+esc(t)+"</b>"}
-function srcOf(k){const f=FK[k];if(!f)return "";const m={nr_enable:"nr",nr_thresh:"nr",dpc_dynamic:"dp",sharpen_enable:"yuv_sharpen",sharpen_texture:"yuv_sharpen",sharpen_edge:"yuv_sharpen",bayer_sharpen_enable:"bayer_sharpen",hcg:"hcg",ircut:"ircut",route:"route"}[k];
+function srcOf(k){const f=FK[k];if(!f)return "";const m={nr_enable:"nr",nr_thresh:"nr",dpc_dynamic:"dp",sharpen_enable:"yuv_sharpen",sharpen_texture:"yuv_sharpen",sharpen_edge:"yuv_sharpen",bayer_sharpen_enable:"bayer_sharpen",hcg:"hcg",ircut:"ircut",nr3d:"nr3d",route:"route"}[k];
 if(m)return S.src[m];if(f.g==="ae"||f.g==="me"||f.g==="adv")return k==="exp_max_us"||k==="slow_exp_max_us"||k==="slow_gain_threshold"?"当前模式下不使用":S.src.ae;return ""}
 
 /* resolved value: the form value, or the actual one where the form says keep */
@@ -463,6 +470,14 @@ if(ic.read_ts)t+=" · 最近读取 "+fTime(ic.read_ts);
 let e="";if(ic.avail==0)e=' · <span class="bad">开关已停用：'+esc(ic.error)+"</span>";else if(ic.error)e=' · <span class="bad">'+esc(ic.error)+"</span>";
 $("#ircutst").innerHTML=esc(t)+e;
 if(S.eff&&ic.night>=0)S.eff.ircut=ic.night?"night":"day"}
+const n3=j.nr3d;
+if(n3){let t="bNrEn = "+(n3.on==1?"1（开启）":n3.on==0?"0（关闭）":"未读");
+if(n3.max_w)t+=" · 组 "+n3.grp+"，"+n3.max_w+"×"+n3.max_h+"，参考帧 "+n3.ref_frames;
+t+=" · 切换 "+n3.sets+" 次";if(n3.overwrites)t+=" · 被改回 "+n3.overwrites+" 次";
+if(n3.read_ts)t+=" · 最近读取 "+fTime(n3.read_ts);
+let e="";if(n3.avail==0)e=' · <span class="bad">开关已停用：'+esc(n3.error)+"</span>";else if(n3.error)e=' · <span class="bad">'+esc(n3.error)+"</span>";
+$("#nr3dst").innerHTML=esc(t)+e;
+if(S.eff&&n3.on>=0)S.eff.nr3d=n3.on?"on":"off"}
 ctlState();update()}
 
 function ctlState(){
@@ -489,6 +504,7 @@ else{S.unsaved=true;out.push(["mut","未保存：重启后失效。确认没问�
 sessionStorage.setItem("aetuner.unsaved",S.unsaved?"1":"0");
 if(!j.hcg_applied)out.push(["warn","HCG 未生效："+(j.hcg&&j.hcg.error||"见 HCG 状态")]);
 if(j.ircut_applied===false)out.push(["warn","IR-CUT 未生效："+(j.ircut&&j.ircut.error||"见 IR-CUT 状态")]);
+if(j.nr3d_applied===false)out.push(["warn","3D 降噪未生效："+(j.nr3d&&j.nr3d.error||"见 3D 降噪状态")]);
 if(j.restart_required&&j.restart_required.length)out.push(["warn","需重启 aetuner 才生效："+j.restart_required.join("、")]);
 if(j.target&&j.target.note)out.push(["mut","说明："+j.target.note]);
 S.cfg=j.config;F.forEach(f=>{if(S.cfg[f.k]!==undefined&&!S.bad[f.k])S.form[f.k]=String(S.cfg[f.k])});

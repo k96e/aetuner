@@ -52,6 +52,9 @@ typedef struct {
     long hcg_i2c_bus, hcg_i2c_addr;
     /* 1.5.0: IR-CUT filter (GPIO7_7, see IRCUT.md) */
     long ircut;                /* keep | 0 = day (filter in) | 1 = night (filter out) */
+    /* 1.6.0: VPSS 3DNR (VPSS group 0 bNrEn, see VPSS_3DNR.md) */
+    long nr3d;                 /* keep | 0 = off | 1 = on */
+    long nr3d_check_s;         /* while nr3d != keep: re-read bNrEn every n s and write it again if changed; 0 = never */
 } ae_cfg_t;
 
 /* longest exposure the sensor driver can produce: VMAX is clamped to 0xFFFF lines

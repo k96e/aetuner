@@ -1,0 +1,107 @@
+# VPSS 3DNR on the device (UD-6231FWA-E, robcat v3.6.8NF, kernel 3.18.20), 2026-12-15.
+# Collected with a stand-alone probe (raw ioctls on /dev/vpss, same calls as libmpi.so; not part of this repository).
+# aetuner 1.5.0 was running with manual exposure (Again 31744 = ISO 3100) during all three runs.
+
+## 1. read only: GetGrpAttr / GrpQuery / GetGrpNRSParam(V3) of group 0
+--- HI_MPI_VPSS_GetGrpAttr (96 B)
+GetGrpAttr: ok
+  000: 80 07 00 00 38 04 00 00 17 00 00 00 00 00 00 00
+  010: 00 00 00 00 01 00 00 00 00 00 00 00 02 00 00 00
+  020: 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00
+  030: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  040: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  050: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  +00 w0  = 1920       (0x00000780)     +04 w1  = 1080       (0x00000438)
+  +08 w2  = 23         (0x00000017)     +12 w3  = 0          (0x00000000)
+  +16 w4  = 0          (0x00000000)     +20 w5  = 1          (0x00000001)
+  +24 w6  = 0          (0x00000000)     +28 w7  = 2          (0x00000002)
+  +32 w8  = 0          (0x00000000)     +36 w9  = 0          (0x00000000)
+  +40 w10 = 0          (0x00000000)     +44 w11 = 1          (0x00000001)
+  +48 w12 = 0          (0x00000000)     +52 w13 = 0          (0x00000000)
+  +56 w14 = 0          (0x00000000)     +60 w15 = 0          (0x00000000)
+  +64 w16 = 0          (0x00000000)     +68 w17 = 0          (0x00000000)
+  +72 w18 = 0          (0x00000000)     +76 w19 = 0          (0x00000000)
+  +80 w20 = 0          (0x00000000)     +84 w21 = 0          (0x00000000)
+  +88 w22 = 0          (0x00000000)     +92 w23 = 0          (0x00000000)
+  u32MaxW=1920 u32MaxH=1080 enPixFmt=23 (SP420=23) bIeEn=0 bDciEn=0
+  bNrEn=1  stNrAttr{enNrType=0 (0 VIDEO) u32RefFrameNum=2 enNrRefSource=0 (0 RFR) enNrOutputMode=0 (0 NORMAL)}
+  bHistEn=0 enDieMode=1 (1 nodie) bStitchBlendEn=0 enStitchBlendMode=0
+  layout check: PASS 
+
+--- HI_MPI_VPSS_GrpQuery (16 B)
+GrpQuery: ok
+  enNrType=0 enNRVer=3 (V3) enOptType=0 (0 MANUAL 1 AUTO) enNrIntfType=0 (0 S 1 X 2 B)
+
+--- HI_MPI_VPSS_GetGrpNRSParam (48 B), enNRVer tried 3 then 4
+GetGrpNRSParam enNRVer=3: ok
+  000: 03 00 00 00 00 20 40 00 c8 c8 58 58 64 00 00 00
+  010: 00 00 50 50 69 03 10 b2 b2 52 9c 9c 08 00 00 00
+  020: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  returned enNRVer=3
+  NRS_PARAM_V3_S:
+    sf0_ies=0 sf0_ieb=32 sf0_iet=64 _rB_=0
+    sf0_bright=200 sf0_dark=200  sf1_bright=88 sf1_dark=88  tf1_md_thresh=100
+    sf2_bright=0 sf2_dark=0  tf2_md_thresh=0
+    sfk_bright=80 sfk_dark=80 sf_ed_thresh=105
+    sfk_profile=3 tf_mth_linear_flg=0 reserved=0  sfk_ratio=16 sf_bsc_freq=0
+    tf1_md_type=2 tf1_still=11  tf2_md_type=2 tf2_still=11
+    tf1_md_profile=2 tf2_md_profile=2 tf_profile=1
+    csf_strength=156 ctf_range=156  ctf_strength=8 tf1_moving=0 tf2_moving=0
+
+## 2. read only: /proc/umap/vpss NR excerpts at the same time
+-------------------------------VPSS GRP ATTR----------------------------------------------------------------
+   GrpID    MaxW    MaxH  PixFmt DieMode   DciEn    NrEn  HistEn StitchBlendEn
+       0    1920    1080   SP420   nodie       N       Y       N             N
+
+-------------------------------VPSS NR PARAM----------------------------------------------------------------
+   GrpID    NrEn   NR_TYPE   REF_NUM   REF_SRC  OPT_MODE  OUT_TYPE      Comp    NR_VER   NR_INTF
+       0       Y     VIDEO         2       RFR    MANUAL    NORMAL         Y     VER_3      NR_S
+
+-------------------------------VPSS NR AUTO ATTR------------------------------------------------------------
+   GrpID   NR_TYPE     MID_ISO   LEFT_IDEX    LEFT_ISO  RIGHT_IDEX   RIGHT_ISO
+
+-------------------------------VPSS GRP WORK STATUS---------------------------------------------------------
+   GrpID    RecvPic0     ViLost0    RecvPic1     ViLost1       NewDo   OldDo NewUnDo     OldUnDo StartFl  bStart      CostTm   MaxCostTm
+       0       16760           0           0           0       16760       0       0           0       0       Y       10643       10837
+
+## 3. read only, 120 s, GetGrpNRSParam every 10 ms: no change (ISO fixed at 3100 by the manual exposure)
+=== watch done: 3892 polls, 0 NRS changes, 0 get failures
+
+## 4. write test: bNrEn 1 -> 0 for 30 s, then back to 1
+-- baseline 5s with NR on
+t=0: procNrEn=Y NR_INTF=NR_S OPT=MANUAL NewDo=19904 SendOkSum=39806 CostTm=10650 MaxCostTm=10837 | ISO=3100 Again=31744 Line=3
+t=5: procNrEn=Y NR_INTF=NR_S OPT=MANUAL NewDo=20000 SendOkSum=40000 CostTm=10650 MaxCostTm=10837 | ISO=3100 Again=31744 Line=3
+VPSS fps with NR on: 19.14
+
+-- SetGrpAttr bNrEn=0
+SetGrpAttr: ok
+read back: bNrEn=0; other words identical to what was set
+/proc NrEn after 1s: N
+GetGrpNRSParam while NR off: ok
+Query while NR off: type 0 ver 3 opt 0 intf 0
+
+-- hold 30s, 1 sample/s (Ctrl-C restores)
+[   0] procNrEn=N NR_INTF=NR_S OPT=MANUAL NewDo=20020 SendOkSum=40040 CostTm=10116 MaxCostTm=10837 | ISO=3100 Again=31744 Line=3
+  ... (29 more samples, all NrEn=N, NewDo +19..20 per second)
+[  30] procNrEn=N NR_INTF=NR_S OPT=MANUAL NewDo=20611 SendOkSum=41222 CostTm=10113 MaxCostTm=10837 | ISO=3100 Again=31744 Line=3
+VPSS fps with NR off: 19.16 (on: 19.14), CostTm on 10650 -> off 10113 us
+re-enabled by someone: no
+
+-- restore bNrEn=1
+restoring original GrpAttr (bNrEn=1)
+SetGrpAttr: ok
+after restore: procNrEn=Y NR_INTF=NR_S OPT=MANUAL NewDo=20615 SendOkSum=41230 CostTm=10639 MaxCostTm=10837 | ISO=3100 Again=31744 Line=3
+RESTORE OK (GetGrpAttr bNrEn=1, /proc NrEn=Y)
+3s after restore: procNrEn=Y NR_INTF=NR_S OPT=MANUAL NewDo=20673 SendOkSum=41346 CostTm=10638 MaxCostTm=10837 | ISO=3100 Again=31744 Line=3
+
+RESULT: disable=accepted, video during test=flowing, re-enable=ok
+
+## 5. NRS V3 values above vs robcat's per-ISO tables (robcat_iso_tables.txt), ISO 3100 = class 4 (3000 < ISO <= 5080)
+  sf0_bright / sf0_dark     200 / 200   0x3c0a8c 180,180,180,200,[200],...  (0x3c0ab4 same at class 4)
+  sf1_bright / sf1_dark      88 / 88    0x3c0adc  56, 72,100, 50,[ 88],...
+  sfk_bright / sfk_dark      80 / 80    0x3c0b04  62, 70, 85, 90,[ 80],...  (or 0x3c0cbc 60,60,80,80,[80])
+  tf1_md_thresh             100         0x3c0b2c 100, 90, 95, 80,[100],...
+  tf1_still / tf2_still      11 / 11    0x3c0b54 all 11
+  csf_strength / ctf_range  156 / 156   0x3c0ce4 128,128,128,128,[156],...
+  ctf_strength                8         0x3c0d0c   2,  2,  8,  8,[  8],...
+  sf2_* / tf2_md_thresh       0         (second spatial / temporal stage unused)

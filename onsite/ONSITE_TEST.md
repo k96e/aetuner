@@ -180,7 +180,7 @@ aetuner 的运行日志写在 `/mnt/ram/aetuner.log`，大小限制 256KB，超�
 sh collect.sh
 ```
 
-它会生成 `/mnt/ram/aetuner_test.tar`，内容包括所有步骤的日志、proc、media-mem、dmesg 尾部和 ps 输出。
+它会生成 `/mnt/ram/aetuner_test.tar`，内容包括所有步骤的日志、proc（1.6.0 起另有 `/proc/umap/vpss`）、media-mem、dmesg 尾部和 ps 输出。
 
 在电脑上（tools 目录），执行：
 
@@ -200,3 +200,4 @@ nc 192.168.1.236 9000 < /mnt/ram/aetuner_test.tar
 
 - `sh /mnt/ram/aetuner_test/vreg_dump.sh`（附件 tools 里的脚本，只读导出 VirtReg）：分别在遮住和不遮镜头的情况下各执行一次；
 - `./aeprobe` 单独执行（只读，随时可以执行）。
+- `cat /proc/umap/vpss`（只读）：1.6.0 的 3DNR 开关是否生效，看 `VPSS GRP ATTR` 和 `VPSS NR PARAM` 两节的 `NrEn`（Y 开 / N 关），与 `aetuner --http GET /api/nr3d` 的 `on` 对照。

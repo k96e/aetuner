@@ -15,6 +15,7 @@
 #include "webui.h"
 #include "sns.h"
 #include "ircut.h"
+#include "vpss.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -117,6 +118,17 @@ typedef struct {
     int  ircut_data, ircut_dir;    /* GPIO7 DATA / DIR of the last read, -1 = none */
     long ircut_sets, ircut_reads, ircut_read_ts;
     char ircut_err[200];
+    /* 1.6.0: VPSS 3DNR (group 0 bNrEn) */
+    const vpss_io_t *vio;
+    int  nr3d_avail;               /* -1 not read yet, 0 disabled (no /dev/vpss, unexpected layout, failures), 1 ok */
+    int  nr3d_on;                  /* bNrEn of the last read, -1 = none */
+    int  nr3d_state;               /* -1 unknown, 0/1 = what aetuner wrote and read back (or found) */
+    int  nr3d_rd_fails, nr3d_wr_fails;   /* consecutive failures; 3 disable the switch */
+    unsigned nr3d_attr[VPSS_ATTR_WORDS]; /* VPSS_GRP_ATTR_S of the last read */
+    int  nr3d_have_attr;
+    long nr3d_sets, nr3d_overwrites, nr3d_reads, nr3d_read_ts;
+    long long nr3d_next;           /* next re-read (nr3d_check_s > 0) */
+    char nr3d_err[240];
 } app_t;
 
 /* keys read only at start: a change through the API is saved but takes effect after a restart */
@@ -549,6 +561,141 @@ static void ircut_to_json(const app_t *a, sbuf_t *b)
     sb_puts(b, "\"}");
 }
 
+/* ---------------- VPSS 3DNR (group 0 bNrEn, VPSS_3DNR.md) ----------------
+ * A manual switch.  robcat creates VPSS group 0 with bNrEn = 1 and afterwards only writes the
+ * 3DNR strength (SetGrpNRSParam, per ISO class), which leaves bNrEn alone.  A switch is
+ * GetGrpAttr -> change bNrEn only -> SetGrpAttr -> GetGrpAttr, and the other 23 words must come
+ * back as written.  Every read checks that the structure looks like the video group of
+ * VPSS_3DNR.md (vpss_attr_plausible); if it does not, the switch is disabled before anything is
+ * written.  While the switch is in use, nr3d_check_s re-reads bNrEn and writes it again if it
+ * changed (a group re-created by robcat comes back with NR on).  Failures only disable this
+ * switch, never the AE.  The state file records "aetuner switched 3DNR off" so that a restart in
+ * the same boot (kill -9) can still switch it back on. */
+static void nr3d_disable(app_t *a, const char *msg)
+{
+    a->nr3d_avail = 0;
+    a->nr3d_state = -1;
+    strlcpy_s(a->nr3d_err, msg, sizeof a->nr3d_err);
+    LOGE("3DNR switch disabled: %s", msg);
+}
+
+static int nr3d_fail(app_t *a, int *count, const char *msg)
+{
+    strlcpy_s(a->nr3d_err, msg, sizeof a->nr3d_err);
+    if (a->nr3d_avail < 0 || ++*count >= 3) nr3d_disable(a, msg);
+    else LOGE("3DNR: %s", msg);
+    return -1;
+}
+
+/* fresh GetGrpAttr of the group.  0 ok */
+static int nr3d_read(app_t *a)
+{
+    if (a->nr3d_avail == 0) return -1;
+    unsigned w[VPSS_ATTR_WORDS];
+    int r = a->vio->get(VPSS_NR_GRP, w);
+    if (r) {
+        char e[120], m[240];
+        vpss_err_text(r, e, sizeof e);
+        snprintf(m, sizeof m, "GetGrpAttr of VPSS group %d (%s, %s) failed: %s", VPSS_NR_GRP, VPSS_DEV, a->vio->name, e);
+        return nr3d_fail(a, &a->nr3d_rd_fails, m);
+    }
+    char why[240];
+    if (!vpss_attr_plausible(w, why, sizeof why)) { nr3d_disable(a, why); return -1; }
+    a->nr3d_rd_fails = 0;
+    a->nr3d_reads++;
+    a->nr3d_read_ts = wall_s();
+    memcpy(a->nr3d_attr, w, sizeof w);
+    a->nr3d_have_attr = 1;
+    a->nr3d_on = (int)w[VGA_NR];
+    if (a->nr3d_avail < 0) {
+        a->nr3d_avail = 1;
+        LOGI("3DNR: VPSS group %d %ux%u, bNrEn = %d, %u reference frames (%s)%s", VPSS_NR_GRP, w[VGA_MAXW], w[VGA_MAXH], a->nr3d_on,
+             w[VGA_NR_REFNUM], a->vio->name, !a->nr3d_on && a->hist.nr3d_off ? " - still off from an earlier aetuner run" :
+             !a->nr3d_on ? " - already off (not by aetuner)" : "");
+    }
+    return 0;
+}
+
+/* switch 3DNR on / off.  0 ok (also when it already is) */
+static int nr3d_set(app_t *a, int on, const char *why)
+{
+    if (nr3d_read(a)) return -1;
+    if (a->nr3d_on == on) {
+        a->nr3d_state = on;
+        a->nr3d_wr_fails = 0;
+        a->nr3d_err[0] = 0;
+        if ((on ? 0 : 1) != a->hist.nr3d_off && !a->dry_run) { a->hist.nr3d_off = !on; save_state(a); }   /* off found: ours now */
+        return 0;
+    }
+    if (a->nr3d_state == on) {
+        a->nr3d_overwrites++;
+        LOGW("3DNR: bNrEn changed to %d behind aetuner's back (VPSS group re-created?) - %s: writing %d again", a->nr3d_on, why, on);
+    }
+    if (a->dry_run) {
+        printf("DRY-RUN VPSS group %d bNrEn: %d -> %d (3DNR %s)\n", VPSS_NR_GRP, a->nr3d_on, on, on ? "on" : "off");
+        return 0;
+    }
+    if (!on && !a->hist.nr3d_off) { a->hist.nr3d_off = 1; save_state(a); }    /* state first, then write */
+    unsigned w[VPSS_ATTR_WORDS];
+    memcpy(w, a->nr3d_attr, sizeof w);
+    w[VGA_NR] = (unsigned)on;
+    int r = a->vio->set(VPSS_NR_GRP, w);
+    if (r) {
+        char e[120], m[240];
+        vpss_err_text(r, e, sizeof e);
+        snprintf(m, sizeof m, "SetGrpAttr of VPSS group %d with bNrEn=%d failed: %s", VPSS_NR_GRP, on, e);
+        a->nr3d_state = -1;
+        return nr3d_fail(a, &a->nr3d_wr_fails, m);
+    }
+    a->nr3d_sets++;
+    if (nr3d_read(a)) { a->nr3d_state = -1; return -1; }
+    if (memcmp(a->nr3d_attr, w, sizeof w)) {
+        int i = 0;
+        while (i < (int)VPSS_ATTR_WORDS - 1 && a->nr3d_attr[i] == w[i]) i++;
+        char m[240];
+        snprintf(m, sizeof m, "GetGrpAttr after SetGrpAttr (bNrEn=%d) differs at word %d: wrote %u, read %u", on, i, w[i], a->nr3d_attr[i]);
+        a->nr3d_state = -1;
+        return nr3d_fail(a, &a->nr3d_wr_fails, m);
+    }
+    a->nr3d_state = on;
+    a->nr3d_wr_fails = 0;
+    a->nr3d_err[0] = 0;
+    LOGI("3DNR %s (%s): VPSS group %d bNrEn %d -> %d, read back ok", on ? "on" : "off", why, VPSS_NR_GRP, !on, on);
+    if (on && a->hist.nr3d_off) { a->hist.nr3d_off = 0; save_state(a); }
+    return 0;
+}
+
+/* 1 on / 0 off, or -1 = leave it alone.  nr3d=keep and enable=0 mean "robcat's value" (on),
+ * so a 3DNR that aetuner switched off is switched back on. */
+static int nr3d_wanted(const app_t *a)
+{
+    if (a->cfg.enable && a->cfg.nr3d != CFG_KEEP) return a->cfg.nr3d ? 1 : 0;
+    return a->hist.nr3d_off || a->nr3d_state == 0 ? 1 : -1;
+}
+
+static int nr3d_sync(app_t *a, const char *why)
+{
+    int w = nr3d_wanted(a);
+    a->nr3d_next = now_ms() + a->cfg.nr3d_check_s * 1000;
+    if (w < 0) return 0;
+    if (a->nr3d_avail == 0) return -1;
+    return nr3d_set(a, w, why);
+}
+
+static void nr3d_to_json(const app_t *a, sbuf_t *b)
+{
+    char mode[16];
+    cfg_get_text(&a->cfg, "nr3d", mode, sizeof mode);
+    sb_printf(b, "{\"mode\":\"%s\",\"wanted\":%d,\"avail\":%d,\"on\":%d,\"state\":%d,\"set_by_aetuner\":%d,\"grp\":%d,",
+              mode, nr3d_wanted(a), a->nr3d_avail, a->nr3d_on, a->nr3d_state, a->hist.nr3d_off, VPSS_NR_GRP);
+    if (a->nr3d_have_attr)
+        sb_printf(b, "\"max_w\":%u,\"max_h\":%u,\"ref_frames\":%u,", a->nr3d_attr[VGA_MAXW], a->nr3d_attr[VGA_MAXH], a->nr3d_attr[VGA_NR_REFNUM]);
+    sb_printf(b, "\"sets\":%ld,\"overwrites\":%ld,\"reads\":%ld,\"read_ts\":%ld,\"check_s\":%ld,\"io\":\"%s\",\"error\":\"",
+              a->nr3d_sets, a->nr3d_overwrites, a->nr3d_reads, a->nr3d_read_ts, a->cfg.nr3d_check_s, a->vio ? a->vio->name : "");
+    for (const char *p = a->nr3d_err; *p; p++) if (*p != '"' && *p != '\\' && (unsigned char)*p >= 0x20) sb_put(b, p, 1);
+    sb_puts(b, "\"}");
+}
+
 /* ---------------- ISP modules (NR / DPC / sharpen) ----------------
  * Same pattern as the AE: guarded Get -> change only the controlled fields -> the Set
  * MPI's own checks -> Set -> read back.  A module whose MPI is missing, whose layout
@@ -863,13 +1010,14 @@ static int do_restore(app_t *a, const char *why, int sync)
 {
     int hr = a->hist.hcg_on || a->hcg_state == 1 ? hcg_set(a, 0, why) : 0;   /* the sensor first: independent of the ISP */
     if (a->hist.ircut_night && ircut_set(a, 0, why) && !hr) hr = -1;          /* IR-CUT back to day */
+    if ((a->hist.nr3d_off || a->nr3d_state == 0) && nr3d_set(a, 1, why) && !hr) hr = -1;   /* 3DNR back on */
     if (!a->orig.valid) { LOGE("restore: no snapshot"); return -1; }
     ae_target_t saved = a->target;
     int saved_ok = a->target_ok;
     unsigned mask = a->touched_mask | (a->cfg.enable ? a->target.mask : 0);
     int route = a->touched_route || (a->cfg.enable && a->target.route_ctl);
     unsigned imask = (a->touched_isp | (a->cfg.enable ? a->target.isp.mask : 0)) & a->orig.isp.valid;
-    if (!mask && !route && !imask) { LOGI("restore (%s): nothing was changed%s", why, hr ? " (but HCG / IR-CUT could not be switched back)" : ""); return hr; }
+    if (!mask && !route && !imask) { LOGI("restore (%s): nothing was changed%s", why, hr ? " (but HCG / IR-CUT / 3DNR could not be switched back)" : ""); return hr; }
     ae_target_restore(&a->orig, mask, route, imask, &a->target);
     a->target_ok = 1;
     a->isp_force = 1;
@@ -1066,6 +1214,9 @@ static void api_status(app_t *a, http_resp_t *rs)
     if (a->ircut_avail != 0) ircut_read(a);           /* the only periodic read: when the state is asked for */
     sb_puts(b, ",\"ircut\":");
     ircut_to_json(a, b);
+    if (a->nr3d_avail != 0) nr3d_read(a);             /* one GetGrpAttr ioctl per status request */
+    sb_puts(b, ",\"nr3d\":");
+    nr3d_to_json(a, b);
     sb_printf(b, ",\"guard_active\":%d,\"hold_rewrites\":%ld,\"l500\":%u", a->guard_active, a->hold_rewrites, a->l500);
     sb_printf(b, ",\"enforcing\":%d,\"enable\":%ld,\"overwrite_count\":%ld,\"last_overwrite_ts\":%ld,\"last_overwrite\":\"",
               a->enforcing && a->cfg.enable && !a->abi_tripped, a->cfg.enable, a->overwrite_count, a->last_overwrite_ts);
@@ -1120,6 +1271,7 @@ static void api_config_post(app_t *a, const http_req_t *rq, http_resp_t *rs)
     }
     int hr = hcg_sync(a, "api config");
     int ir = ircut_sync(a, "api config");
+    int nr = nr3d_sync(a, "api config");
     int saved = 0;
     if (persist && !a->dry_run) saved = cfg_save(&a->cfg, a->cfg_path) == 0;
     sb_printf(&rs->body, "{\"ok\":true,\"applied\":%s,\"hcg_applied\":%s,\"saved\":%s,\"restart_required\":[%s],\"hcg\":",
@@ -1127,6 +1279,8 @@ static void api_config_post(app_t *a, const http_req_t *rq, http_resp_t *rs)
     hcg_to_json(a, &rs->body);
     sb_printf(&rs->body, ",\"ircut_applied\":%s,\"ircut\":", ir == 0 ? "true" : "false");
     ircut_to_json(a, &rs->body);
+    sb_printf(&rs->body, ",\"nr3d_applied\":%s,\"nr3d\":", nr == 0 ? "true" : "false");
+    nr3d_to_json(a, &rs->body);
     sb_puts(&rs->body, ",\"target\":");
     ae_target_to_json(&a->target, &rs->body);
     sb_puts(&rs->body, ",\"config\":");
@@ -1143,6 +1297,7 @@ static void api_config_post(app_t *a, const http_req_t *rq, http_resp_t *rs)
  *   hcg          0x3009 bit 4; read over I2C only when aetuner already uses the switch (hcg != keep),
  *                otherwise the last value read (hcg=keep promises not to touch I2C)
  *   ircut        GPIO7_7, a fresh read (day | night)
+ *   nr3d         VPSS group 0 bNrEn, a fresh GetGrpAttr (on | off)
  *   enable       1 while aetuner is enforcing
  *   other keys   the running value: the start value for RESTART_KEYS, else the current config
  * null = not readable now (reason in "source") or not in use in the current ae_mode
@@ -1186,7 +1341,7 @@ static const char *const EFF_HW_KEYS[] = {
     "slow_gain_threshold", "slow_exp_max_us", "antiflicker_en", "antiflicker_freq", "antiflicker_mode", "compensation",
     "ev_bias", "speed", "tolerance", "strategy", "hist_ratio_slope", "max_hist_offset", "route_mode", "route", "exp_op",
     "me_exp_us", "me_again", "me_dgain", "me_ispdgain", "nr_enable", "nr_thresh", "dpc_dynamic", "sharpen_enable",
-    "sharpen_texture", "sharpen_edge", "bayer_sharpen_enable", "hcg", "ircut", "http_token", NULL };
+    "sharpen_texture", "sharpen_edge", "bayer_sharpen_enable", "hcg", "ircut", "nr3d", "http_token", NULL };
 
 static void api_effective(app_t *a, http_resp_t *rs)
 {
@@ -1315,6 +1470,15 @@ static void api_effective(app_t *a, http_resp_t *rs)
         jw_str(&src, "ircut", a->ircut_err[0] ? a->ircut_err : "read failed");
     }
 
+    /* VPSS 3DNR */
+    if (nr3d_read(a) == 0) {
+        jw_val(&w, "nr3d", a->nr3d_on);
+        jw_str(&src, "nr3d", "ok");
+    } else {
+        jw_null(&w, "nr3d");
+        jw_str(&src, "nr3d", a->nr3d_err[0] ? a->nr3d_err : "read failed");
+    }
+
     /* everything else: the values the daemon runs with */
     for (int i = 0; cfg_key_at(i); i++) {
         const char *k = cfg_key_at(i);
@@ -1418,6 +1582,20 @@ static void http_handler(const http_req_t *rq, http_resp_t *rs, void *ctx)
         if (r) rs->status = 503;
         return;
     }
+    if (!strcmp(p, "nr3d")) {        /* read-only: one GetGrpAttr of VPSS group 0 */
+        if (post) { json_err(rs, 405, "GET only - switch with POST /api/config nr3d=off|on|keep"); return; }
+        int r = nr3d_read(a);
+        sb_printf(&rs->body, "{\"ok\":%s,\"nr3d\":", r == 0 ? "true" : "false");
+        nr3d_to_json(a, &rs->body);
+        if (r == 0) {
+            sb_puts(&rs->body, ",\"attr\":[");
+            for (unsigned i = 0; i < VPSS_ATTR_WORDS; i++) sb_printf(&rs->body, "%s%u", i ? "," : "", a->nr3d_attr[i]);
+            sb_puts(&rs->body, "]");
+        }
+        sb_puts(&rs->body, "}\n");
+        if (r) rs->status = 503;
+        return;
+    }
     if (!strcmp(p, "orig")) {
         sb_printf(&rs->body, "{\"ok\":%s,\"source\":\"%s\",\"taken_at\":%ld,\"file\":\"%s\",\"file_valid\":%d,\"exp\":",
                   a->orig.valid ? "true" : "false", a->orig.source, a->orig.taken_at, a->cfg.orig_file, a->file_snap.valid);
@@ -1455,12 +1633,14 @@ static void http_handler(const http_req_t *rq, http_resp_t *rs, void *ctx)
             for (int m = 0; m < ISPM_N; m++) if (a->ispm[m].avail == 0) { a->ispm[m].avail = -1; a->ispm[m].fails = 0; a->ispm[m].err[0] = 0; }
             if (a->hcg_avail == 0) { a->hcg_avail = -1; a->hcg_fails = 0; a->hcg_err[0] = 0; }
             if (a->ircut_avail == 0) { a->ircut_avail = -1; a->ircut_err[0] = 0; }
+            if (a->nr3d_avail == 0) { a->nr3d_avail = -1; a->nr3d_rd_fails = a->nr3d_wr_fails = 0; a->nr3d_err[0] = 0; }
             if (rebuild_target(a)) { json_err(rs, 400, a->target_err); return; }
             a->enforcing = 1;
             a->guard_active = 0;
             r = enforce(a, "api enable");
             if (hcg_sync(a, "api enable") && !r) r = -1;
             if (ircut_sync(a, "api enable") && !r) r = -1;
+            if (nr3d_sync(a, "api enable") && !r) r = -1;
         } else {
             r = do_restore(a, "api enable=0", 0);
             a->cfg.enable = 0;
@@ -1497,6 +1677,8 @@ static void usage(void)
            "     hcg=keep / enable=0 / exit switch back what aetuner switched on.  GET /api/hcg reads 0x3009.\n"
            "IR-CUT: --set ircut=night|day switches the filter (GPIO7_7 via /dev/mem, one write);\n"
            "     ircut=keep / enable=0 / exit switch a night set by aetuner back to day.  GET /api/ircut reads the pin.\n"
+           "3DNR: --set nr3d=off|on switches the VPSS 3DNR (group 0 bNrEn via /dev/vpss, read back);\n"
+           "     nr3d=keep / enable=0 / exit switch a 3DNR that aetuner switched off back on.  GET /api/nr3d reads it.\n"
            "exit codes: 0 ok, 1 runtime error, 2 backend/ISP unavailable, 3 config error, 4 ABI tripwire, 5 already running\n",
            AE_VERSION, backend_list());
 }
@@ -1513,6 +1695,9 @@ int main(int argc, char **argv)
     a->ircut_avail = -1;
     a->ircut_night = -1;
     a->ircut_data = a->ircut_dir = -1;
+    a->nr3d_avail = -1;
+    a->nr3d_on = -1;
+    a->nr3d_state = -1;
     a->start_ms = now_ms();
     strcpy(a->cfg_path, "/app/config/aetuner.conf");
     strcpy(a->lock_path, access("/mnt/ram", W_OK) == 0 ? "/mnt/ram/aetuner.lock" : "/tmp/aetuner.lock");
@@ -1589,8 +1774,9 @@ int main(int argc, char **argv)
     sns_i2c_setup(a->hcg_bus, a->hcg_addr);
     a->sio = &sns_io_i2c;
     a->iio = &ircut_io_devmem;
+    a->vio = &vpss_io_dev;
 #ifndef AE_NO_MOCK
-    if (!strcmp(a->be->name, "mock")) { a->sio = &sns_io_mock; a->iio = &ircut_io_mock; }   /* emulated registers */
+    if (!strcmp(a->be->name, "mock")) { a->sio = &sns_io_mock; a->iio = &ircut_io_mock; a->vio = &vpss_io_mock; }   /* emulated devices */
 #endif
 
     struct sigaction sa;
@@ -1639,6 +1825,11 @@ int main(int argc, char **argv)
             printf("IR-CUT: %s\n", ir ? a->ircut_err : a->dry_run ? "dry-run" : "switched back to day (GPIO7_7 = 1)");
             if (ir) hr = -1;
         }
+        if (a->hist.nr3d_off) {                                          /* state file: aetuner had switched 3DNR off */
+            int nr = nr3d_set(a, 1, "restore");
+            printf("3DNR: %s\n", nr ? a->nr3d_err : a->dry_run ? "dry-run" : "switched back on (bNrEn = 1, read back ok)");
+            if (nr) hr = -1;
+        }
         if (!ref) { LOGE("--restore: no baseline (state %s / snapshot %s)", a->cfg.state_file, a->cfg.orig_file); return EXIT_RUNTIME; }
         a->orig = *ref;
         ae_target_restore(&a->orig, RESTORE_STATIC, 1, IF_ALL, &a->target);
@@ -1646,7 +1837,7 @@ int main(int argc, char **argv)
         a->cfg.enable = 0;
         int r = hold(a, "restore");
         printf("RESULT: %s restore from %s%s%s\n", r == 0 && !hr ? "OK" : "FAIL", ref == &a->state_bl ? a->cfg.state_file : a->cfg.orig_file,
-               a->hold_rewrites ? " (robcat reverted it, re-written)" : "", hr ? " HCG / IR-CUT not restored" : "");
+               a->hold_rewrites ? " (robcat reverted it, re-written)" : "", hr ? " HCG / IR-CUT / 3DNR not restored" : "");
         return r == 0 && !hr ? 0 : EXIT_RUNTIME;
     }
     {
@@ -1703,12 +1894,13 @@ int main(int argc, char **argv)
         int r = hold(a, "once");
         int hr = hcg_sync(a, "once");
         int ir = ircut_sync(a, "once");
+        int nr = nr3d_sync(a, "once");
         if (r == 0 && !a->dry_run) { check_effective(a, 1); check_manual(a, 1); }
         char rs[600];
         ae_route_to_str(&a->target.route, rs, sizeof rs);
         int isp_bad = 0;
         for (int m = 0; m < ISPM_N; m++) if ((a->target.isp.mask & isp_mod_fields(m)) && a->ispm[m].avail == 0) isp_bad++;
-        printf("RESULT: %s exp_max=%u (AE limit %u, measured %u) route=%s%s%s%s\n", r ? "FAIL" : isp_bad || hr || ir ? "PARTIAL" : "OK", a->target.exp_max,
+        printf("RESULT: %s exp_max=%u (AE limit %u, measured %u) route=%s%s%s%s\n", r ? "FAIL" : isp_bad || hr || ir || nr ? "PARTIAL" : "OK", a->target.exp_max,
                a->target.exp_eff, a->eff_actual, a->target.route_ctl ? rs : "-", a->target.note[0] ? " note: " : "", a->target.note,
                a->eff_state == 2 ? " WARNING: shutter limit not reached" : "");
         if (a->man_state) printf("MANUAL: %s\n", a->man_msg);
@@ -1724,7 +1916,12 @@ int main(int argc, char **argv)
             else if (a->dry_run) printf("IR-CUT: dry-run, GPIO7_7 = %d now\n", !a->ircut_night);
             else printf("IR-CUT: %s, GPIO7_7 = %d\n", ircut_wanted(a) ? "night" : "day", !ircut_wanted(a));
         }
-        if ((isp_bad || hr || ir) && !r) r = 1;
+        if (nr3d_wanted(a) >= 0) {
+            if (nr) printf("3DNR: not applied: %s\n", a->nr3d_err);
+            else if (a->dry_run) printf("3DNR: dry-run, bNrEn = %d now\n", a->nr3d_on);
+            else printf("3DNR: %s, VPSS group %d bNrEn = %d (read back)\n", nr3d_wanted(a) ? "on" : "off", VPSS_NR_GRP, a->nr3d_on);
+        }
+        if ((isp_bad || hr || ir || nr) && !r) r = 1;
         return r == 0 ? 0 : EXIT_RUNTIME;
     }
 
@@ -1743,6 +1940,7 @@ int main(int argc, char **argv)
     if (a->cfg.enable) enforce(a, "initial apply");
     hcg_sync(a, "initial apply");
     ircut_sync(a, "initial apply");
+    nr3d_sync(a, "initial apply");
     long long next = now_ms() + a->cfg.watch_interval_ms;
     while (!g_quit) {
         if (g_reload) {
@@ -1764,6 +1962,7 @@ int main(int argc, char **argv)
                 a->enforcing = a->cfg.enable != 0;
                 hcg_sync(a, "reload");
                 ircut_sync(a, "reload");
+                nr3d_sync(a, "reload");
             }
         }
         fd_set rf;
@@ -1800,6 +1999,7 @@ int main(int argc, char **argv)
                 if (a->be->get_exp(&e) == 0) { a->last_exp = e; a->have_last = 1; }
             }
             if (a->cfg.hcg_check_s > 0 && a->hcg_avail == 1 && now >= a->hcg_next && hcg_wanted(a) >= 0) hcg_sync(a, "check");
+            if (a->cfg.nr3d_check_s > 0 && !a->dry_run && a->nr3d_avail == 1 && now >= a->nr3d_next && nr3d_wanted(a) >= 0) nr3d_sync(a, "check");
         }
     }
     LOGI("signal received - exiting");
@@ -1811,12 +2011,13 @@ int main(int argc, char **argv)
             a->cfg.enable = en;
             if (a->hist.hcg_on || a->hcg_state == 1) hcg_set(a, 0, "exit");
             if (a->hist.ircut_night) ircut_set(a, 0, "exit");
+            if (a->hist.nr3d_off || a->nr3d_state == 0) nr3d_set(a, 1, "exit");
         } else do_restore(a, "exit", 1);
     }
     http_close_all(lfd, 2);
     if (lfd[1] >= 0) unlink(a->cfg.ctl_socket);
-    LOGI("bye (overwrites seen: %ld, sets: %ld, set failures: %ld, hold rewrites: %ld, HCG writes: %ld%s, IR-CUT writes: %ld%s)", a->overwrite_count,
-         a->set_count, a->set_fail, a->hold_rewrites, a->hcg_sets, a->hist.hcg_on ? ", HCG left ON" : "", a->ircut_sets,
-         a->hist.ircut_night ? ", IR-CUT left at night" : "");
+    LOGI("bye (overwrites seen: %ld, sets: %ld, set failures: %ld, hold rewrites: %ld, HCG writes: %ld%s, IR-CUT writes: %ld%s, "
+         "3DNR writes: %ld%s)", a->overwrite_count, a->set_count, a->set_fail, a->hold_rewrites, a->hcg_sets, a->hist.hcg_on ? ", HCG left ON" : "",
+         a->ircut_sets, a->hist.ircut_night ? ", IR-CUT left at night" : "", a->nr3d_sets, a->hist.nr3d_off ? ", 3DNR left OFF" : "");
     return 0;
 }

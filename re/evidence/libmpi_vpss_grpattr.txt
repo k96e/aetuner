@@ -1,0 +1,383 @@
+# HI_MPI_VPSS_GetGrpAttr / SetGrpAttr / GetGrpNRSParam / SetGrpNRSParam  (device /app/lib/libmpi.so md5 d2de8ab145de5cf023ba480179d5e41c)
+# arm-linux-gnueabi-objdump -d.  Pattern of every VPSS MPI (mpi_vpss.c): grp > 127 -> HI_ERR_VPSS_INVALID_DEVID;
+# fd = g_s32VpssGrpFd[grp]; if fd < 0: open("/dev/vpss", O_RDONLY) and ioctl(fd, 0x4004502a, &(grp << 16)) to bind it;
+# then return ioctl(fd, CMD, arg) - the driver's HI_ERR_* code is the ioctl return value.
+
+00035d90 <HI_MPI_VPSS_GetGrpAttr>:
+   35d90:	e59fc15c 	ldr	ip, [pc, #348]	@ 35ef4 <HI_MPI_VPSS_GetGrpAttr+0x164>
+   35d94:	e350007f 	cmp	r0, #127	@ 0x7f
+   35d98:	e16d41f0 	strd	r4, [sp, #-16]!
+   35d9c:	e08fc00c 	add	ip, pc, ip
+   35da0:	e1a04000 	mov	r4, r0
+   35da4:	e58d6008 	str	r6, [sp, #8]
+   35da8:	e58de00c 	str	lr, [sp, #12]
+   35dac:	e24dd008 	sub	sp, sp, #8
+   35db0:	8a000027 	bhi	35e54 <HI_MPI_VPSS_GetGrpAttr+0xc4>
+   35db4:	e3510000 	cmp	r1, #0
+   35db8:	e1a05001 	mov	r5, r1
+   35dbc:	0a00003a 	beq	35eac <HI_MPI_VPSS_GetGrpAttr+0x11c>
+   35dc0:	e59f6130 	ldr	r6, [pc, #304]	@ 35ef8 <HI_MPI_VPSS_GetGrpAttr+0x168>
+   35dc4:	e08f6006 	add	r6, pc, r6
+   35dc8:	e7960100 	ldr	r0, [r6, r0, lsl #2]
+   35dcc:	e3500000 	cmp	r0, #0
+   35dd0:	ba000008 	blt	35df8 <HI_MPI_VPSS_GetGrpAttr+0x68>
+   35dd4:	e3051001 	movw	r1, #20481	@ 0x5001
+   35dd8:	e3481060 	movt	r1, #32864	@ 0x8060
+   35ddc:	e1a02005 	mov	r2, r5
+   35de0:	ebff4941 	bl	82ec <ioctl@plt>
+   35de4:	e28dd008 	add	sp, sp, #8
+   35de8:	e1cd40d0 	ldrd	r4, [sp]
+   35dec:	e59d6008 	ldr	r6, [sp, #8]
+   35df0:	e28dd00c 	add	sp, sp, #12
+   35df4:	e49df004 	pop	{pc}		@ (ldr pc, [sp], #4)
+   35df8:	e59f00fc 	ldr	r0, [pc, #252]	@ 35efc <HI_MPI_VPSS_GetGrpAttr+0x16c>
+   35dfc:	e3a01000 	mov	r1, #0
+   35e00:	e1a03804 	lsl	r3, r4, #16
+   35e04:	e08f0000 	add	r0, pc, r0
+   35e08:	e58d3004 	str	r3, [sp, #4]
+   35e0c:	ebff4b10 	bl	8a54 <open@plt>
+   35e10:	e7860104 	str	r0, [r6, r4, lsl #2]
+   35e14:	e3500000 	cmp	r0, #0
+   35e18:	e1a02000 	mov	r2, r0
+   35e1c:	ba00001d 	blt	35e98 <HI_MPI_VPSS_GetGrpAttr+0x108>
+   35e20:	e305102a 	movw	r1, #20522	@ 0x502a
+   35e24:	e3441004 	movt	r1, #16388	@ 0x4004
+   35e28:	e28d2004 	add	r2, sp, #4
+   35e2c:	ebff492e 	bl	82ec <ioctl@plt>
+   35e30:	e3500000 	cmp	r0, #0
+   35e34:	e7960104 	ldr	r0, [r6, r4, lsl #2]
+   35e38:	0affffe5 	beq	35dd4 <HI_MPI_VPSS_GetGrpAttr+0x44>
+   35e3c:	ebff4b1c 	bl	8ab4 <close@plt>
+   35e40:	e3e03000 	mvn	r3, #0
+   35e44:	e7863104 	str	r3, [r6, r4, lsl #2]
+   35e48:	e3080010 	movw	r0, #32784	@ 0x8010
+   35e4c:	e34a0007 	movt	r0, #40967	@ 0xa007
+   35e50:	eaffffe3 	b	35de4 <HI_MPI_VPSS_GetGrpAttr+0x54>
+   35e54:	e59f10a4 	ldr	r1, [pc, #164]	@ 35f00 <HI_MPI_VPSS_GetGrpAttr+0x170>
+   35e58:	e3a0308a 	mov	r3, #138	@ 0x8a
+   35e5c:	e59f20a0 	ldr	r2, [pc, #160]	@ 35f04 <HI_MPI_VPSS_GetGrpAttr+0x174>
+   35e60:	e79c5001 	ldr	r5, [ip, r1]
+   35e64:	e59f109c 	ldr	r1, [pc, #156]	@ 35f08 <HI_MPI_VPSS_GetGrpAttr+0x178>
+   35e68:	e08f2002 	add	r2, pc, r2
+   35e6c:	e08f1001 	add	r1, pc, r1
+   35e70:	e5950000 	ldr	r0, [r5]
+   35e74:	ebff49e8 	bl	861c <fprintf@plt>
+   35e78:	e59f108c 	ldr	r1, [pc, #140]	@ 35f0c <HI_MPI_VPSS_GetGrpAttr+0x17c>
+   35e7c:	e1a02004 	mov	r2, r4
+   35e80:	e5950000 	ldr	r0, [r5]
+   35e84:	e08f1001 	add	r1, pc, r1
+   35e88:	ebff49e3 	bl	861c <fprintf@plt>
+   35e8c:	e3080001 	movw	r0, #32769	@ 0x8001
+   35e90:	e34a0007 	movt	r0, #40967	@ 0xa007
+   35e94:	eaffffd2 	b	35de4 <HI_MPI_VPSS_GetGrpAttr+0x54>
+   35e98:	e59f0070 	ldr	r0, [pc, #112]	@ 35f10 <HI_MPI_VPSS_GetGrpAttr+0x180>
+   35e9c:	e1a01004 	mov	r1, r4
+   35ea0:	e08f0000 	add	r0, pc, r0
+   35ea4:	ebff4919 	bl	8310 <printf@plt>
+   35ea8:	eaffffe6 	b	35e48 <HI_MPI_VPSS_GetGrpAttr+0xb8>
+   35eac:	e59f104c 	ldr	r1, [pc, #76]	@ 35f00 <HI_MPI_VPSS_GetGrpAttr+0x170>
+   35eb0:	e3a0308b 	mov	r3, #139	@ 0x8b
+   35eb4:	e59f2058 	ldr	r2, [pc, #88]	@ 35f14 <HI_MPI_VPSS_GetGrpAttr+0x184>
+   35eb8:	e79c4001 	ldr	r4, [ip, r1]
+   35ebc:	e59f1054 	ldr	r1, [pc, #84]	@ 35f18 <HI_MPI_VPSS_GetGrpAttr+0x188>
+   35ec0:	e08f2002 	add	r2, pc, r2
+   35ec4:	e08f1001 	add	r1, pc, r1
+   35ec8:	e5940000 	ldr	r0, [r4]
+   35ecc:	ebff49d2 	bl	861c <fprintf@plt>
+   35ed0:	e59f0044 	ldr	r0, [pc, #68]	@ 35f1c <HI_MPI_VPSS_GetGrpAttr+0x18c>
+   35ed4:	e3a0200f 	mov	r2, #15
+   35ed8:	e5943000 	ldr	r3, [r4]
+   35edc:	e3a01001 	mov	r1, #1
+   35ee0:	e08f0000 	add	r0, pc, r0
+   35ee4:	ebff4a95 	bl	8940 <fwrite@plt>
+   35ee8:	e3080006 	movw	r0, #32774	@ 0x8006
+   35eec:	e34a0007 	movt	r0, #40967	@ 0xa007
+   35ef0:	eaffffbb 	b	35de4 <HI_MPI_VPSS_GetGrpAttr+0x54>
+   35ef4:	0004825c 	.word	0x0004825c
+   35ef8:	000486d4 	.word	0x000486d4
+   35efc:	0003270c 	.word	0x0003270c
+   35f00:	00000380 	.word	0x00000380
+   35f04:	00032228 	.word	0x00032228
+   35f08:	0002e2c8 	.word	0x0002e2c8
+   35f0c:	00032660 	.word	0x00032660
+   35f10:	0003267c 	.word	0x0003267c
+   35f14:	000321d0 	.word	0x000321d0
+   35f18:	0002e270 	.word	0x0002e270
+   35f1c:	00032620 	.word	0x00032620
+
+00035f20 <HI_MPI_VPSS_SetGrpAttr>:
+   35f20:	e59fc15c 	ldr	ip, [pc, #348]	@ 36084 <HI_MPI_VPSS_SetGrpAttr+0x164>
+   35f24:	e350007f 	cmp	r0, #127	@ 0x7f
+   35f28:	e16d41f0 	strd	r4, [sp, #-16]!
+   35f2c:	e08fc00c 	add	ip, pc, ip
+   35f30:	e1a04000 	mov	r4, r0
+   35f34:	e58d6008 	str	r6, [sp, #8]
+   35f38:	e58de00c 	str	lr, [sp, #12]
+   35f3c:	e24dd008 	sub	sp, sp, #8
+   35f40:	8a000027 	bhi	35fe4 <HI_MPI_VPSS_SetGrpAttr+0xc4>
+   35f44:	e3510000 	cmp	r1, #0
+   35f48:	e1a05001 	mov	r5, r1
+   35f4c:	0a00003a 	beq	3603c <HI_MPI_VPSS_SetGrpAttr+0x11c>
+   35f50:	e59f6130 	ldr	r6, [pc, #304]	@ 36088 <HI_MPI_VPSS_SetGrpAttr+0x168>
+   35f54:	e08f6006 	add	r6, pc, r6
+   35f58:	e7960100 	ldr	r0, [r6, r0, lsl #2]
+   35f5c:	e3500000 	cmp	r0, #0
+   35f60:	ba000008 	blt	35f88 <HI_MPI_VPSS_SetGrpAttr+0x68>
+   35f64:	e3a01a05 	mov	r1, #20480	@ 0x5000
+   35f68:	e3441060 	movt	r1, #16480	@ 0x4060
+   35f6c:	e1a02005 	mov	r2, r5
+   35f70:	ebff48dd 	bl	82ec <ioctl@plt>
+   35f74:	e28dd008 	add	sp, sp, #8
+   35f78:	e1cd40d0 	ldrd	r4, [sp]
+   35f7c:	e59d6008 	ldr	r6, [sp, #8]
+   35f80:	e28dd00c 	add	sp, sp, #12
+   35f84:	e49df004 	pop	{pc}		@ (ldr pc, [sp], #4)
+   35f88:	e59f00fc 	ldr	r0, [pc, #252]	@ 3608c <HI_MPI_VPSS_SetGrpAttr+0x16c>
+   35f8c:	e3a01000 	mov	r1, #0
+   35f90:	e1a03804 	lsl	r3, r4, #16
+   35f94:	e08f0000 	add	r0, pc, r0
+   35f98:	e58d3004 	str	r3, [sp, #4]
+   35f9c:	ebff4aac 	bl	8a54 <open@plt>
+   35fa0:	e7860104 	str	r0, [r6, r4, lsl #2]
+   35fa4:	e3500000 	cmp	r0, #0
+   35fa8:	e1a02000 	mov	r2, r0
+   35fac:	ba00001d 	blt	36028 <HI_MPI_VPSS_SetGrpAttr+0x108>
+   35fb0:	e305102a 	movw	r1, #20522	@ 0x502a
+   35fb4:	e3441004 	movt	r1, #16388	@ 0x4004
+   35fb8:	e28d2004 	add	r2, sp, #4
+   35fbc:	ebff48ca 	bl	82ec <ioctl@plt>
+   35fc0:	e3500000 	cmp	r0, #0
+   35fc4:	e7960104 	ldr	r0, [r6, r4, lsl #2]
+   35fc8:	0affffe5 	beq	35f64 <HI_MPI_VPSS_SetGrpAttr+0x44>
+   35fcc:	ebff4ab8 	bl	8ab4 <close@plt>
+   35fd0:	e3e03000 	mvn	r3, #0
+   35fd4:	e7863104 	str	r3, [r6, r4, lsl #2]
+   35fd8:	e3080010 	movw	r0, #32784	@ 0x8010
+   35fdc:	e34a0007 	movt	r0, #40967	@ 0xa007
+   35fe0:	eaffffe3 	b	35f74 <HI_MPI_VPSS_SetGrpAttr+0x54>
+   35fe4:	e59f10a4 	ldr	r1, [pc, #164]	@ 36090 <HI_MPI_VPSS_SetGrpAttr+0x170>
+   35fe8:	e3a03094 	mov	r3, #148	@ 0x94
+   35fec:	e59f20a0 	ldr	r2, [pc, #160]	@ 36094 <HI_MPI_VPSS_SetGrpAttr+0x174>
+   35ff0:	e79c5001 	ldr	r5, [ip, r1]
+   35ff4:	e59f109c 	ldr	r1, [pc, #156]	@ 36098 <HI_MPI_VPSS_SetGrpAttr+0x178>
+   35ff8:	e08f2002 	add	r2, pc, r2
+   35ffc:	e08f1001 	add	r1, pc, r1
+   36000:	e5950000 	ldr	r0, [r5]
+   36004:	ebff4984 	bl	861c <fprintf@plt>
+   36008:	e59f108c 	ldr	r1, [pc, #140]	@ 3609c <HI_MPI_VPSS_SetGrpAttr+0x17c>
+   3600c:	e1a02004 	mov	r2, r4
+   36010:	e5950000 	ldr	r0, [r5]
+   36014:	e08f1001 	add	r1, pc, r1
+   36018:	ebff497f 	bl	861c <fprintf@plt>
+   3601c:	e3080001 	movw	r0, #32769	@ 0x8001
+   36020:	e34a0007 	movt	r0, #40967	@ 0xa007
+   36024:	eaffffd2 	b	35f74 <HI_MPI_VPSS_SetGrpAttr+0x54>
+   36028:	e59f0070 	ldr	r0, [pc, #112]	@ 360a0 <HI_MPI_VPSS_SetGrpAttr+0x180>
+   3602c:	e1a01004 	mov	r1, r4
+   36030:	e08f0000 	add	r0, pc, r0
+   36034:	ebff48b5 	bl	8310 <printf@plt>
+   36038:	eaffffe6 	b	35fd8 <HI_MPI_VPSS_SetGrpAttr+0xb8>
+   3603c:	e59f104c 	ldr	r1, [pc, #76]	@ 36090 <HI_MPI_VPSS_SetGrpAttr+0x170>
+   36040:	e3a03095 	mov	r3, #149	@ 0x95
+   36044:	e59f2058 	ldr	r2, [pc, #88]	@ 360a4 <HI_MPI_VPSS_SetGrpAttr+0x184>
+   36048:	e79c4001 	ldr	r4, [ip, r1]
+   3604c:	e59f1054 	ldr	r1, [pc, #84]	@ 360a8 <HI_MPI_VPSS_SetGrpAttr+0x188>
+   36050:	e08f2002 	add	r2, pc, r2
+   36054:	e08f1001 	add	r1, pc, r1
+   36058:	e5940000 	ldr	r0, [r4]
+   3605c:	ebff496e 	bl	861c <fprintf@plt>
+   36060:	e59f0044 	ldr	r0, [pc, #68]	@ 360ac <HI_MPI_VPSS_SetGrpAttr+0x18c>
+   36064:	e3a0200f 	mov	r2, #15
+   36068:	e5943000 	ldr	r3, [r4]
+   3606c:	e3a01001 	mov	r1, #1
+   36070:	e08f0000 	add	r0, pc, r0
+   36074:	ebff4a31 	bl	8940 <fwrite@plt>
+   36078:	e3080006 	movw	r0, #32774	@ 0x8006
+   3607c:	e34a0007 	movt	r0, #40967	@ 0xa007
+   36080:	eaffffbb 	b	35f74 <HI_MPI_VPSS_SetGrpAttr+0x54>
+   36084:	000480cc 	.word	0x000480cc
+   36088:	00048544 	.word	0x00048544
+   3608c:	0003257c 	.word	0x0003257c
+   36090:	00000380 	.word	0x00000380
+   36094:	0003235c 	.word	0x0003235c
+   36098:	0002e138 	.word	0x0002e138
+   3609c:	000324d0 	.word	0x000324d0
+   360a0:	000324ec 	.word	0x000324ec
+   360a4:	00032304 	.word	0x00032304
+   360a8:	0002e0e0 	.word	0x0002e0e0
+   360ac:	00032490 	.word	0x00032490
+
+0003a398 <HI_MPI_VPSS_SetGrpNRSParam>:
+   3a398:	e59fc15c 	ldr	ip, [pc, #348]	@ 3a4fc <HI_MPI_VPSS_SetGrpNRSParam+0x164>
+   3a39c:	e350007f 	cmp	r0, #127	@ 0x7f
+   3a3a0:	e16d41f0 	strd	r4, [sp, #-16]!
+   3a3a4:	e08fc00c 	add	ip, pc, ip
+   3a3a8:	e1a04000 	mov	r4, r0
+   3a3ac:	e58d6008 	str	r6, [sp, #8]
+   3a3b0:	e58de00c 	str	lr, [sp, #12]
+   3a3b4:	e24dd008 	sub	sp, sp, #8
+   3a3b8:	8a000027 	bhi	3a45c <HI_MPI_VPSS_SetGrpNRSParam+0xc4>
+   3a3bc:	e3510000 	cmp	r1, #0
+   3a3c0:	e1a05001 	mov	r5, r1
+   3a3c4:	0a00003a 	beq	3a4b4 <HI_MPI_VPSS_SetGrpNRSParam+0x11c>
+   3a3c8:	e59f6130 	ldr	r6, [pc, #304]	@ 3a500 <HI_MPI_VPSS_SetGrpNRSParam+0x168>
+   3a3cc:	e08f6006 	add	r6, pc, r6
+   3a3d0:	e7960100 	ldr	r0, [r6, r0, lsl #2]
+   3a3d4:	e3500000 	cmp	r0, #0
+   3a3d8:	ba000008 	blt	3a400 <HI_MPI_VPSS_SetGrpNRSParam+0x68>
+   3a3dc:	e3051013 	movw	r1, #20499	@ 0x5013
+   3a3e0:	e3441030 	movt	r1, #16432	@ 0x4030
+   3a3e4:	e1a02005 	mov	r2, r5
+   3a3e8:	ebff37bf 	bl	82ec <ioctl@plt>
+   3a3ec:	e28dd008 	add	sp, sp, #8
+   3a3f0:	e1cd40d0 	ldrd	r4, [sp]
+   3a3f4:	e59d6008 	ldr	r6, [sp, #8]
+   3a3f8:	e28dd00c 	add	sp, sp, #12
+   3a3fc:	e49df004 	pop	{pc}		@ (ldr pc, [sp], #4)
+   3a400:	e59f00fc 	ldr	r0, [pc, #252]	@ 3a504 <HI_MPI_VPSS_SetGrpNRSParam+0x16c>
+   3a404:	e3a01000 	mov	r1, #0
+   3a408:	e1a03804 	lsl	r3, r4, #16
+   3a40c:	e08f0000 	add	r0, pc, r0
+   3a410:	e58d3004 	str	r3, [sp, #4]
+   3a414:	ebff398e 	bl	8a54 <open@plt>
+   3a418:	e7860104 	str	r0, [r6, r4, lsl #2]
+   3a41c:	e3500000 	cmp	r0, #0
+   3a420:	e1a02000 	mov	r2, r0
+   3a424:	ba00001d 	blt	3a4a0 <HI_MPI_VPSS_SetGrpNRSParam+0x108>
+   3a428:	e305102a 	movw	r1, #20522	@ 0x502a
+   3a42c:	e3441004 	movt	r1, #16388	@ 0x4004
+   3a430:	e28d2004 	add	r2, sp, #4
+   3a434:	ebff37ac 	bl	82ec <ioctl@plt>
+   3a438:	e3500000 	cmp	r0, #0
+   3a43c:	e7960104 	ldr	r0, [r6, r4, lsl #2]
+   3a440:	0affffe5 	beq	3a3dc <HI_MPI_VPSS_SetGrpNRSParam+0x44>
+   3a444:	ebff399a 	bl	8ab4 <close@plt>
+   3a448:	e3e03000 	mvn	r3, #0
+   3a44c:	e7863104 	str	r3, [r6, r4, lsl #2]
+   3a450:	e3080010 	movw	r0, #32784	@ 0x8010
+   3a454:	e34a0007 	movt	r0, #40967	@ 0xa007
+   3a458:	eaffffe3 	b	3a3ec <HI_MPI_VPSS_SetGrpNRSParam+0x54>
+   3a45c:	e59f10a4 	ldr	r1, [pc, #164]	@ 3a508 <HI_MPI_VPSS_SetGrpNRSParam+0x170>
+   3a460:	e3a03f95 	mov	r3, #596	@ 0x254
+   3a464:	e59f20a0 	ldr	r2, [pc, #160]	@ 3a50c <HI_MPI_VPSS_SetGrpNRSParam+0x174>
+   3a468:	e79c5001 	ldr	r5, [ip, r1]
+   3a46c:	e59f109c 	ldr	r1, [pc, #156]	@ 3a510 <HI_MPI_VPSS_SetGrpNRSParam+0x178>
+   3a470:	e08f2002 	add	r2, pc, r2
+   3a474:	e08f1001 	add	r1, pc, r1
+   3a478:	e5950000 	ldr	r0, [r5]
+   3a47c:	ebff3866 	bl	861c <fprintf@plt>
+   3a480:	e59f108c 	ldr	r1, [pc, #140]	@ 3a514 <HI_MPI_VPSS_SetGrpNRSParam+0x17c>
+   3a484:	e1a02004 	mov	r2, r4
+   3a488:	e5950000 	ldr	r0, [r5]
+   3a48c:	e08f1001 	add	r1, pc, r1
+   3a490:	ebff3861 	bl	861c <fprintf@plt>
+   3a494:	e3080001 	movw	r0, #32769	@ 0x8001
+   3a498:	e34a0007 	movt	r0, #40967	@ 0xa007
+   3a49c:	eaffffd2 	b	3a3ec <HI_MPI_VPSS_SetGrpNRSParam+0x54>
+   3a4a0:	e59f0070 	ldr	r0, [pc, #112]	@ 3a518 <HI_MPI_VPSS_SetGrpNRSParam+0x180>
+   3a4a4:	e1a01004 	mov	r1, r4
+   3a4a8:	e08f0000 	add	r0, pc, r0
+   3a4ac:	ebff3797 	bl	8310 <printf@plt>
+   3a4b0:	eaffffe6 	b	3a450 <HI_MPI_VPSS_SetGrpNRSParam+0xb8>
+   3a4b4:	e59f104c 	ldr	r1, [pc, #76]	@ 3a508 <HI_MPI_VPSS_SetGrpNRSParam+0x170>
+   3a4b8:	e3003256 	movw	r3, #598	@ 0x256
+   3a4bc:	e59f2058 	ldr	r2, [pc, #88]	@ 3a51c <HI_MPI_VPSS_SetGrpNRSParam+0x184>
+   3a4c0:	e79c4001 	ldr	r4, [ip, r1]
+   3a4c4:	e59f1054 	ldr	r1, [pc, #84]	@ 3a520 <HI_MPI_VPSS_SetGrpNRSParam+0x188>
+   3a4c8:	e08f2002 	add	r2, pc, r2
+   3a4cc:	e08f1001 	add	r1, pc, r1
+   3a4d0:	e5940000 	ldr	r0, [r4]
+   3a4d4:	ebff3850 	bl	861c <fprintf@plt>
+   3a4d8:	e59f0044 	ldr	r0, [pc, #68]	@ 3a524 <HI_MPI_VPSS_SetGrpNRSParam+0x18c>
+   3a4dc:	e3a0200f 	mov	r2, #15
+   3a4e0:	e5943000 	ldr	r3, [r4]
+   3a4e4:	e3a01001 	mov	r1, #1
+   3a4e8:	e08f0000 	add	r0, pc, r0
+   3a4ec:	ebff3913 	bl	8940 <fwrite@plt>
+   3a4f0:	e3080006 	movw	r0, #32774	@ 0x8006
+   3a4f4:	e34a0007 	movt	r0, #40967	@ 0xa007
+   3a4f8:	eaffffbb 	b	3a3ec <HI_MPI_VPSS_SetGrpNRSParam+0x54>
+   3a4fc:	00043c54 	.word	0x00043c54
+   3a500:	000440cc 	.word	0x000440cc
+   3a504:	0002e104 	.word	0x0002e104
+   3a508:	00000380 	.word	0x00000380
+   3a50c:	0002df14 	.word	0x0002df14
+   3a510:	00029cc0 	.word	0x00029cc0
+   3a514:	0002e058 	.word	0x0002e058
+   3a518:	0002e074 	.word	0x0002e074
+   3a51c:	0002debc 	.word	0x0002debc
+   3a520:	00029c68 	.word	0x00029c68
+   3a524:	0002e018 	.word	0x0002e018
+
+# .rodata string:   68518 /dev/vpss
+
+# ioctl command of every HI_MPI_VPSS_* in this libmpi.so (dir R/W/WR, nr, size = sizeof of the structure)
+HI_MPI_VPSS_CreateGrp                0x4060500b W  nr=0x0b size=96
+HI_MPI_VPSS_GetGrpAttr               0x80605001 R  nr=0x01 size=96
+HI_MPI_VPSS_SetGrpAttr               0x40605000 W  nr=0x00 size=96
+HI_MPI_VPSS_SetGrpCrop               0x4018500d W  nr=0x0d size=24
+HI_MPI_VPSS_GetGrpCrop               0x8018500e R  nr=0x0e size=24
+HI_MPI_VPSS_SetChnCrop               0x40185030 W  nr=0x30 size=24
+HI_MPI_VPSS_GetChnCrop               0x80185031 R  nr=0x31 size=24
+HI_MPI_VPSS_SetRotate                0x40045036 W  nr=0x36 size=4
+HI_MPI_VPSS_GetRotate                0x80045037 R  nr=0x37 size=4
+HI_MPI_VPSS_GetChnOutPutSize         0x8008503a R  nr=0x3a size=8
+HI_MPI_VPSS_SetLDCAttr               0x40b4503b W  nr=0x3b size=180
+HI_MPI_VPSS_GetLDCAttr               0x80185039 R  nr=0x39 size=24
+HI_MPI_VPSS_SendFrame                0x40c0501d W  nr=0x1d size=192
+HI_MPI_VPSS_SendFrameEx              0x40c0501d W  nr=0x1d size=192
+HI_MPI_VPSS_GetChnFrame              0xc008501e WR nr=0x1e size=8
+HI_MPI_VPSS_ReleaseChnFrame          0x40b8501f W  nr=0x1f size=184
+HI_MPI_VPSS_GetGrpFrame              0xc00c5020 WR nr=0x20 size=12
+HI_MPI_VPSS_GetGrpFrameEx            0xc00c5020 WR nr=0x20 size=12
+HI_MPI_VPSS_ReleaseGrpFrame          0x400c5021 W  nr=0x21 size=12
+HI_MPI_VPSS_ReleaseGrpFrameEx        0x400c5021 W  nr=0x21 size=12
+HI_MPI_VPSS_GetChnAttr               0x802c5006 R  nr=0x06 size=44
+HI_MPI_VPSS_SetChnAttr               0x402c5005 W  nr=0x05 size=44
+HI_MPI_VPSS_SetChnParam              0x40045017 W  nr=0x17 size=4
+HI_MPI_VPSS_GetChnParam              0x80045018 R  nr=0x18 size=4
+HI_MPI_VPSS_SetGrpParam              0x4020500f W  nr=0x0f size=32
+HI_MPI_VPSS_GetGrpParam              0x80205010 R  nr=0x10 size=32
+HI_MPI_VPSS_SetGrpNRXParam           0x40cc5011 W  nr=0x11 size=204
+HI_MPI_VPSS_GetGrpNRXParam           0xc0cc5012 WR nr=0x12 size=204
+HI_MPI_VPSS_SetGrpNRSParam           0x40305013 W  nr=0x13 size=48
+HI_MPI_VPSS_GetGrpNRSParam           0xc0305014 WR nr=0x14 size=48
+HI_MPI_VPSS_SetGrpSnapNRSParam       0x4024504d W  nr=0x4d size=36
+HI_MPI_VPSS_GetGrpSnapNRSParam       0xc024504e WR nr=0x4e size=36
+HI_MPI_VPSS_GetGrpNRSAutoInfo        0x8024504b R  nr=0x4b size=36
+HI_MPI_VPSS_GrpQuery                 0x8010504c R  nr=0x4c size=16
+HI_MPI_VPSS_SetChnMode               0x40185019 W  nr=0x19 size=24
+HI_MPI_VPSS_GetChnMode               0x8018501a R  nr=0x1a size=24
+HI_MPI_VPSS_SetDepth                 0x4004501b W  nr=0x1b size=4
+HI_MPI_VPSS_GetDepth                 0x8004501c R  nr=0x1c size=4
+HI_MPI_VPSS_SetGrpFrameRate          0x40085022 W  nr=0x22 size=8
+HI_MPI_VPSS_GetGrpFrameRate          0x80085023 R  nr=0x23 size=8
+HI_MPI_VPSS_SetExtChnAttr            0x401c5024 W  nr=0x24 size=28
+HI_MPI_VPSS_GetExtChnAttr            0x801c5025 R  nr=0x25 size=28
+HI_MPI_VPSS_SetExtChnCrop            0x40185024 W  nr=0x24 size=24
+HI_MPI_VPSS_GetExtChnCrop            0x80185025 R  nr=0x25 size=24
+HI_MPI_VPSS_SetGrpDelay              0x40045026 W  nr=0x26 size=4
+HI_MPI_VPSS_GetGrpDelay              0x80045027 R  nr=0x27 size=4
+HI_MPI_VPSS_SetChnOverlay            0x40045028 W  nr=0x28 size=4
+HI_MPI_VPSS_GetChnOverlay            0x80045029 R  nr=0x29 size=4
+HI_MPI_VPSS_SetChnCover              0x40045032 W  nr=0x32 size=4
+HI_MPI_VPSS_GetChnCover              0x80045033 R  nr=0x33 size=4
+HI_MPI_VPSS_GetRegionLuma            0xc010502b WR nr=0x2b size=16
+HI_MPI_VPSS_SetImageQualityCfg       0x4004502c W  nr=0x2c size=4
+HI_MPI_VPSS_GetImageQualityCfg       0xc004502d WR nr=0x2d size=4
+HI_MPI_VPSS_SetImageQualityCfg_New   0x400c502e W  nr=0x2e size=12
+HI_MPI_VPSS_GetImageQualityCfg_New   0xc00c502f WR nr=0x2f size=12
+HI_MPI_VPSS_SetLowDelayAttr          0x40085034 W  nr=0x34 size=8
+HI_MPI_VPSS_GetLowDelayAttr          0x80085035 R  nr=0x35 size=8
+HI_MPI_VPSS_SetFisheyeConfig         0x41005043 W  nr=0x43 size=256
+HI_MPI_VPSS_GetFisheyeConfig         0x81005044 R  nr=0x44 size=256
+HI_MPI_VPSS_SetFisheyeAttr           0x43485045 W  nr=0x45 size=840
+HI_MPI_VPSS_GetFisheyeAttr           0x80d85046 R  nr=0x46 size=216
+HI_MPI_VPSS_SetSpreadAttr            0x40dc503d W  nr=0x3d size=220
+HI_MPI_VPSS_GetSpreadAttr            0x8010503e R  nr=0x3e size=16
+HI_MPI_VPSS_SetRotateEx              0x40dc503f W  nr=0x3f size=220
+HI_MPI_VPSS_GetRotateEx              0x801c5040 R  nr=0x40 size=28
+HI_MPI_VPSS_SetStitchBlendParam      0x40085047 W  nr=0x47 size=8
+HI_MPI_VPSS_GetStitchBlendParam      0x80085048 R  nr=0x48 size=8
+HI_MPI_VPSS_SetModParam              0x40045049 W  nr=0x49 size=4
+HI_MPI_VPSS_GetModParam              0x8004504a R  nr=0x4a size=4

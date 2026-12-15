@@ -23,7 +23,13 @@
  *   AETUNER_MOCK_SNS_REINIT_S=<n>    every n s the sensor is re-initialised (robcat restart)
  * 1.5.0: GPIO7 (IR-CUT on bit 7, ircut.h), boot state day (DATA 0x80, DIR 0x80).  Fault injection:
  *   AETUNER_MOCK_IRCUT_DIR=<v>       value of the GPIO7 direction register (bit 7 = 0: not an output)
- *   AETUNER_MOCK_IRCUT_FAIL=1        /dev/mem cannot be opened (-EACCES) */
+ *   AETUNER_MOCK_IRCUT_FAIL=1        /dev/mem cannot be opened (-EACCES)
+ * 1.6.0: VPSS group 0 attributes (vpss.h) as on the device: 1920x1080 SP420, bNrEn 1, 2 reference
+ * frames.  Fault injection:
+ *   AETUNER_MOCK_NR3D_FAIL=open|get|set   no /dev/vpss (-ENOENT) | Get fails (-EIO) | Set refused (HI_ERR_VPSS_NOT_PERM)
+ *   AETUNER_MOCK_NR3D_LAYOUT=bad     Get returns a structure that does not look like the video group
+ *   AETUNER_MOCK_NR3D_STUCK=1        Set is acknowledged but does not change anything
+ *   AETUNER_MOCK_NR3D_RECREATE_S=<n> every n s robcat "re-creates" the group (bNrEn back to 1) */
 #ifndef AE_NO_MOCK
 #include "backend.h"
 #include "ae_logic.h"
@@ -31,6 +37,7 @@
 #include "util.h"
 #include "sns.h"
 #include "ircut.h"
+#include "vpss.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -60,6 +67,9 @@ static unsigned m_sns = SNS_LCG_VAL, m_sns_init = SNS_LCG_VAL;   /* IMX385 0x300
 static int m_sns_reinit_s;
 static long long m_last_sns_reinit;
 static unsigned m_gpio7 = IRCUT_BIT, m_gpio7_dir = IRCUT_BIT;   /* GPIO7 DATA / DIR: day */
+static unsigned m_vpss[VPSS_ATTR_WORDS] = { 1920, 1080, 23, 0, 0, 1, 0, 2, 0, 0, 0, 1 };   /* VPSS group 0 */
+static int m_vpss_recreate_s;
+static long long m_last_vpss_recreate;
 static void *isp_ptr(int m)
 {
     switch (m) { case ISPM_NR: return &m_nr; case ISPM_DP: return &m_dp; case ISPM_YSHP: return &m_ys; case ISPM_BSHP: return &m_bs; }
@@ -86,6 +96,8 @@ static void state_load(void)
         unsigned v;
         if (fread(&v, sizeof v, 1, f) == 1) m_sns = v & 0xff;
         if (fread(&v, sizeof v, 1, f) == 1) m_gpio7 = v & 0xff;
+        unsigned w[VPSS_ATTR_WORDS];
+        if (fread(w, sizeof w, 1, f) == 1) memcpy(m_vpss, w, sizeof w);
     }
     fclose(f);
 }
@@ -102,6 +114,7 @@ static void state_save(void)
     for (int m = 0; ok && m < ISPM_N; m++) ok = fwrite(isp_ptr(m), isp_mod_size(m), 1, f) == 1;
     if (ok) ok = fwrite(&m_sns, sizeof m_sns, 1, f) == 1;
     if (ok) ok = fwrite(&m_gpio7, sizeof m_gpio7, 1, f) == 1;
+    if (ok) ok = fwrite(m_vpss, sizeof m_vpss, 1, f) == 1;
     if (fclose(f) || !ok) { unlink(tmp); return; }
     rename(tmp, m_state_path);
 }
@@ -206,9 +219,11 @@ static void mock_init(void)
     if (s && *s) m_sns = m_sns_init = (unsigned)strtoul(s, NULL, 0) & 0xff;
     s = getenv("AETUNER_MOCK_SNS_REINIT_S");
     if (s && atoi(s) > 0) m_sns_reinit_s = atoi(s);
+    s = getenv("AETUNER_MOCK_NR3D_RECREATE_S");
+    if (s && atoi(s) > 0) m_vpss_recreate_s = atoi(s);
     s = getenv("AETUNER_MOCK_IRCUT_DIR");
     if (s && *s) m_gpio7_dir = (unsigned)strtoul(s, NULL, 0) & 0xff;
-    m_last_revert = m_last_jitter = m_last_sns_reinit = now_ms();
+    m_last_revert = m_last_jitter = m_last_sns_reinit = m_last_vpss_recreate = now_ms();
     m_inited = 1;
     s = getenv("AETUNER_MOCK_STATE");
     if (s && *s) {
@@ -405,6 +420,12 @@ static void mk_tick(long long now)
         state_save();
         LOGI("mock: sensor re-initialised: 0x3009=0x%02x", m_sns);
     }
+    if (m_vpss_recreate_s > 0 && now - m_last_vpss_recreate >= (long long)m_vpss_recreate_s * 1000) {
+        m_last_vpss_recreate = now;
+        m_vpss[VGA_NR] = 1;
+        state_save();
+        LOGI("mock: robcat re-created VPSS group 0 (bNrEn = 1)");
+    }
     if (m_jitter && now - m_last_jitter >= 3000) {
         m_last_jitter = now;
         ISP_AE_ATTR_S *a = &m_exp.stAuto;
@@ -504,6 +525,40 @@ static int mk_ircut_write(int night)
     return 0;
 }
 const ircut_io_t ircut_io_mock = { "mock", mk_ircut_read, mk_ircut_write };
+
+/* ---- emulated /dev/vpss (group 0 attributes) ---- */
+static int nr3d_fail(const char *op)
+{
+    const char *s = getenv("AETUNER_MOCK_NR3D_FAIL");
+    return s && (!strcmp(s, "all") || strstr(s, op));
+}
+static int mk_vpss_get(int grp, unsigned w[VPSS_ATTR_WORDS])
+{
+    mock_init();
+    if (nr3d_fail("open")) return -ENOENT;
+    if (nr3d_fail("get")) return -EIO;
+    if (grp != 0) return (int)0xa0078005u;                       /* HI_ERR_VPSS_UNEXIST */
+    state_load();
+    memcpy(w, m_vpss, sizeof m_vpss);
+    const char *s = getenv("AETUNER_MOCK_NR3D_LAYOUT");
+    if (s && !strcmp(s, "bad")) { w[VGA_MAXW] = 0; w[VGA_NR] = 7; }
+    return 0;
+}
+static int mk_vpss_set(int grp, const unsigned w[VPSS_ATTR_WORDS])
+{
+    mock_init();
+    if (nr3d_fail("open")) return -ENOENT;
+    if (nr3d_fail("set")) return (int)0xa0078009u;               /* HI_ERR_VPSS_NOT_PERM */
+    if (grp != 0) return (int)0xa0078005u;
+    const char *s = getenv("AETUNER_MOCK_NR3D_STUCK");
+    if (s && atoi(s) > 0) return 0;
+    state_load();
+    if (w[VGA_MAXW] != m_vpss[VGA_MAXW] || w[VGA_MAXH] != m_vpss[VGA_MAXH] || w[VGA_NR] > 1) return (int)0xa0078003u;   /* ILLEGAL_PARAM */
+    memcpy(m_vpss, w, sizeof m_vpss);
+    state_save();
+    return 0;
+}
+const vpss_io_t vpss_io_mock = { "mock", mk_vpss_get, mk_vpss_set };
 
 const struct ae_backend be_mock = {
     "mock", mk_open, mk_get_exp, mk_set_exp, mk_get_rex, mk_set_rex,

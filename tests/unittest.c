@@ -6,6 +6,7 @@
 #include "util.h"
 #include "sns.h"
 #include "ircut.h"
+#include "vpss.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -628,6 +629,61 @@ static void test_v15_ircut(void)
     unlink(path);
 }
 
+/* ---------------- 1.6.0: VPSS 3DNR ---------------- */
+static void test_v16_nr3d(void)
+{
+    ae_cfg_t c;
+    char e[300], v[32];
+    cfg_defaults(&c);
+    T(c.nr3d == CFG_KEEP && c.nr3d_check_s == 5, "1.6.0 default nr3d=keep, nr3d_check_s=5");
+    T(cfg_set(&c, "nr3d", "off", e, sizeof e) == 0 && c.nr3d == 0, "nr3d=off");
+    cfg_get_text(&c, "nr3d", v, sizeof v);
+    T(!strcmp(v, "off"), "nr3d text off");
+    T(cfg_set(&c, "nr3d", "on", e, sizeof e) == 0 && c.nr3d == 1, "nr3d=on");
+    T(cfg_set(&c, "nr3d", "0", e, sizeof e) == 0 && c.nr3d == 0, "nr3d=0 accepted as off");
+    T(cfg_set(&c, "nr3d", "auto", e, sizeof e) < 0, "nr3d=auto rejected (on / off only)");
+    T(cfg_set(&c, "nr3d", "2", e, sizeof e) < 0, "nr3d=2 rejected");
+    T(cfg_set(&c, "nr3d", "keep", e, sizeof e) == 0 && c.nr3d == CFG_KEEP, "nr3d=keep");
+    T(cfg_set(&c, "nr3d_check_s", "3601", e, sizeof e) < 0 && cfg_set(&c, "nr3d_check_s", "0", e, sizeof e) == 0, "nr3d_check_s range");
+
+    /* ioctl numbers of libmpi.so: _IOR / _IOW('P', nr, 96 bytes) */
+    T((VPSS_IOC_GET_ATTR >> 16 & 0x3fff) == VPSS_ATTR_SIZE && (VPSS_IOC_SET_ATTR >> 16 & 0x3fff) == VPSS_ATTR_SIZE &&
+      (VPSS_IOC_GET_ATTR >> 30) == 2 && (VPSS_IOC_SET_ATTR >> 30) == 1 && (VPSS_IOC_GET_ATTR >> 8 & 0xff) == 'P',
+      "VPSS GetGrpAttr / SetGrpAttr ioctls carry 96 bytes, R / W");
+    T(VGA_NR * 4 == 20, "bNrEn at byte 20 of VPSS_GRP_ATTR_S");
+
+    unsigned w[VPSS_ATTR_WORDS] = { 1920, 1080, 23, 0, 0, 1, 0, 2, 0, 0, 0, 1 };   /* the device (VPSS_3DNR.md) */
+    T(vpss_attr_plausible(w, e, sizeof e), "device group attributes pass the layout check");
+    w[VGA_NR] = 0;
+    T(vpss_attr_plausible(w, e, sizeof e), "bNrEn 0 passes too");
+    w[VGA_NR] = 2;
+    T(!vpss_attr_plausible(w, e, sizeof e) && strstr(e, "HI_BOOL"), "bNrEn 2 rejected");
+    w[VGA_NR] = 1; w[VGA_MAXW] = 0;
+    T(!vpss_attr_plausible(w, e, sizeof e) && strstr(e, "u32MaxW"), "MaxW 0 rejected");
+    w[VGA_MAXW] = 1920; w[VGA_NR_TYPE] = 1;
+    T(!vpss_attr_plausible(w, e, sizeof e) && strstr(e, "enNrType"), "snap group rejected");
+    w[VGA_NR_TYPE] = 0; w[VGA_NR_REFNUM] = 0;
+    T(!vpss_attr_plausible(w, e, sizeof e), "0 reference frames rejected");
+
+    vpss_err_text((int)0xa0078009u, e, sizeof e);
+    T(strstr(e, "NOT_PERM") && strstr(e, "0xa0078009"), "HI_ERR_VPSS_NOT_PERM named");
+    vpss_err_text(-2, e, sizeof e);
+    T(strstr(e, "No such file") != NULL, "-ENOENT as strerror");
+
+    ae_snapshot_t s, bl;
+    ae_history_t h, h2;
+    char path[64];
+    memset(&s, 0, sizeof s);
+    memset(&h, 0, sizeof h);
+    h.nr3d_off = 1;
+    snprintf(path, sizeof path, "/tmp/ae_ut_nr3d.%d", (int)getpid());
+    T(ae_state_save(path, &s, &h) == 0 && ae_state_load(path, &bl, &h2, e, sizeof e) == 0 && h2.nr3d_off == 1 && !h2.ircut_night && !h2.hcg_on,
+      "nr3d_off round trip");
+    h.nr3d_off = 0;
+    T(ae_state_save(path, &s, &h) == 0 && ae_state_load(path, &bl, &h2, e, sizeof e) == 0 && h2.nr3d_off == 0, "nr3d_off cleared");
+    unlink(path);
+}
+
 int main(int argc, char **argv)
 {
     log_init(NULL, 0, 0);
@@ -645,6 +701,7 @@ int main(int argc, char **argv)
     test_v12_state();
     test_v13_hcg();
     test_v15_ircut();
+    test_v16_nr3d();
     printf("unittest: %d checks, %d failed\n", g_n, g_f);
     return g_f ? 1 : 0;
 }

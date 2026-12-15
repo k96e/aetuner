@@ -7,6 +7,7 @@ O=$T/collect
 rm -rf $O; mkdir -p $O
 cp $T/*.log $T/*.txt $T/*.json $T/test.conf $T/aetuner.orig $T/aetuner.state $O/ 2>/dev/null
 cat /proc/umap/isp > $O/proc_umap_isp.txt 2>/dev/null
+cat /proc/umap/vpss > $O/proc_umap_vpss.txt 2>/dev/null
 cat /proc/media-mem > $O/proc_media_mem.txt 2>/dev/null
 dmesg | tail -n 200 > $O/dmesg_tail.txt 2>/dev/null
 ps > $O/ps.txt 2>/dev/null
