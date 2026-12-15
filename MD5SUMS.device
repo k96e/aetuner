@@ -1,6 +1,7 @@
 ef20176195b704af6d09f9ecb04ac085  bin/aetuner
 f5bffbe3b54bf6e9ff4f2add2ea7f83f  bin/aeprobe
 87cc697042938d040aa2564a0f53327b  bin/aetuner-mock
+64ac56ae6312013d198431760253c05c  bin/aegrab
 98787fa4bdd66b77da1838abf732abee  conf/aetuner.conf
 1b820b448406f27a5a5d1b1a8ab7d953  onsite/common.sh
 2ee9e891d93de0b19fcef6b78d10b780  onsite/01_probe.sh
@@ -9,5 +10,5 @@ d598e4afdb2df45c426cbc0da411355c  onsite/02_once.sh
 8b6f4a03587c6e636b39514869c8797a  onsite/04_install.sh
 8bc18264e3403aa1fabcdbde573d01bf  onsite/99_rollback.sh
 57a57a92e9337cbd3cbb62135814c627  onsite/collect.sh
-10336bd336bc4501caff65fa0680d433  onsite/fetch.sh
+2342017feafb33f382dea0295a1a6238  onsite/fetch.sh
 537ac7e9a55e35be9e69322521896bc8  tools/vreg_dump.sh

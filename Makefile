@@ -1,7 +1,7 @@
 # aetuner - build for Hi3516AV200/Hi3519V101 (ARM Cortex-A7/A17, uClibc 0.9.33.2, softfp)
 #
 #   sh toolchain/bootstrap.sh  -> one-time: fetch uClibc headers, build toolchain/sysroot (BUILD.md)
-#   make            -> build/aetuner build/aeprobe build/aetuner-mock (+ stripped copies in bin/)
+#   make            -> build/aetuner build/aeprobe build/aetuner-mock build/aegrab (+ stripped copies in bin/)
 #   make test       -> unit tests + qemu integration tests (needs qemu-arm, curl, python3)
 #   make native-test -> the same with the host gcc (no ARM toolchain / rootfs / qemu)
 #   make abicheck   -> compile-time check of SDK headers vs device-derived offsets (needs SDK_INC)
@@ -26,12 +26,15 @@ LDFLAGS += -Wl,--gc-sections -Wl,-rpath,/app/lib -Wl,--enable-new-dtags
 # libmpi needs the audio libs, libm and libpthread.  None of them has DT_NEEDED for
 # the others, so the executable must carry all of them (no --as-needed).
 MPILIBS  = -L$(CURDIR)/toolchain/sysroot/linkabs -Wl,--no-as-needed -l_hiae -lisp -lmpi -l_hidefog -lVoiceEngine -lupvqe -ldnvqe -lm -lpthread -ldl
+# aegrab only calls libmpi (VI / VPSS / SYS): no ISP / AE library
+GRABLIBS = -L$(CURDIR)/toolchain/sysroot/linkabs -Wl,--no-as-needed -lmpi -lVoiceEngine -lupvqe -ldnvqe -lm -lpthread -ldl
 
 COMMON   = src/util.c src/config.c src/ae_logic.c src/isp_proc.c src/isp_mod.c
 TUNER    = src/aetuner.c src/http.c src/backends.c src/be_mock.c src/sns.c src/ircut.c src/vpss.c $(COMMON)
+GRAB     = src/aegrab.c src/grab.c src/util.c
 HDRS     = $(wildcard src/*.h)
 
-all: build/aetuner build/aeprobe build/aetuner-mock bin
+all: build/aetuner build/aeprobe build/aetuner-mock build/aegrab bin
 
 build:
 	mkdir -p build
@@ -45,12 +48,15 @@ build/aeprobe: src/aeprobe.c src/be_mpi.c src/vreg_map.c $(COMMON) $(HDRS) | bui
 build/aetuner-mock: $(TUNER) $(HDRS) | build
 	$(CC) $(CFLAGS) -DAE_NO_MPI -DAE_NO_VREG -o $@ $(TUNER) $(LDFLAGS)
 
-build/ae_unittest: tests/unittest.c src/vpss.c $(COMMON) $(HDRS) | build
-	$(CC) $(CFLAGS) -DAE_NO_MPI -DAE_NO_VREG -o $@ tests/unittest.c src/vpss.c $(COMMON) $(LDFLAGS)
+build/aegrab: $(GRAB) $(HDRS) | build
+	$(CC) $(CFLAGS) -DAE_LOG_NAME='"aegrab"' -o $@ $(GRAB) $(LDFLAGS) $(GRABLIBS)
 
-bin: build/aetuner build/aeprobe build/aetuner-mock
+build/ae_unittest: tests/unittest.c src/vpss.c src/grab.c $(COMMON) $(HDRS) | build
+	$(CC) $(CFLAGS) -DAE_NO_MPI -DAE_NO_VREG -o $@ tests/unittest.c src/vpss.c src/grab.c $(COMMON) $(LDFLAGS)
+
+bin: build/aetuner build/aeprobe build/aetuner-mock build/aegrab
 	mkdir -p bin
-	for f in aetuner aeprobe aetuner-mock; do cp build/$$f bin/$$f && $(STRIP) --strip-all bin/$$f; done
+	for f in aetuner aeprobe aetuner-mock aegrab; do cp build/$$f bin/$$f && $(STRIP) --strip-all bin/$$f; done
 
 abicheck:
 	@test -n "$(SDK_INC)" || { echo "set SDK_INC=<Hi3519V101 mpp/include>"; exit 1; }
@@ -70,7 +76,7 @@ HOSTCFLAGS  = -O2 -std=gnu99 -Wall -Wextra -Wno-unused-parameter -Wno-missing-fi
               -fno-strict-aliasing -fno-short-enums -Isrc -DAE_NO_MPI -DAE_NO_VREG
 native-test: webui-check
 	mkdir -p build/host/bin
-	$(HOSTCC) $(HOSTCFLAGS) -o build/host/ae_unittest tests/unittest.c src/vpss.c $(COMMON)
+	$(HOSTCC) $(HOSTCFLAGS) -o build/host/ae_unittest tests/unittest.c src/vpss.c src/grab.c $(COMMON)
 	$(HOSTCC) $(HOSTCFLAGS) -o build/host/bin/aetuner-mock $(TUNER)
 	build/host/ae_unittest tests/proc_umap_isp.txt
 	python3 -I tests/qemu_integration.py --native --bin build/host/bin

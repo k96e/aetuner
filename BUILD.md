@@ -1,6 +1,6 @@
 # 编译指南
 
-本文按实际跑通的步骤写成：在一台干净的 Ubuntu 24.04 x86_64 上，从本仓库出发，生成设备可用的 `bin/aetuner`、`bin/aeprobe`、`bin/aetuner-mock`，并在 qemu 里用设备自己的 uClibc 和海思库跑完全部测试。
+本文按实际跑通的步骤写成：在一台干净的 Ubuntu 24.04 x86_64 上，从本仓库出发，生成设备可用的 `bin/aetuner`、`bin/aeprobe`、`bin/aetuner-mock`、`bin/aegrab`，并在 qemu 里用设备自己的 uClibc 和海思库跑完全部测试。
 
 ## 1. 工具链是怎么组成的
 
@@ -60,7 +60,7 @@ sh tests/onsite_flow.sh . devroot 1
 
 最后两条是现场脚本的离线测试。`onsite_flow.sh` 的第三个参数是 03 守护阶段的分钟数（默认 3）。
 
-不装 ARM 工具链也能先验证逻辑：`make native-test` 用宿主机 gcc 编译单元测试和 aetuner-mock，跳过需要 ARM 二进制的第 5 节。
+不装 ARM 工具链也能先验证逻辑：`make native-test` 用宿主机 gcc 编译单元测试和 aetuner-mock，跳过需要 ARM 二进制的第 5、5b 节。
 
 ## 3. 本仓库实测结果（Ubuntu 24.04，gcc 13.3.0）
 
@@ -72,7 +72,8 @@ sh tests/onsite_flow.sh . devroot 1
 | 1.4.0 编译 | 无警告，重复编译结果逐字节相同。同一环境先重编 1.3.0 的源码，三个文件与上一行的 md5 逐字节相同。md5：aetuner `27c11a6c1a474bfe91231fd6b5010f4a`、aeprobe `35cd01c953ca2327ac147fb3bf387365`、aetuner-mock `efa5c4f3b746a3fdc56cbddc3a9c5054`（也写在 `MD5SUMS.device` 里） |
 | 1.5.0 编译 | 无警告，重复编译结果逐字节相同。同一环境先重编 1.4.0 的源码，三个文件与上一行的 md5 逐字节相同。md5：aetuner `e614d0ee37b8e22bb0369d4b13f5406d`、aeprobe `2a29b1a8c642622ee8d41351dba2e917`、aetuner-mock `627c157164a4ed7b9623948e512160cf`（也写在 `MD5SUMS.device` 里） |
 | 1.6.0 编译 | 无警告，重复编译结果逐字节相同。同一环境先重编 1.5.0 的源码，三个文件与上一行的 md5 逐字节相同。md5：aetuner `ef20176195b704af6d09f9ecb04ac085`、aeprobe `f5bffbe3b54bf6e9ff4f2add2ea7f83f`、aetuner-mock `87cc697042938d040aa2564a0f53327b`（也写在 `MD5SUMS.device` 里） |
-| `make test` | 单元测试 233/233，qemu 集成测试 232/232（含第 5 节；1.5.0 时为 212/212、199/199，1.4.0 时为 202/202、173/173，1.3.0 时为 159/159，1.2.0 时为 187/187、130/130） |
+| aegrab 1.0.3 编译 | 无警告，`make clean && make` 两次结果逐字节相同（1.0.0 `913752d7…`，1.0.1 `6682829a…`，1.0.2 `c82ed64e11e9197e3a4cd303615718ee`）。合并 1.6.0 后，aetuner、aeprobe、aetuner-mock 与上一行（1.6.0）的 md5 逐字节相同（`util.c` 的日志前缀改为编译期宏，aetuner 的展开结果不变）。md5：aegrab `64ac56ae6312013d198431760253c05c`（也写在 `MD5SUMS.device` 里） |
+| `make test` | 单元测试 264/264，qemu 集成测试 246/246（含第 5、5b 节；1.6.0 时为 233/233、232/232，1.5.0 时为 212/212、199/199，1.4.0 时为 202/202、173/173，1.3.0 时为 159/159，1.2.0 时为 187/187、130/130） |
 | `make abicheck` | 通过：HIVIEW 头文件与设备库反汇编得到的 65 项 AE 偏移、44 项 ISP 偏移全部一致；1.6.0 起另有 VPSS 组属性的大小、13 个字段偏移和 2 个 ioctl 大小（ABI_CHECK §12） |
 | `onsite_selftest.sh` / `onsite_flow.sh` | 0 失败 |
 
