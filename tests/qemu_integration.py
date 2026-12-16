@@ -738,7 +738,7 @@ else:
   rc, out = run([os.path.join(BIN, "aetuner"), "--version"])
   check(rc == 0 and "mpi vreg mock" in out, "aetuner --version lists backends")
 
-  print("== 5b. aegrab: loads with the device libmpi, argument checks, no device -> exit 2, nothing written")
+  print("== 5b. aegrab: loads with the device libmpi, argument checks (also serve), no device -> exit 2, nothing written")
   G = os.path.join(BIN, "aegrab")
   gst = os.path.join(W, "aegrab.state")
   rc, out = run([G, "--version"])
@@ -758,6 +758,16 @@ else:
   check(rc == 2 and "/dev/vpss not accessible" in out, "aegrab yuv without /dev/vpss -> exit 2")
   rc, out = run([G, "--restore", "--state", gst], timeout=30)
   check(rc == 2, "aegrab --restore without /dev/vi -> exit 2")
+  rc, out = run([G, "--help"])
+  check(rc == 0 and "aegrab serve" in out and "/api/raw" in out and "/api/yuv" in out, "aegrab --help documents serve")
+  for bad in (["serve", "-p", "0"], ["serve", "-p", "70000"], ["serve", "-o", "x"], ["serve", "raw"], ["serve", "--restore"],
+              ["serve", "--skip", "-1"], ["serve", "--token", "x" * 100], ["raw", "-o", "x", "serve"]):
+      rc, out = run([G] + bad)
+      check(rc == 2, "aegrab %s -> usage, exit 2" % " ".join(bad[:4]))
+  t0 = time.time()
+  rc, out = run([G, "serve", "-p", "18898", "--bind", "127.0.0.1", "--state", gst], timeout=30)
+  check(rc == 2 and "not accessible" in out and time.time() - t0 < 10, "aegrab serve without /dev/vi -> exit 2 quickly, no listener")
+  check(not os.path.exists(gst), "aegrab serve failed before any change: no state file")
 
 print("\nintegration: %d passed, %d failed  (work dir %s)" % (PASS, FAIL, W))
 sys.exit(1 if FAIL else 0)

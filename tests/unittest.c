@@ -7,11 +7,17 @@
 #include "sns.h"
 #include "ircut.h"
 #include "grab.h"
+#include "grab_srv.h"
 #include "vpss.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <signal.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 
 static int g_n, g_f;
 #define T(cond, ...) do { g_n++; if (!(cond)) { g_f++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -883,6 +889,243 @@ static void test_grab(void)
     unlink(st);
 }
 
+/* ---------------- aegrab serve (grab_srv.c): HTTP handler with the mock MPI ---------------- */
+typedef struct { int status; char head[2048]; char *body; size_t blen; } srv_resp_t;
+
+static void srv_read(int fd, srv_resp_t *rp)
+{
+    sbuf_t b;
+    sb_init(&b);
+    char tmp[4096];
+    ssize_t n;
+    while ((n = read(fd, tmp, sizeof tmp)) > 0) sb_put(&b, tmp, (size_t)n);
+    memset(rp, 0, sizeof *rp);
+    if (!b.p) return;
+    sscanf(b.p, "HTTP/1.0 %d", &rp->status);
+    char *e = strstr(b.p, "\r\n\r\n");
+    if (!e) { sb_free(&b); return; }
+    size_t hl = (size_t)(e - b.p);
+    if (hl >= sizeof rp->head) hl = sizeof rp->head - 1;
+    memcpy(rp->head, b.p, hl);
+    rp->head[hl] = 0;
+    rp->blen = b.len - (size_t)(e + 4 - b.p);
+    rp->body = malloc(rp->blen + 1);
+    memcpy(rp->body, e + 4, rp->blen);
+    rp->body[rp->blen] = 0;
+    sb_free(&b);
+}
+
+/* send `rq` (len bytes, or strlen) through a socketpair to grab_srv_handle and collect the answer */
+static void srv_do(grab_srv_t *s, const char *rq, size_t len, srv_resp_t *rp)
+{
+    int sv[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, sv)) { memset(rp, 0, sizeof *rp); return; }
+    if (!len) len = strlen(rq);
+    if (write(sv[0], rq, len) < 0) { }
+    shutdown(sv[0], SHUT_WR);
+    grab_srv_handle(s, sv[1]);
+    srv_read(sv[0], rp);
+    close(sv[0]);
+}
+
+static void srv_get(grab_srv_t *s, const char *method, const char *uri, const char *extra, srv_resp_t *rp)
+{
+    char rq[1024];
+    snprintf(rq, sizeof rq, "%s %s HTTP/1.1\r\nHost: x\r\n%s\r\n", method, uri, extra ? extra : "");
+    srv_do(s, rq, 0, rp);
+}
+
+static long hdr_long(const srv_resp_t *rp, const char *name)
+{
+    char k[64];
+    snprintf(k, sizeof k, "\r\n%s: ", name);
+    const char *p = strstr(rp->head, k);
+    return p ? atol(p + strlen(k)) : -1;
+}
+
+static volatile sig_atomic_t g_srv_term;
+static void srv_on_term(int sig) { g_srv_term = 1; }
+static int srv_stop(void) { return g_srv_term != 0; }
+
+static void test_grab_srv(void)
+{
+    char st[] = "/tmp/aegrab_ut_srv.state";
+    grab_opts_t def = { GRAB_RAW, -1, 2000, 0, 3, st, GRAB_VI_RAW_CHN };
+    grab_srv_t s;
+    srv_resp_t r;
+    unlink(st);
+    grab_srv_init(&s, &mk_ops, &def, NULL);
+
+    T(grab_srv_status_of(0) == 200 && grab_srv_status_of(GRAB_E_TIMEOUT) == 504 && grab_srv_status_of(GRAB_E_BUSY) == 409 &&
+      grab_srv_status_of(GRAB_E_STOP) == 503 && grab_srv_status_of(GRAB_E_MPI) == 500 && grab_srv_status_of(GRAB_E_RESTORE) == 500,
+      "serve: grab error -> HTTP status mapping");
+
+    mk_reset();
+    srv_get(&s, "GET", "/", NULL, &r);
+    T(r.status == 200 && r.body && strstr(r.body, "/api/raw") && strstr(r.body, "/api/yuv"), "serve: GET / lists the endpoints");
+    free(r.body);
+
+    /* raw: frame bytes in the body, metadata in headers, VI restored */
+    mk_reset();
+    srv_get(&s, "GET", "/api/raw", NULL, &r);
+    T(r.status == 200 && strstr(r.head, "Content-Type: application/octet-stream") && hdr_long(&r, "Content-Length") == MW * MH * 2 &&
+      r.blen == MW * MH * 2, "serve: GET /api/raw -> 200, %d bytes (status %d, %lu bytes)", MW * MH * 2, r.status, (unsigned long)r.blen);
+    T(hdr_long(&r, "X-Frame-Width") == MW && hdr_long(&r, "X-Frame-Height") == MH && hdr_long(&r, "X-Frame-Skipped") == 1 &&
+      strstr(r.head, "X-Frame-Type: raw") && strstr(r.head, "X-Frame-Format: uint16le-12bit") && hdr_long(&r, "X-Frame-Pts") > 0,
+      "serve: raw X-Frame-* headers (default skip 1)");
+    int okpix = r.blen == MW * MH * 2;
+    for (int i = 0; okpix && i < MW * MH; i++) { uint16_t v; memcpy(&v, r.body + 2 * i, 2); if (v != ((i * 7) & 0xfff)) okpix = 0; }
+    T(okpix, "serve: raw body = unpacked pixels");
+    T(mk_vi_clean() && !file_exists(st) && M.gets == M.rels, "serve: raw restored the VI dump state, every frame released");
+    free(r.body);
+
+    /* yuv with parameters in the query, then as a POST form body */
+    mk_reset();
+    M.old_frames = 2;
+    srv_get(&s, "GET", "/api/yuv?skip=1&vpss=0:3&timeout_ms=1000", NULL, &r);
+    T(r.status == 200 && r.blen == MW * MH * 3 / 2 && strstr(r.head, "X-Frame-Format: nv21") && hdr_long(&r, "X-Frame-Skipped") == 3 &&
+      (unsigned char)r.body[1] == 1 && M.set_attr_calls == 0, "serve: GET /api/yuv?skip=1 -> NV21, 2 old + 1 skipped (status %d)", r.status);
+    free(r.body);
+    mk_reset();
+    srv_do(&s, "POST /api/raw HTTP/1.1\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 6\r\n\r\nskip=0", 0, &r);
+    T(r.status == 200 && hdr_long(&r, "X-Frame-Skipped") == 0, "serve: POST /api/raw with form body skip=0 (status %d)", r.status);
+    free(r.body);
+
+    /* bad parameters: 400 before anything is touched */
+    static const char *const bad[] = { "/api/raw?skip=abc", "/api/raw?skip=101", "/api/raw?foo=1", "/api/yuv?raw_chn=19",
+                                       "/api/raw?vpss=0:3", "/api/yuv?vpss=0:12", "/api/raw?raw_chn=23", "/api/raw?timeout_ms=50" };
+    for (unsigned i = 0; i < ARRAY_SIZE(bad); i++) {
+        mk_reset();
+        srv_get(&s, "GET", bad[i], NULL, &r);
+        T(r.status == 400 && r.body && strstr(r.body, "\"bad_param\"") && M.set_attr_calls == 0 && M.gets == 0 && !file_exists(st),
+          "serve: %s -> 400, nothing touched (status %d)", bad[i], r.status);
+        free(r.body);
+    }
+
+    /* timeout -> 504 JSON, restored */
+    mk_reset();
+    M.empty = 1;
+    long long t = now_ms();
+    srv_get(&s, "GET", "/api/raw?timeout_ms=300", NULL, &r);
+    T(r.status == 504 && r.body && strstr(r.body, "\"timeout\"") && now_ms() - t < 1500 && mk_vi_clean() && !file_exists(st),
+      "serve: no frame -> 504 timeout, restored (status %d)", r.status);
+    free(r.body);
+
+    /* interrupted (SIGTERM while waiting) -> 503 */
+    mk_reset();
+    M.stop_after = 1;
+    srv_get(&s, "GET", "/api/raw", NULL, &r);
+    T(r.status == 503 && r.body && strstr(r.body, "\"stopped\"") && mk_vi_clean(), "serve: interrupted grab -> 503, restored");
+    free(r.body);
+
+    /* restore failure: frame dropped, 500, state kept; status shows it; POST /api/restore finishes it */
+    mk_reset();
+    M.fail_restore_depth = 1;
+    srv_get(&s, "GET", "/api/raw", NULL, &r);
+    T(r.status == 500 && r.body && strstr(r.body, "\"restore_failed\"") && strstr(r.body, "/api/restore") && file_exists(st),
+      "serve: restore failure -> 500 restore_failed, state file kept (status %d)", r.status);
+    free(r.body);
+    srv_get(&s, "GET", "/api/status", NULL, &r);
+    T(r.status == 200 && r.body && strstr(r.body, "\"state_pending\":true") && strstr(r.body, "\"code\":\"restore_failed\""),
+      "serve: /api/status shows the pending state and the last error");
+    free(r.body);
+    srv_get(&s, "GET", "/api/restore", NULL, &r);
+    T(r.status == 405, "serve: GET /api/restore -> 405");
+    free(r.body);
+    M.fail_restore_depth = 0;
+    srv_get(&s, "POST", "/api/restore", NULL, &r);
+    T(r.status == 200 && r.body && strstr(r.body, "\"restored\":true") && mk_vi_clean() && !file_exists(st), "serve: POST /api/restore restores");
+    free(r.body);
+    srv_get(&s, "POST", "/api/restore", NULL, &r);
+    T(r.status == 200 && r.body && strstr(r.body, "\"restored\":false"), "serve: POST /api/restore with nothing to do");
+    free(r.body);
+
+    srv_get(&s, "GET", "/api/status", NULL, &r);
+    T(r.status == 200 && r.body && strstr(r.body, "\"grabs_ok\":3") && strstr(r.body, "\"grabs_failed\":3") &&
+      strstr(r.body, "\"raw_chn\":19") && strstr(r.body, "\"vpss\":\"0:3\""), "serve: /api/status counters (%s)", r.body ? r.body : "");
+    free(r.body);
+
+    /* routing */
+    srv_get(&s, "GET", "/api/nope", NULL, &r);
+    T(r.status == 404, "serve: unknown path -> 404");
+    free(r.body);
+    srv_get(&s, "DELETE", "/api/raw", NULL, &r);
+    T(r.status == 405, "serve: DELETE /api/raw -> 405");
+    free(r.body);
+    srv_get(&s, "OPTIONS", "/api/raw", NULL, &r);
+    T(r.status == 204 && strstr(r.head, "Access-Control-Allow-Origin: *"), "serve: OPTIONS -> 204 with CORS headers");
+    free(r.body);
+    srv_do(&s, "GET /api/sta", 0, &r);
+    T(r.status == 0 && r.blen == 0, "serve: incomplete request -> closed without an answer");
+    {
+        size_t big = GRAB_SRV_RQMAX + 100;
+        char *rq = malloc(big);
+        memset(rq, 'a', big);
+        memcpy(rq, "GET /api/status?x=", 18);
+        srv_do(&s, rq, big, &r);
+        T(r.status == 413, "serve: request over %d bytes -> 413", GRAB_SRV_RQMAX);
+        free(r.body);
+        free(rq);
+    }
+    srv_do(&s, "POST /api/raw HTTP/1.1\r\nContent-Length: 50\r\n\r\nskip=0", 0, &r);
+    T(r.status == 400, "serve: body shorter than Content-Length -> 400");
+    free(r.body);
+
+    /* token */
+    grab_srv_init(&s, &mk_ops, &def, "s3cret");
+    mk_reset();
+    srv_get(&s, "GET", "/api/raw", NULL, &r);
+    T(r.status == 401 && M.gets == 0 && M.set_attr_calls == 0, "serve --token: no token -> 401, nothing grabbed");
+    free(r.body);
+    srv_get(&s, "GET", "/api/status", "X-Token: wrong\r\n", &r);
+    T(r.status == 401, "serve --token: wrong token -> 401");
+    free(r.body);
+    srv_get(&s, "GET", "/api/status", "X-Token: s3cret\r\n", &r);
+    T(r.status == 200, "serve --token: X-Token header accepted");
+    free(r.body);
+    srv_get(&s, "GET", "/api/yuv?token=s3cret", NULL, &r);
+    T(r.status == 200 && r.blen == MW * MH * 3 / 2, "serve --token: token= parameter accepted (not an unknown parameter)");
+    free(r.body);
+
+    /* real TCP through grab_srv_listen / grab_srv_run in a child; SIGTERM ends the loop */
+    int lfd = grab_srv_listen("127.0.0.1", 0);
+    struct sockaddr_in sa;
+    socklen_t sl = sizeof sa;
+    T(lfd >= 0 && getsockname(lfd, (struct sockaddr *)&sa, &sl) == 0, "serve: listen on 127.0.0.1");
+    T(grab_srv_listen("not-an-ip", 1) < 0, "serve: bad bind address refused");
+    if (lfd >= 0) {
+        mk_reset();
+        pid_t pid = fork();
+        if (pid == 0) {
+            static grab_ops_t ops;
+            ops = mk_ops;
+            ops.stop_requested = srv_stop;
+            struct sigaction sg;
+            memset(&sg, 0, sizeof sg);
+            sg.sa_handler = srv_on_term;
+            sigaction(SIGTERM, &sg, NULL);
+            grab_srv_init(&s, &ops, &def, NULL);
+            grab_srv_run(&s, lfd);
+            _exit(s.grabs_ok == 1 ? 0 : 3);
+        }
+        close(lfd);
+        int c = socket(AF_INET, SOCK_STREAM, 0);
+        int ok = c >= 0 && connect(c, (struct sockaddr *)&sa, sizeof sa) == 0;
+        const char rq[] = "GET /api/yuv HTTP/1.0\r\n\r\n";
+        if (ok) ok = write(c, rq, sizeof rq - 1) == (ssize_t)(sizeof rq - 1);
+        if (ok) srv_read(c, &r); else memset(&r, 0, sizeof r);
+        if (c >= 0) close(c);
+        T(ok && r.status == 200 && r.blen == MW * MH * 3 / 2, "serve: TCP GET /api/yuv through the accept loop (status %d)", r.status);
+        free(r.body);
+        kill(pid, SIGTERM);
+        int ws = 0;
+        long long t1 = now_ms();
+        while (waitpid(pid, &ws, WNOHANG) == 0 && now_ms() - t1 < 5000) usleep(20000);
+        T(WIFEXITED(ws) && WEXITSTATUS(ws) == 0 && now_ms() - t1 < 3000, "serve: SIGTERM ends the loop (exit %d)", WIFEXITED(ws) ? WEXITSTATUS(ws) : -1);
+    }
+    unlink(st);
+}
+
 /* ---------------- 1.6.0: VPSS 3DNR ---------------- */
 static void test_v16_nr3d(void)
 {
@@ -956,6 +1199,7 @@ int main(int argc, char **argv)
     test_v13_hcg();
     test_v15_ircut();
     test_grab();
+    test_grab_srv();
     test_v16_nr3d();
     printf("unittest: %d checks, %d failed\n", g_n, g_f);
     return g_f ? 1 : 0;

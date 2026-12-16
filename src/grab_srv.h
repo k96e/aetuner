@@ -1,0 +1,46 @@
+/* grab_srv.h - `aegrab serve`: a small HTTP server that grabs one frame per request.
+ *
+ *   GET|POST /api/raw      grab_raw  -> 200 application/octet-stream, width*height uint16 LE (12 bit values)
+ *   GET|POST /api/yuv      grab_yuv  -> 200 application/octet-stream, NV21
+ *   GET      /api/status   counters, last result, defaults (JSON)
+ *   POST     /api/restore  grab_restore_stale (JSON)
+ *
+ * Frame metadata goes in X-Frame-* response headers; errors are JSON {"ok":false,...}.
+ * Requests are served one at a time (a grab blocks the loop; queued connections wait in the
+ * listen backlog), so two grabs never overlap.  No web page.  See GRAB.md section 8. */
+#ifndef AE_GRAB_SRV_H
+#define AE_GRAB_SRV_H
+
+#include "grab.h"
+
+#define GRAB_SRV_PORT         8898
+#define GRAB_SRV_RQMAX        8192     /* request head + body */
+#define GRAB_SRV_RECV_MS      5000     /* the whole request must arrive within this */
+#define GRAB_SRV_SEND_MS      60000    /* the whole response must be sent within this */
+#define GRAB_SRV_TIMEOUT_MAX  120000   /* largest timeout_ms a request may ask for */
+
+typedef struct {
+    const grab_ops_t *ops;
+    const char *token;          /* NULL / "" = no token; else X-Token header or token= parameter */
+    grab_opts_t def;            /* defaults: skip (-1 = per kind), timeout_ms, vpss, raw_chn, state_path */
+    /* counters / last result (for /api/status) */
+    long long start_ms;
+    long requests, grabs_ok, grabs_failed;
+    int  last_kind, last_rc;    /* last_kind -1 = no grab yet */
+    long last_wall;
+    long long last_wait_ms;
+    uint64_t last_pts;
+    uint32_t last_w, last_h;
+    char last_err[512];
+} grab_srv_t;
+
+void grab_srv_init(grab_srv_t *s, const grab_ops_t *ops, const grab_opts_t *def, const char *token);
+int  grab_srv_listen(const char *bind_addr, int port);      /* listening TCP socket or -1 (errno) */
+/* read one request from fd, answer it, close fd */
+void grab_srv_handle(grab_srv_t *s, int fd);
+/* accept loop until ops->stop_requested(); returns 0 */
+int  grab_srv_run(grab_srv_t *s, int lfd);
+/* HTTP status for a grab_raw / grab_yuv / grab_restore_stale error code */
+int  grab_srv_status_of(int rc);
+
+#endif
