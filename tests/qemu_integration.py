@@ -769,5 +769,65 @@ else:
   check(rc == 2 and "not accessible" in out and time.time() - t0 < 10, "aegrab serve without /dev/vi -> exit 2 quickly, no listener")
   check(not os.path.exists(gst), "aegrab serve failed before any change: no state file")
 
+  print("== 5c. aegrab 1.2.0: dng --from (no device), DNG tags and pixels, lossless JPEG option")
+
+  def tif_ifd(b, off):
+      n = struct.unpack_from("<H", b, off)[0]
+      tags = {}
+      size = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 10: 8}
+      for i in range(n):
+          tag, typ, cnt, val = struct.unpack_from("<HHII", b, off + 2 + 12 * i)
+          sz = size[typ] * cnt
+          raw = b[off + 10 + 12 * i: off + 14 + 12 * i] if sz <= 4 else b[val:val + sz]
+          if typ == 3:
+              v = list(struct.unpack_from("<%dH" % cnt, raw))
+          elif typ == 4:
+              v = list(struct.unpack_from("<%dI" % cnt, raw))
+          elif typ in (5, 10):
+              f = "<%di" % (2 * cnt) if typ == 10 else "<%dI" % (2 * cnt)
+              q = struct.unpack_from(f, raw)
+              v = [q[2 * k] / q[2 * k + 1] for k in range(cnt)]
+          else:
+              v = bytes(raw[:sz])
+          tags[tag] = v
+      return tags
+
+  rw, rh = 320, 260
+  rawf, dngf, dngc = os.path.join(W, "in.raw"), os.path.join(W, "o.dng"), os.path.join(W, "oc.dng")
+  px = [(240 + x * 3 + y * 5 + ((x ^ y) & 1) * 700) & 0xfff for y in range(rh) for x in range(rw)]
+  with open(rawf, "wb") as f:
+      f.write(struct.pack("<%dH" % len(px), *px))
+  ispf = os.path.join(os.path.dirname(os.path.abspath(__file__)), "proc_umap_isp.txt")
+  rc, out = run([G, "dng", "--from", rawf, "--size", "%dx%d" % (rw, rh), "-o", dngf, "--isp", ispf], timeout=60)
+  check(rc == 0 and out.startswith("OK dng %dx%d uncompressed black=240 colour=isp" % (rw, rh)) and "iso=4786" in out,
+        "aegrab dng --from --isp: OK line (%s)" % out.strip()[:120])
+  b = open(dngf, "rb").read() if os.path.exists(dngf) else b"II*\0\0\0\0\0"
+  t = tif_ifd(b, struct.unpack_from("<I", b, 4)[0]) if b[:4] == b"II*\0" and len(b) > 8 else {}
+  check(t.get(256) == [rw] and t.get(257) == [rh] and t.get(259) == [1] and t.get(262) == [32803] and t.get(33422) == b"\0\1\1\2"
+        and t.get(50706) == b"\1\4\0\0" and t.get(50714) == [240] and t.get(50717) == [4095] and t.get(50778) == [21],
+        "dng: CFA RGGB, DNG 1.4, black 240, white 4095, D65 (ARM build)")
+  ok = 273 in t and list(struct.unpack_from("<%dH" % len(px), b, t[273][0])) == px
+  check(ok, "dng: strip = the raw file, bit exact")
+  check(abs(t.get(50728, [0])[0] - 0x10f / 0x221) < 1e-5 and t.get(50721, [0, 0])[1] < 0, "dng: AsShotNeutral and ColorMatrix1 from the ISP file")
+  rc, out = run([G, "dng", "--from", rawf, "--size", "%dx%d" % (rw, rh), "-o", dngc, "--compress", "--black", "200"], timeout=60)
+  bc = open(dngc, "rb").read() if os.path.exists(dngc) else b""
+  tc = tif_ifd(bc, struct.unpack_from("<I", bc, 4)[0]) if bc[:4] == b"II*\0" else {}
+  check(rc == 0 and "lj92 black=200 colour=default" in out and tc.get(259) == [7] and tc.get(322) == [256] and len(tc.get(324, [])) == 4
+        and tc.get(50714) == [200] and len(bc) < len(b) and all(bc[o:o + 4] == b"\xff\xd8\xff\xc3" for o in tc.get(324, [])),
+        "dng --compress --black 200: 2x2 lossless JPEG tiles, smaller (%d < %d bytes)" % (len(bc), len(b)))
+  rc, out = run([G, "dng", "--from", rawf, "-o", dngf], timeout=30)
+  check(rc == 1 and "needs" in out, "dng --from with the wrong size -> exit 1")
+  rc, out = run([G, "dng", "--from", os.path.join(W, "nope.raw"), "-o", dngf], timeout=30)
+  check(rc == 1 and "cannot read" in out, "dng --from a missing file -> exit 1")
+  for bad in (["raw", "--from", rawf, "-o", "x"], ["dng", "-o", "x", "--size", "3x2"], ["dng", "-o", "x", "--black", "4095"],
+              ["serve", "--from", rawf], ["raw", "-o", "x", "--compress"], ["yuv", "-o", "x", "--black", "100"]):
+      rc, out = run([G] + bad)
+      check(rc == 2, "aegrab %s -> exit 2" % " ".join(bad[:3]))
+  rc, out = run([G, "dng", "-o", os.path.join(W, "g.dng"), "--state", gst], timeout=30)
+  check(rc == 2 and "/dev/vi not accessible" in out and not os.path.exists(gst), "aegrab dng (grab) without /dev/vi -> exit 2, no state file")
+  rc, out = run([G, "--help"])
+  check(rc == 0 and "/api/dng" in out and "--compress" in out, "aegrab --help documents dng")
+
+
 print("\nintegration: %d passed, %d failed  (work dir %s)" % (PASS, FAIL, W))
 sys.exit(1 if FAIL else 0)

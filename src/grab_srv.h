@@ -2,6 +2,7 @@
  *
  *   GET|POST /api/raw      grab_raw  -> 200 application/octet-stream, width*height uint16 LE (12 bit values)
  *   GET|POST /api/yuv      grab_yuv  -> 200 application/octet-stream, NV21
+ *   GET|POST /api/dng      grab_raw + grab_dng_encode -> 200 image/x-adobe-dng (compress=0|1, black=N)
  *   GET      /api/status   counters, last result, defaults (JSON)
  *   POST     /api/restore  grab_restore_stale (JSON)
  *
@@ -12,21 +13,24 @@
 #define AE_GRAB_SRV_H
 
 #include "grab.h"
+#include "grab_dng.h"
 
 #define GRAB_SRV_PORT         8898
 #define GRAB_SRV_RQMAX        8192     /* request head + body */
 #define GRAB_SRV_RECV_MS      5000     /* the whole request must arrive within this */
 #define GRAB_SRV_SEND_MS      60000    /* the whole response must be sent within this */
 #define GRAB_SRV_TIMEOUT_MAX  120000   /* largest timeout_ms a request may ask for */
+#define GRAB_SRV_DNG          2        /* "kind" of /api/dng (a raw grab, answered as DNG) */
 
 typedef struct {
     const grab_ops_t *ops;
     const char *token;          /* NULL / "" = no token; else X-Token header or token= parameter */
     grab_opts_t def;            /* defaults: skip (-1 = per kind), timeout_ms, vpss, raw_chn, state_path */
+    grab_dng_opts_t dng;        /* defaults of /api/dng (init: uncompressed, black DNG_BLACK_DEFAULT, /proc/umap/isp) */
     /* counters / last result (for /api/status) */
     long long start_ms;
     long requests, grabs_ok, grabs_failed;
-    int  last_kind, last_rc;    /* last_kind -1 = no grab yet */
+    int  last_kind, last_rc;    /* last_kind -1 = no grab yet; GRAB_SRV_DNG = a dng request */
     long last_wall;
     long long last_wait_ms;
     uint64_t last_pts;

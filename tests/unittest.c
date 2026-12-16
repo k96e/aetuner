@@ -8,10 +8,12 @@
 #include "ircut.h"
 #include "grab.h"
 #include "grab_srv.h"
+#include "grab_dng.h"
 #include "vpss.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <math.h>
 #include <unistd.h>
 #include <signal.h>
 #include <sys/socket.h>
@@ -1181,6 +1183,324 @@ static void test_v16_nr3d(void)
     unlink(path);
 }
 
+/* ---------------- aegrab dng (grab_dng.c): container, lossless JPEG, colour ---------------- */
+static unsigned rd16(const unsigned char *p) { return p[0] | (unsigned)p[1] << 8; }
+static uint32_t rd32(const unsigned char *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+
+/* a TIFF entry of the IFD at `ifd`: pointer to its value bytes (inline or not), count; NULL = absent */
+static const unsigned char *tif_tag(const unsigned char *f, size_t len, uint32_t ifd, unsigned tag, unsigned *type, uint32_t *count)
+{
+    if (ifd + 2 > len) return NULL;
+    unsigned n = rd16(f + ifd);
+    static const unsigned tsz[13] = { 0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8 };
+    for (unsigned i = 0; i < n && ifd + 2 + 12 * (i + 1) <= len; i++) {
+        const unsigned char *e = f + ifd + 2 + 12 * i;
+        if (rd16(e) != tag) continue;
+        *type = rd16(e + 2);
+        *count = rd32(e + 4);
+        size_t sz = (size_t)(*type < 13 ? tsz[*type] : 1) * *count;
+        if (sz <= 4) return e + 8;
+        uint32_t off = rd32(e + 8);
+        return off + sz <= len ? f + off : NULL;
+    }
+    return NULL;
+}
+static long tif_num(const unsigned char *f, size_t len, uint32_t ifd, unsigned tag, unsigned idx)
+{
+    unsigned t;
+    uint32_t c;
+    const unsigned char *v = tif_tag(f, len, ifd, tag, &t, &c);
+    if (!v || idx >= c) return -1;
+    return t == 3 ? (long)rd16(v + 2 * idx) : t == 4 ? (long)rd32(v + 4 * idx) : t == 1 ? (long)v[idx] : -1;
+}
+static double tif_rat(const unsigned char *f, size_t len, uint32_t ifd, unsigned tag, unsigned idx)
+{
+    unsigned t;
+    uint32_t c;
+    const unsigned char *v = tif_tag(f, len, ifd, tag, &t, &c);
+    if (!v || idx >= c || (t != 5 && t != 10)) return -1e9;
+    uint32_t a = rd32(v + 8 * idx), b = rd32(v + 8 * idx + 4);
+    return t == 10 ? (double)(int32_t)a / (int32_t)b : (double)a / b;
+}
+
+/* minimal lossless JPEG decoder (SOF3, 1 DHT, predictor 1, any number of components) -> w*h samples */
+typedef struct { const unsigned char *p, *end; uint32_t acc; int n; } brd_t;
+static int brd_bit(brd_t *b)
+{
+    if (!b->n) {
+        if (b->p >= b->end) return -1;
+        unsigned c = *b->p++;
+        if (c == 0xff) { if (b->p < b->end && *b->p == 0) b->p++; else return -1; }
+        b->acc = c;
+        b->n = 8;
+    }
+    return (int)(b->acc >> --b->n) & 1;
+}
+static int lj92_decode(const unsigned char *j, size_t len, uint16_t *out, uint32_t *w, uint32_t *h)
+{
+    const unsigned char *p = j, *end = j + len;
+    int prec = 0, nc = 0, maxcode[17], valptr[17], mincode[17], have = 0;
+    unsigned char vals[256];
+    uint32_t X = 0, Y = 0;
+    if (len < 4 || p[0] != 0xff || p[1] != 0xd8) return -1;
+    p += 2;
+    for (;;) {
+        if (p + 4 > end || p[0] != 0xff) return -1;
+        unsigned m = p[1], l = (unsigned)p[2] << 8 | p[3];
+        const unsigned char *s = p + 4;
+        if (m == 0xc3) { prec = s[0]; Y = (uint32_t)s[1] << 8 | s[2]; X = (uint32_t)s[3] << 8 | s[4]; nc = s[5]; }
+        else if (m == 0xc4) {
+            const unsigned char *bits = s + 1;
+            int k = 0, code = 0;
+            memcpy(vals, s + 17, l - 19);
+            for (int i = 1; i <= 16; i++) {
+                valptr[i] = k; mincode[i] = code;
+                code += bits[i - 1]; k += bits[i - 1];
+                maxcode[i] = bits[i - 1] ? code - 1 : -1;
+                code <<= 1;
+            }
+            have = 1;
+        } else if (m == 0xda) { p += 2 + l; break; }
+        else return -1;
+        p += 2 + l;
+    }
+    if (!have || !nc || prec < 2 || prec > 16) return -1;
+    brd_t b = { p, end, 0, 0 };
+    uint32_t W = X * (uint32_t)nc;
+    for (uint32_t y = 0; y < Y; y++)
+        for (uint32_t x = 0; x < W; x++) {
+            int code = 0, l = 0, t = -1;
+            while (l < 16) {
+                int bit = brd_bit(&b);
+                if (bit < 0) return -1;
+                code = code << 1 | bit;
+                l++;
+                if (maxcode[l] >= 0 && code <= maxcode[l]) { t = vals[valptr[l] + code - mincode[l]]; break; }
+            }
+            if (t < 0) return -1;
+            int d = 0;
+            if (t == 16) d = -32768;
+            else if (t) {
+                for (int i = 0; i < t; i++) { int bit = brd_bit(&b); if (bit < 0) return -1; d = d << 1 | bit; }
+                if (d < (1 << (t - 1))) d -= (1 << t) - 1;
+            }
+            int pred = x >= (uint32_t)nc ? out[y * W + x - nc] : y ? out[(y - 1) * W + x] : 1 << (prec - 1);
+            out[y * W + x] = (uint16_t)(pred + d);
+        }
+    *w = W;
+    *h = Y;
+    return 0;
+}
+
+/* decode the image of a DNG (strip or lj92 tiles) into img (w*h); 0 = ok */
+static int dng_decode(const unsigned char *f, size_t len, uint16_t *img, uint32_t w, uint32_t h)
+{
+    uint32_t ifd = rd32(f + 4);
+    long comp = tif_num(f, len, ifd, 259, 0);
+    if (comp == 1) {
+        long off = tif_num(f, len, ifd, 273, 0), cnt = tif_num(f, len, ifd, 279, 0);
+        if (off < 0 || cnt != (long)w * h * 2 || (size_t)(off + cnt) > len) return -1;
+        for (size_t i = 0; i < (size_t)w * h; i++) img[i] = (uint16_t)rd16(f + off + 2 * i);
+        return 0;
+    }
+    long tw = tif_num(f, len, ifd, 322, 0), th = tif_num(f, len, ifd, 323, 0);
+    if (comp != 7 || tw <= 0 || th <= 0) return -1;
+    uint32_t tx = (w + tw - 1) / tw, ty = (h + th - 1) / th;
+    uint16_t *t = malloc((size_t)tw * th * 2);
+    for (uint32_t k = 0; k < tx * ty; k++) {
+        long off = tif_num(f, len, ifd, 324, k), cnt = tif_num(f, len, ifd, 325, k);
+        uint32_t dw, dh;
+        if (off < 0 || cnt <= 0 || (size_t)(off + cnt) > len || lj92_decode(f + off, (size_t)cnt, t, &dw, &dh) || dw != (uint32_t)tw || dh != (uint32_t)th) { free(t); return -1; }
+        uint32_t x0 = k % tx * tw, y0 = k / tx * th;
+        for (uint32_t y = 0; y < (uint32_t)th && y0 + y < h; y++)
+            for (uint32_t x = 0; x < (uint32_t)tw && x0 + x < w; x++) img[(y0 + y) * w + x0 + x] = t[y * tw + x];
+    }
+    free(t);
+    return 0;
+}
+
+static void test_dng(const char *proc)
+{
+    char err[256], meta[256];
+    /* the ISP state of the device */
+    grab_isp_meta_t m;
+    T(grab_isp_meta_read(proc, &m) == 0 && m.have_awb && m.have_ccm && m.have_ae && m.have_bayer, "dng: /proc/umap/isp parsed");
+    T(fabs(m.gain[0] - 0x221 / 256.0) < 1e-9 && fabs(m.gain[1] - 0x10f / 256.0) < 1e-9 && fabs(m.gain[3] - 0x211 / 256.0) < 1e-9 && m.cotemp == 5780,
+      "dng: AWB gains 0x221/0x10f/0x10f/0x211, 5780 K (%f %f %d)", m.gain[0], m.gain[3], m.cotemp);
+    T(fabs(m.ccm[0] - 0x160 / 256.0) < 1e-9 && fabs(m.ccm[1] + 0x4d / 256.0) < 1e-9 && fabs(m.ccm[6] - 0x2c / 256.0) < 1e-9 &&
+      fabs(m.ccm[7] + 0xba / 256.0) < 1e-9, "dng: CCM \"0x 160 0x804d\" = sign + 8.8 magnitude");
+    T(m.iso == 4786 && m.line == 337 && !memcmp(m.cfa, "\0\1\1\2", 4), "dng: ISO 4786, 337 lines, RGGB");
+    T(grab_isp_meta_read("/nonexistent/isp", &m) < 0, "dng: missing ISP file -> -1");
+    grab_isp_meta_read(proc, &m);
+
+    /* colour: ColorMatrix1 * D65 white = AsShotNeutral (up to scale); camera->sRGB of a raw converter = the ISP CCM * WB */
+    dng_info_t d;
+    grab_dng_opts_t o = { DNG_COMP_NONE, -1, NULL };
+    T(!strcmp(grab_dng_info(&d, 64, 64, &m, &o, 0), "isp") && d.has_color && d.illuminant == 21 && d.black == DNG_BLACK_DEFAULT &&
+      d.white == 4095 && fabs(d.neutral[0] - 0x10f / (double)0x221) < 1e-6 && d.neutral[1] == 1 && fabs(d.neutral[2] - 0x10f / (double)0x211) < 1e-6 &&
+      fabs(d.exposure_s - 337 * 0.5 / DNG_LINES500) < 1e-9 && d.iso == 4786 && !d.datetime[0], "dng: info from the ISP state");
+    {
+        static const double w[3] = { 0.95047, 1.0, 1.08883 };
+        double v[3], mx = 0;
+        for (int i = 0; i < 3; i++) { v[i] = d.color_matrix[i * 3] * w[0] + d.color_matrix[i * 3 + 1] * w[1] + d.color_matrix[i * 3 + 2] * w[2]; if (v[i] > mx) mx = v[i]; }
+        T(fabs(mx - 1) < 1e-9 && fabs(v[0] / v[1] - d.neutral[0]) < 1e-6 && fabs(v[2] / v[1] - d.neutral[2]) < 1e-6,
+          "dng: ColorMatrix1 maps D65 to the as-shot neutral, max 1 (%f %f %f)", v[0], v[1], v[2]);
+    }
+    grab_isp_meta_t bad = m;
+    bad.gain[0] = 0;
+    T(!strcmp(grab_dng_info(&d, 64, 64, &bad, &o, 0), "default") && d.has_color && d.iso == 4786, "dng: implausible WB gain -> default colour");
+    T(!strcmp(grab_dng_info(&d, 64, 64, NULL, &o, 1700000000), "default") && d.has_color && d.iso == 0 && strlen(d.datetime) == 19 &&
+      d.datetime[4] == ':', "dng: no ISP state -> default colour, no ISO, DateTime set (%s)", d.datetime);
+    o.black = 200;
+    grab_dng_info(&d, 64, 64, &m, &o, 0);
+    T(d.black == 200, "dng: --black");
+
+    /* lossless JPEG round trip of a 16 bit block, including +-32768 differences and edge repetition */
+    {
+        enum { IW = 70, IH = 38 };
+        static uint16_t src[IW * IH], dec[64 * 40];
+        unsigned seed = 1;
+        for (int i = 0; i < IW * IH; i++) { seed = seed * 1103515245u + 12345u; src[i] = (uint16_t)(seed >> 8); }
+        src[0] = 0; src[2] = 32768; src[4] = 65535; src[6] = 0;
+        unsigned char *b = NULL;
+        size_t bl = 0, bc = 0;
+        uint32_t dw = 0, dh = 0;
+        int r = dng_lj92_tile(src, IW, IH, IW, 32, 16, 64, 40, 16, &b, &bl, &bc);
+        T(r == 0 && b && lj92_decode(b, bl, dec, &dw, &dh) == 0 && dw == 64 && dh == 40, "dng: lj92 tile decodes (%ux%u)", dw, dh);
+        int ok = 1;
+        for (uint32_t y = 0; ok && y < 40; y++)
+            for (uint32_t x = 0; x < 64; x++) {
+                uint32_t sx = 32 + x, sy = 16 + y;
+                if (sx >= IW) sx = IW - 2 + (sx & 1);
+                if (sy >= IH) sy = IH - 2 + (sy & 1);
+                if (dec[y * 64 + x] != src[sy * IW + sx]) { ok = 0; break; }
+            }
+        T(ok, "dng: lj92 bit exact, padding repeats the last two columns / rows");
+        bl = 0;
+        r = dng_lj92_tile(src, IW, IH, IW, 0, 0, 64, 32, 16, &b, &bl, &bc);
+        ok = r == 0 && lj92_decode(b, bl, dec, &dw, &dh) == 0;
+        for (uint32_t y = 0; ok && y < 32; y++) for (uint32_t x = 0; x < 64; x++) if (dec[y * 64 + x] != src[y * IW + x]) ok = 0;
+        T(ok, "dng: lj92 with 0 -> 32768 -> 65535 steps (SSSS 16) bit exact");
+        memset(src, 0, sizeof src);
+        bl = 0;
+        r = dng_lj92_tile(src, IW, IH, IW, 0, 0, 16, 16, 16, &b, &bl, &bc);
+        ok = r == 0 && lj92_decode(b, bl, dec, &dw, &dh) == 0;
+        for (int i = 0; ok && i < 256; i++) if (dec[i]) ok = 0;
+        T(ok, "dng: lj92 of a flat block (one Huffman symbol)");
+        free(b);
+    }
+
+    /* whole files: 12 bit image 300x270 (partial edge tiles), both compressions */
+    {
+        enum { W = 300, H = 270 };
+        uint16_t *img = malloc(W * H * 2), *back = malloc(W * H * 2);
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) img[y * W + x] = (uint16_t)((240 + x * 13 + y * 7 + ((x ^ y) & 1) * 900) & 0xfff);
+        for (int c = 0; c < 2; c++) {
+            o.black = -1;
+            o.compression = c;
+            grab_dng_info(&d, W, H, &m, &o, 1700000000);
+            unsigned char *f = NULL;
+            size_t fl = 0;
+            int r = dng_build(&d, img, &f, &fl, err, sizeof err);
+            T(r == 0 && f && fl > 8 && !memcmp(f, "II*\0", 4), "dng[%d]: built (%s)", c, r ? err : "");
+            if (r) continue;
+            uint32_t ifd = rd32(f + 4);
+            unsigned t;
+            uint32_t cnt;
+            const unsigned char *v;
+            T(tif_num(f, fl, ifd, 256, 0) == W && tif_num(f, fl, ifd, 257, 0) == H && tif_num(f, fl, ifd, 258, 0) == 16 &&
+              tif_num(f, fl, ifd, 259, 0) == (c ? 7 : 1) && tif_num(f, fl, ifd, 262, 0) == 32803 && tif_num(f, fl, ifd, 277, 0) == 1,
+              "dng[%d]: size, 16 bit, compression, CFA", c);
+            T(tif_num(f, fl, ifd, 33421, 0) == 2 && tif_num(f, fl, ifd, 33421, 1) == 2 && (v = tif_tag(f, fl, ifd, 33422, &t, &cnt)) &&
+              cnt == 4 && !memcmp(v, "\0\1\1\2", 4), "dng[%d]: CFA 2x2 RGGB", c);
+            T((v = tif_tag(f, fl, ifd, 50706, &t, &cnt)) && !memcmp(v, "\1\4\0\0", 4) && tif_num(f, fl, ifd, 50714, 0) == 240 &&
+              tif_num(f, fl, ifd, 50717, 0) == 4095 && tif_num(f, fl, ifd, 50778, 0) == 21, "dng[%d]: DNGVersion 1.4, black 240, white 4095, D65", c);
+            T(fabs(tif_rat(f, fl, ifd, 50728, 0) - d.neutral[0]) < 1e-5 && fabs(tif_rat(f, fl, ifd, 50721, 1) - d.color_matrix[1]) < 1e-4 &&
+              tif_rat(f, fl, ifd, 50721, 1) < 0, "dng[%d]: AsShotNeutral, ColorMatrix1 (signed)", c);
+            T((v = tif_tag(f, fl, ifd, 50708, &t, &cnt)) && t == 2 && strstr((const char *)v, "aegrab") &&
+              (v = tif_tag(f, fl, ifd, 305, &t, &cnt)) && strstr((const char *)v, GRAB_VERSION), "dng[%d]: UniqueCameraModel, Software", c);
+            long ex = tif_num(f, fl, ifd, 34665, 0);
+            T(ex > 0 && tif_num(f, fl, (uint32_t)ex, 34855, 0) == 4786 && fabs(tif_rat(f, fl, (uint32_t)ex, 33434, 0) - d.exposure_s) < 1e-6 &&
+              (v = tif_tag(f, fl, (uint32_t)ex, 36867, &t, &cnt)) && cnt == 20, "dng[%d]: Exif IFD: ISO, ExposureTime, DateTimeOriginal", c);
+            if (c) T(tif_num(f, fl, ifd, 322, 0) == DNG_TILE && tif_num(f, fl, ifd, 324, 3) > 0 && tif_num(f, fl, ifd, 324, 4) < 0,
+                     "dng[1]: 256x256 tiles, 2x2 of them");
+            memset(back, 0, W * H * 2);
+            T(dng_decode(f, fl, back, W, H) == 0 && !memcmp(back, img, W * H * 2), "dng[%d]: pixels bit exact", c);
+            if (c) T(fl < (size_t)W * H * 2, "dng[1]: smaller than uncompressed (%lu)", (unsigned long)fl);
+            free(f);
+        }
+        d.width = 301;
+        unsigned char *f = NULL;
+        size_t fl;
+        T(dng_build(&d, img, &f, &fl, err, sizeof err) == GRAB_E_FORMAT && !f, "dng: odd width refused");
+        free(img);
+        free(back);
+    }
+
+    /* grab_dng_encode on a frame of the mock grab */
+    {
+        char st[] = "/tmp/aegrab_ut_dng.state";
+        grab_opts_t go = { GRAB_RAW, 1, 2000, 0, 3, st, GRAB_VI_RAW_CHN };
+        grab_img_t img;
+        unlink(st);
+        mk_reset();
+        int r = grab_raw(&mk_ops, &go, &img, err, sizeof err);
+        unsigned char *f = NULL;
+        size_t fl = 0;
+        grab_dng_opts_t eo = { DNG_COMP_LJ92, 250, "" };
+        int r2 = r ? -1 : grab_dng_encode(&img, &eo, &f, &fl, meta, sizeof meta, err, sizeof err);
+        uint16_t back[MW * MH];
+        T(r2 == 0 && dng_decode(f, fl, back, MW, MH) == 0 && !memcmp(back, img.data, sizeof back) && strstr(meta, "lj92") &&
+          strstr(meta, "black=250") && strstr(meta, "colour=default"), "dng: grab_raw + grab_dng_encode (%s)", meta);
+        free(f);
+        grab_img_free(&img);
+
+        /* GET /api/dng */
+        grab_srv_t s;
+        srv_resp_t rp;
+        grab_srv_init(&s, &mk_ops, &go, NULL);
+        s.dng.isp_path = proc;
+        mk_reset();
+        srv_get(&s, "GET", "/api/dng", NULL, &rp);
+        T(rp.status == 200 && strstr(rp.head, "Content-Type: image/x-adobe-dng") && strstr(rp.head, "X-Frame-Type: dng") &&
+          strstr(rp.head, "X-Frame-Format: dng\r\n") && strstr(rp.head, "filename=\"aegrab-") && strstr(rp.head, ".dng\"") &&
+          strstr(rp.head, "X-Dng-Meta: uncompressed black=240 colour=isp") && rp.body && rp.blen > MW * MH * 2 &&
+          dng_decode((unsigned char *)rp.body, rp.blen, back, MW, MH) == 0 && mk_vi_clean() && M.gets == M.rels,
+          "serve: GET /api/dng -> uncompressed DNG with the ISP colour (status %d)", rp.status);
+        int ok = 1;
+        for (int i = 0; ok && i < MW * MH; i++) if (back[i] != ((i * 7) & 0xfff)) ok = 0;
+        T(ok, "serve: /api/dng pixels = the raw frame");
+        free(rp.body);
+        mk_reset();
+        srv_do(&s, "POST /api/dng HTTP/1.1\r\nContent-Length: 19\r\n\r\ncompress=1&black=64", 0, &rp);
+        T(rp.status == 200 && strstr(rp.head, "X-Frame-Format: dng-lj92") && strstr(rp.head, "black=64") && rp.body &&
+          tif_num((unsigned char *)rp.body, rp.blen, rd32((unsigned char *)rp.body + 4), 259, 0) == 7 &&
+          tif_num((unsigned char *)rp.body, rp.blen, rd32((unsigned char *)rp.body + 4), 50714, 0) == 64 &&
+          dng_decode((unsigned char *)rp.body, rp.blen, back, MW, MH) == 0, "serve: POST /api/dng compress=1&black=64 (status %d)", rp.status);
+        free(rp.body);
+        static const char *const badq[] = { "/api/dng?compress=2", "/api/dng?black=4095", "/api/dng?vpss=0:3", "/api/raw?compress=1" };
+        for (unsigned i = 0; i < ARRAY_SIZE(badq); i++) {
+            mk_reset();
+            srv_get(&s, "GET", badq[i], NULL, &rp);
+            T(rp.status == 400 && rp.body && strstr(rp.body, "bad_param") && M.gets == 0 && M.set_attr_calls == 0, "serve: %s -> 400", badq[i]);
+            free(rp.body);
+        }
+        mk_reset();
+        M.empty = 1;
+        srv_get(&s, "GET", "/api/dng?timeout_ms=300", NULL, &rp);
+        T(rp.status == 504 && mk_vi_clean(), "serve: /api/dng timeout -> 504, restored");
+        free(rp.body);
+        mk_reset();
+        srv_get(&s, "GET", "/api/status", NULL, &rp);
+        T(rp.status == 200 && rp.body && strstr(rp.body, "\"type\":\"dng\"") && strstr(rp.body, "\"dng_black\":240"), "serve: status names the dng request");
+        free(rp.body);
+        srv_get(&s, "GET", "/", NULL, &rp);
+        T(rp.status == 200 && rp.body && strstr(rp.body, "/api/dng"), "serve: GET / lists /api/dng");
+        free(rp.body);
+        unlink(st);
+    }
+}
+
 int main(int argc, char **argv)
 {
     log_init(NULL, 0, 0);
@@ -1200,6 +1520,7 @@ int main(int argc, char **argv)
     test_v15_ircut();
     test_grab();
     test_grab_srv();
+    test_dng(argc > 1 ? argv[1] : "tests/proc_umap_isp.txt");
     test_v16_nr3d();
     printf("unittest: %d checks, %d failed\n", g_n, g_f);
     return g_f ? 1 : 0;
