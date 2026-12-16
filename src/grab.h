@@ -18,7 +18,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GRAB_VERSION "1.1.0"
+#define GRAB_VERSION "1.2.0"
 
 /* ---- device ABI (libmpi of Hi3519V101 V1.0.4.0, see GRAB.md section 4) ---- */
 #define GRAB_VI_DEV          0

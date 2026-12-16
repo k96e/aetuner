@@ -1,6 +1,6 @@
-# aegrab：单帧抓取（raw / yuv）
+# aegrab：单帧抓取（raw / yuv / dng）
 
-`aegrab` 是与 aetuner 分开的小工具（`bin/aegrab`，约 34 KB）。它从 robcat 正在运行的视频通路里取**一帧**，写成文件后退出；1.1.0 起也可以用 `aegrab serve` 常驻，通过 HTTP 接口按请求取帧（第 8 节）。它不读写曝光，与 aetuner 互不依赖；两者同时运行没有问题。
+`aegrab` 是与 aetuner 分开的小工具（`bin/aegrab`，约 50 KB）。它从 robcat 正在运行的视频通路里取**一帧**，写成文件后退出；1.1.0 起也可以用 `aegrab serve` 常驻，通过 HTTP 接口按请求取帧（第 8 节）；1.2.0 起 raw 帧可以直接存成通用的 DNG 文件（第 9 节）。它不读写曝光，与 aetuner 互不依赖；两者同时运行没有问题。
 
 ## 0. 版本记录
 
@@ -11,6 +11,7 @@
 | 1.0.2 | yuv 颜色经实物确认为 NV21（蓝色窗帘）。**raw 在通道 19 成功**：`--raw-chn 19` 输出 `OK raw 1920x1080 ... wait_ms=384 skipped=1`；18 和 20 仍然超时。打开 dump 后通道 18～22 的帧深度只有被设置的那个为 1，没有别的通道被驱动改动。图像检查：值在 98～4095 之间，Gr 和 Gb 两个绿色平面均值几乎相同（782.4 / 783.1，中位数都是 598），说明 RGGB 排列和 12 bit 拼包顺序都对；最暗处 R/B 约 230、G 约 248，即黑电平约 240；去马赛克后画面正常，没有错位或条纹 | 新增 `--raw-chn N`（18～22，默认 18）：从哪个 VI 通道取 dump 帧。SDK 头文件注释说 dev 0 有 3 个 raw 通道（18、19、20），18 是 `VIU_GET_RAW_CHN` 宏算的，V1.0.4.0 可能不同。打开 dump 后打印 18～22 各通道的帧深度。状态文件多记一项 `chn=`（旧文件没有这一项时按 18 处理） |
 | 1.0.3 | — | `--raw-chn` 默认值改为 19。旧版本留下的状态文件没有 `chn=`，仍按 18 恢复（那几版只用过 18） |
 | 1.1.0 | 未上机（取帧流程与 1.0.3 相同，只是加了 HTTP 入口） | 新增 `aegrab serve`：常驻进程，监听 TCP 端口，每个请求抓一帧并在响应体里直接返回（第 8 节）。没有网页，只有接口。命令行的 raw / yuv / `--restore` 不变 |
+| 1.2.0 | 未上机（取帧流程不变）。DNG 写入已用一帧实拍 raw（ISO 4786）离线验证：LibRaw（rawpy）和 imagecodecs 读出的像素与原 raw 逐位相同，压缩与不压缩都是；`exiftool -validate` 为 OK；LibRaw 算出的 camera→sRGB 矩阵就是 ISP 的 CCM，白平衡与视频一致 | 新增 `aegrab dng`、`--compress`（无损 JPEG）、`--black`、`--isp`，`aegrab dng --from f.raw` 离线转换已有的 raw 文件；HTTP 新增 `/api/dng`（第 9 节）。raw / yuv 的行为不变 |
 
 做成独立程序的原因：写 U 盘可能卡住几秒，帧结构体的 ABI 也有风险（第 4 节）。放在 aetuner 里，这两种情况都会拖住或打断曝光接管。
 
@@ -19,6 +20,8 @@
 ```
 aegrab raw -o /mnt/usb/f.raw
 aegrab yuv -o /mnt/usb/f.nv21
+aegrab dng -o /mnt/usb/f.dng [--compress]     # 1.2.0，见第 9 节
+aegrab dng --from f.raw -o f.dng              # 把已有的 raw 文件转成 DNG，不碰设备
 aegrab --restore
 aegrab serve -p 8898            # HTTP 接口，见第 8 节
 ```
@@ -27,6 +30,12 @@ aegrab serve -p 8898            # HTTP 接口，见第 8 节
 |---|---|
 | `raw` | VI 的 Bayer dump，即 ISP 之前的原始数据 |
 | `yuv` | VPSS 通道的输出，即 ISP 处理之后、与视频相同的画面 |
+| `dng` | 与 `raw` 取同一帧，存成 DNG 文件（第 9 节）。`--skip`、`--timeout-ms`、`--raw-chn`、`--state` 与 raw 相同 |
+| `--compress` | dng：无损 JPEG 压缩（DNG 压缩方式 7），默认不压缩 |
+| `--black N` | dng：写进文件的黑电平，默认 240（实测值） |
+| `--isp FILE` | dng：白平衡、颜色矩阵、ISO、曝光从哪里读，默认 `/proc/umap/isp`；`none` 表示不读，用内置的默认值 |
+| `--from FILE` | dng：不抓帧，把 `aegrab raw` 存下的文件转成 DNG。不需要设备节点，也不读 `/proc/umap/isp`（除非给了 `--isp`） |
+| `--size WxH` | `--from` 文件的尺寸，默认 1920x1080 |
 | `-o FILE` | 输出文件。先写 `FILE.tmp`，fsync 后再改名，拔盘或断电不会留下半个文件 |
 | `--skip N` | 再多丢 N 帧新帧，取之后的那一帧。默认 raw 为 1，yuv 为 0（见第 3 节） |
 | `--timeout-ms MS` | 整次抓取的超时，默认 15000。慢快门下一帧最长约 2 s |
@@ -42,6 +51,14 @@ aegrab serve -p 8898            # HTTP 接口，见第 8 节
 OK raw 1920x1080 uint16le-12bit pts=123456789 wait_ms=180 skipped=1 bytes=4147200 file=/mnt/usb/f.raw
 ```
 
+dng 的这一行多了 DNG 的元数据（第 9 节）：
+
+```
+OK dng 1920x1080 lj92 black=240 colour=isp neutral=0.497,1.000,0.512 iso=4786 exp_us=9985 pts=123456789 wait_ms=180 skipped=1 bytes=2697486 file=/mnt/usb/f.dng
+```
+
+`dng` 的退出码与 `raw` 相同；写 DNG 失败（内存不足）时退出码为 1，VI 状态照常恢复。
+
 | 退出码 | 含义 |
 |---|---|
 | 0 | 成功 |
@@ -54,6 +71,7 @@ OK raw 1920x1080 uint16le-12bit pts=123456789 wait_ms=180 skipped=1 bytes=414720
 | 类型 | 格式 | 1080p 大小 |
 |---|---|---|
 | raw | 每像素一个 uint16（小端），值为 0～4095（12 bit），按行排列，没有行填充，没有文件头。Bayer 排列为 RGGB（与 `/proc/umap/isp` 的 `Bayer` 一致，已用实拍数据核对）。**没有减黑电平**，实测黑电平约 240 | 1920×1080×2 = 4,147,200 字节 |
+| dng | 1.2.0：DNG 文件，里面是与 raw 相同的像素（16 bit 容器，12 bit 值，RGGB，没有减黑电平），另带黑电平、白电平、白平衡、颜色矩阵、ISO、曝光时间。可选无损压缩。见第 9 节 | 不压缩 4,147,840 字节；压缩后视画面而定（实拍帧 2,697,486 字节） |
 | yuv | NV21：先是 Y 平面（宽×高），再是 V/U 交错的色度平面（宽×高/2）。没有行填充，没有文件头。已用实拍颜色核对 | 1920×1080×1.5 = 3,110,400 字节 |
 
 在电脑上查看：
@@ -153,6 +171,7 @@ cat /proc/umap/vb /proc/umap/vi /proc/umap/vpss /proc/umap/venc > /mnt/ram/after
 
 - `make test` / `make native-test`：单元测试用模拟的 MPI 覆盖 raw 和 yuv 的完整流程（模拟的 MPI 在打开 dump 时会把 raw 通道帧深度清零，所以按 1.0.0 的顺序会取不到帧）。包括：恢复后 VI 状态与原来完全一致；每一帧都被释放；旧帧被丢弃；GetFrame 出错、像素格式不对、保护区被写、超时、被信号打断时都能恢复；恢复失败时保留状态文件，之后可以恢复；kill -9 后下次运行先恢复；不完整的状态文件；12 bit 解包；NV21 去除行填充；yuv 拒绝帧深度为 0 的通道。
 - qemu 集成测试（第 5b 节）：aegrab 能在 qemu 里用设备的 ld-uClibc 和 libmpi 正常加载，参数检查正确，没有设备节点时以退出码 2 退出，不留状态文件和输出文件。
+- DNG：见第 9.5 节。
 - 真实取帧只能在设备上验证（第 6 节）。
 
 ## 8. HTTP 接口（`aegrab serve`，1.1.0）
@@ -179,6 +198,7 @@ cat /proc/umap/vb /proc/umap/vi /proc/umap/vpss /proc/umap/venc > /mnt/ram/after
 |---|---|---|
 | GET 或 POST | `/api/raw` | 抓一帧 raw（第 2 节格式）。参数：`skip`（0～100，默认 1）、`timeout_ms`（100～120000，默认 15000）、`raw_chn`（18～22，默认 19） |
 | GET 或 POST | `/api/yuv` | 抓一帧 yuv（NV21）。参数：`skip`（默认 0）、`timeout_ms`、`vpss=G:C`（默认 `0:3`） |
+| GET 或 POST | `/api/dng` | 1.2.0：抓一帧 raw，以 DNG 文件返回（第 9 节）。参数：与 `/api/raw` 相同，另有 `compress`（0 / 1，默认 0）、`black`（0～4094，默认 240） |
 | GET | `/api/status` | JSON：版本、pid、运行时间、请求数、成功 / 失败次数、状态文件是否残留（`state_pending`）、默认参数、最近一次抓取的结果 |
 | POST | `/api/restore` | 同 `aegrab --restore`。JSON 的 `restored` 表示是否真的做了恢复 |
 | GET | `/` | JSON 形式的接口列表 |
@@ -189,13 +209,16 @@ cat /proc/umap/vb /proc/umap/vi /proc/umap/vpss /proc/umap/venc > /mnt/ram/after
 
 | 响应头 | 例子 |
 |---|---|
-| `X-Frame-Type` | `raw` / `yuv` |
-| `X-Frame-Format` | `uint16le-12bit` / `nv21` |
+| `X-Frame-Type` | `raw` / `yuv` / `dng` |
+| `X-Frame-Format` | `uint16le-12bit` / `nv21` / `dng`（不压缩）/ `dng-lj92`（无损 JPEG） |
 | `X-Frame-Width`、`X-Frame-Height` | `1920`、`1080` |
 | `X-Frame-Pts` | 帧的 pts（µs） |
 | `X-Frame-Skipped` | 丢掉的帧数（旧帧 + skip） |
 | `X-Frame-Wait-Ms` | 抓取用时 |
-| `Content-Disposition` | `attachment; filename="aegrab-<pts>.raw"`（yuv 为 `.nv21`） |
+| `Content-Disposition` | `attachment; filename="aegrab-<pts>.raw"`（yuv 为 `.nv21`，dng 为 `.dng`） |
+| `X-Dng-Meta` | 只有 dng：`lj92 black=240 colour=isp neutral=0.497,1.000,0.512 iso=4786 exp_us=9985`（第 9 节） |
+
+`/api/dng` 的 `Content-Type` 是 `image/x-adobe-dng`，响应体是完整的 DNG 文件（1080p 不压缩 4,147,840 字节，压缩后视画面而定）。
 
 **失败**：JSON `{"ok":false,"code":"...","error":"..."}`：
 
@@ -225,6 +248,10 @@ curl -X POST http://192.168.1.138:8898/api/raw -d 'skip=2&timeout_ms=8000' -o f.
 ```
 
 ```bash
+curl -o f.dng "http://192.168.1.138:8898/api/dng?compress=1"
+```
+
+```bash
 curl http://192.168.1.138:8898/api/status
 ```
 
@@ -247,7 +274,7 @@ img = np.frombuffer(r.content, "<u2").reshape(h, w)
 - **一次只处理一个请求**。抓帧期间其他连接在监听队列里排队（最多 8 个），前一个结束后依次处理，所以两次抓取不会重叠。客户端超时要按“排在前面的请求用时 + 本次用时”设置；慢快门下一次 raw 可能要 4～6 s。
 - 请求（请求头 + 请求体，最多 8 KB）必须在 5 s 内发完，否则直接断开。响应整体最多发 60 s。
 - 客户端在抓取期间断开，这一帧照常抓完、恢复，然后丢弃。
-- 帧数据在进程内存里暂存：raw 峰值约 7 MB（12 bit 紧凑数据 + 解包后的数据），yuv 约 3 MB，发送完立即释放。空闲时只占一个监听端口，不碰 VI / VPSS。
+- 帧数据在进程内存里暂存：raw 峰值约 7 MB（12 bit 紧凑数据 + 解包后的数据），yuv 约 3 MB，dng 约 8.5 MB（解包后的数据 + DNG 文件），发送完立即释放。空闲时只占一个监听端口，不碰 VI / VPSS。
 - 与命令行 aegrab 共用状态文件（同一个 `--state`），两者同时抓 raw 时后来的一方得到 409 / 退出码 1，不会互相破坏。
 - HTTP/1.0，每个连接一个请求，`Connection: close`。带 `Access-Control-Allow-Origin: *`，浏览器里的脚本也能调用并读取 `X-Frame-*` 头。
 - **没有加密**；`--token` 只是防止误调用。不要把这个端口暴露到不可信的网络。
@@ -257,3 +284,83 @@ img = np.frombuffer(r.content, "<u2").reshape(h, w)
 - 单元测试（`make test` / `make native-test`）用模拟的 MPI 驱动 HTTP 处理函数：raw / yuv 的响应体和 `X-Frame-*` 头、GET 参数和 POST 表单、各种非法参数返回 400 且不碰设备、超时 504、信号 503、恢复失败 500 并保留状态文件、`/api/restore`、`/api/status` 计数、404 / 405 / OPTIONS、不完整的请求、超长请求 413、请求体不足、令牌（头和参数两种）；另有一项在子进程里经真实 TCP 走完 accept 循环并用 SIGTERM 结束。
 - qemu 集成测试（第 5b 节）：`--help` 包含 serve，serve 的非法参数退出码 2，没有设备节点时以退出码 2 退出且不留状态文件。
 - 真实取帧与 1.0.3 相同，只能在设备上验证；HTTP 入口本身尚未上机。
+- `/api/dng` 的测试见第 9.5 节。
+
+## 9. DNG 输出（`aegrab dng`、`/api/dng`，1.2.0）
+
+DNG 是 Adobe 定义的公开原始图像格式（基于 TIFF）。aegrab 把 raw 帧原样放进 DNG，再写上解码需要的元数据，常见的 raw 软件就能直接打开，不用再手动指定尺寸、Bayer 排列和黑电平。像素值与 `aegrab raw` 的完全相同，没有减黑电平、没有缩放，也没有做任何处理。
+
+```bash
+./aegrab dng -o /mnt/usb/f.dng
+```
+
+```bash
+./aegrab dng -o /mnt/usb/f.dng --compress --skip 3
+```
+
+```bash
+./aegrab dng --from /mnt/usb/old.raw -o /mnt/usb/old.dng
+```
+
+最后一条把以前用 `aegrab raw` 存下的文件转成 DNG。它不碰 VI / VPSS，不需要设备节点，也不读 `/proc/umap/isp`（当前的 ISP 状态和那个旧文件无关），所以颜色用内置默认值（9.2 节）。如果那张图就是在现在的光照下拍的，可以加 `--isp /proc/umap/isp`。
+
+### 9.1 写入的内容
+
+文件按 DNG 1.4 写成（`DNGBackwardVersion` 1.1），小端，原始图像就在 IFD0 里，不带缩略图。
+
+| 项目 | 值 | 来源 |
+|---|---|---|
+| 图像 | 1920×1080，CFA（`PhotometricInterpretation` 32803），每像素 16 bit | 抓到的帧 |
+| Bayer 排列 | `CFARepeatPatternDim` 2×2，`CFAPattern` 按 `/proc/umap/isp` 的 `Bayer` 列（设备上为 RGGB，第 0 节已用实拍核对）；读不到时为 RGGB | ISP |
+| `BlackLevel` | 240 | 固定值（`--black` / `black=` 可改）。黑电平要经 ISP 库才能读，aegrab 不链接 ISP 库，所以用实测值：一帧夜间实拍数据（ISO 4786）里，R/Gr/Gb/B 四个通道的 0.1% 分位为 225～241，1% 分位为 239～263 |
+| `WhiteLevel` | 4095 | 12 bit |
+| `AsShotNeutral` | 1/R 增益、1、1/B 增益（以 G 增益为 1） | ISP 当前的 AWB 增益（`Gain0`～`Gain3`） |
+| `ColorMatrix1`、`CalibrationIlluminant1` | 由 AWB 增益和 CCM 推出（9.2 节），光源标为 D65 | ISP 当前的 CCM（`Color00`～`Color22`） |
+| `Make` / `Model` / `UniqueCameraModel` | `HiSilicon` / `Hi3519V101 IMX385` / `HiSilicon Hi3519V101 IMX385 (aegrab)` | 固定 |
+| `Software` / `DateTime` | `aegrab 1.2.0` / 设备当前时间 | — |
+| Exif `ExposureTime` | `Line` × 29.63 µs（每行 0.5 s / 16875 行，与 aetuner 的换算相同） | ISP 的 AE 信息 |
+| Exif `ISOSpeedRatings` | `Iso` 列 | ISP 的 AE 信息 |
+| Exif `DateTimeOriginal` | 同 `DateTime` | — |
+
+ISP 状态是在抓到帧之后马上读的，不是逐帧同步的数据：AWB 和 AE 变化较慢，平时没有问题；刚改过曝光（例如 aetuner 的手动曝光）时，用 `--skip 3` 等参数生效后再抓。ISO 是 ISP 报告的总增益，其中 ISP 数字增益（`IspDg`）在 raw 之后才乘上去，raw 本身并不包含它。曝光时间的换算只适用于线性模式（设备当前就是线性模式）。
+
+### 9.2 颜色怎么来的
+
+ISP 渲染视频时做的是：`sRGB(线性) = CCM × diag(R, G, B 增益) × (raw − 黑电平)`。CCM 每行之和为 1（`/proc` 里是符号位 + 8.8 定点，`0x 160` = 1.375，`0x804d` = −0.301）。
+
+所以 camera → XYZ = M(sRGB→XYZ) × CCM × diag(增益)，`ColorMatrix1` 取它的逆（XYZ → camera），再缩放到 D65 白点映射后的最大分量为 1。因为 CCM 每行之和为 1，AWB 认定的白色映射到 XYZ 里正好是 D65 白点，映射到 camera 空间正好是 1/增益，也就是 `AsShotNeutral`。两者一致，raw 软件用“相机白平衡”打开时，白平衡和色彩与视频相同（只差 ISP 的伽马、饱和度、DRC 等后续处理）。实测：LibRaw 从文件算出的 camera→sRGB 矩阵与 ISP 的 CCM 一致到小数点后三位，白平衡系数为 2.011 / 1 / 1.952，即 `0x221/0x10f` 和 `0x211/0x10f`。
+
+读不到 `/proc/umap/isp`，或读到的增益不在 0.25～16 之间、CCM 某行之和不在 0.5～1.5 之间、矩阵不可逆时，改用内置默认值：设备在 5780 K 日光下的增益和 CCM（`tests/proc_umap_isp.txt`）。`OK` 行、`X-Dng-Meta` 和日志里的 `colour=isp` / `colour=default` 表示用的是哪一种。默认值的白平衡只适合日光，别的光照下请在 raw 软件里重新设白平衡。
+
+这不是传感器的标定矩阵。海思的 CCM 是按实际光源插值出来的，矩阵只对拍摄时的光照严格成立；在 raw 软件里换到差别很大的色温后，颜色可能不如真正标定过的相机准确。
+
+### 9.3 压缩（`--compress` / `compress=1`）
+
+不压缩时，图像是一条 1920×1080×2 字节的 strip，文件 4,147,840 字节（比 raw 多 640 字节的元数据）。
+
+`--compress` 用 DNG 的无损 JPEG（TIFF `Compression` 7，ITU T.81 lossless，预测器 1），按 256×256 分块（1080p 为 8×5 = 40 块，右边和下边的块按 TIFF 规定补齐，补的是最后两列 / 两行，保持 Bayer 相位）。每块是一个带 2 个交错分量的 JPEG（宽 128），每个像素都用左边同色的像素预测；每块的 Huffman 表按这块的数据单独生成。这是 DNG 文件里常见的写法，支持 DNG 的软件都应当能解。解出来与原数据逐位相同。
+
+| | 一帧夜间实拍数据（ISO 4786，噪声大） |
+|---|---|
+| 不压缩 | 4,147,840 字节 |
+| `--compress` | 2,697,486 字节（65%） |
+
+压缩率取决于噪声：增益越低、画面越平，文件越小。耗时在 x86 上约 60 ms；在设备的 Cortex-A7 上还没测（qemu 里约 0.25 s，不代表真机速度），预计在 1 s 以内。不压缩几乎不额外耗时。
+
+### 9.4 兼容性
+
+已用这一帧实拍数据验证（压缩与不压缩两种文件都验证过；ARM 版用 qemu 运行 `aegrab dng --from` 生成，与 x86 生成的文件逐字节相同）：
+
+| 工具 | 结果 |
+|---|---|
+| rawpy 0.28.0（LibRaw 0.22.2） | 像素与原 raw 逐位相同；Bayer RGGB，黑电平 240×4，白电平 4095，相机白平衡 2.011 / 1 / 1.952；`postprocess()` 出图颜色正常（蓝色窗帘、暖色墙面） |
+| tifffile 2026.12.12 + imagecodecs 2026.11.11 | 两种文件都能解码，像素逐位相同 |
+| exiftool 12.76 `-validate` | OK，没有警告 |
+
+Lightroom / Camera Raw、darktable、RawTherapee 没有在这里实际打开过。文件只用了 DNG 1.1 就有的标签和压缩方式，这些软件应当都能读。
+
+### 9.5 测试
+
+- 单元测试：`/proc/umap/isp` 的 AWB 增益、CCM（`0x 160` 这种中间带空格的写法、符号位）、ISO、行数、Bayer 列的解析；`ColorMatrix1 × D65 = AsShotNeutral`；增益不合理和没有 ISP 文件时改用默认值；无损 JPEG 用测试里自带的独立解码器做往返校验（含 0→32768→65535 这种需要 16 位类别的跳变、全平块、边缘补齐）；300×270 的整幅图（含不完整的边缘块）两种压缩都逐位还原，并检查所有 TIFF / DNG / Exif 标签；`grab_raw` 加 `grab_dng_encode` 的整个流程；`GET` / `POST /api/dng` 的响应头、`Content-Type`、`compress=1&black=64`、非法参数 400 且不碰设备、超时 504 并恢复、`/api/status` 记录 dng 请求。
+- qemu 集成测试（第 5c 节）：ARM 版 `aegrab dng --from` 生成的 DNG 由 Python 解析，检查标签、strip 数据逐位等于输入、AsShotNeutral 来自 `--isp` 文件；`--compress --black 200` 生成 4 个以 `FF D8 FF C3` 开头的分块且文件更小；尺寸不对、文件不存在退出 1；非法参数退出 2；没有 `/dev/vi` 时 `aegrab dng` 退出 2 且不留状态文件。
+- 设备上的取帧部分与 raw 相同，DNG 只是在抓完之后改写输出，尚未上机。
