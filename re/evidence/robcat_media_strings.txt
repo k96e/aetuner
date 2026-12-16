@@ -1,0 +1,953 @@
+robcat v3.6.8NF 对外媒体接口相关字符串（只读提取，来自 .rodata）
+提取：strings -t x + 地址过滤。地址为文件内虚拟地址。
+
+### RTSP 服务器核心 (nvt/easy_rtsp)  (0x3e0e40-0x3e2600)
+3e0e40  %s,%s
+3e0e48  chn %d, RTSP_GetPropParam:%s
+3e0e68  RTSP_SessionClose
+3e0e7c  RTSP_EventHandleHeartbeat
+3e0e98  RTSP_EventHandleDescribe
+3e0eb4  RTSP_ParamsInit
+3e0ec4  RTSP_EventHandleTeardown
+3e0ee0  RTSP_EventHandlePause
+3e0ef8  RTSP_SvrThrFxn
+3e0f08  RTSP_EventHandleOptions
+3e0f20  RTSP_EventHandleUnknown
+3e0f4c  RTSP_GetHead
+3e0f5c  sock_ntop_host: unknown AF_xxx: %d, len %d
+3e0f88  sock_ntop_host error
+3e0fa0  g_streamInfo  %d %d %d %d %s
+3e0fc0  RTSP_SetServerPort port -[%d]
+3e0fe0  RTSP_SetStreamNum invalid totalStream - [%d]
+3e1010  rtsp
+3e1018  MCTP/1.0
+3e1024  onvif
+3e102c  CMD:
+3e1034   %31s %255s %31s
+3e1049  ---------------------
+3e105f  buf: %s
+3e1067  ----------------------
+3e107e  is not a valid req message
+3e109c  CSeq
+3e10a4  not found 'Cseq'.
+3e10b7  ---11111--------------------
+3e10d7  ------------------------------
+3e10f8  %254s %d
+3e1104  not found 'Cseq'.
+3e1117  -----1122-----------------------
+3e113b  ------------------------------
+3e115c  CSeq:%d
+3e1164  not found 'Cseq'.
+3e1177  -------223w3---------------------
+3e119c  ------------------------------
+3e11bc  RTSP/1.0
+3e11c8  %s %d %s
+3e11d4  %s %d: cseq = %d
+3e11e8  CSeq: %d
+3e11f4  Server: Rtsp Server
+3e120c  /main/
+3e1214  /sub/
+3e121c  too more clients MAX[%d] > %d!!
+3e1240  only send %d byts, we need send %zu bytes!
+3e126d  1===================== S->C =====================
+3e12a0  rtsp send:
+3e12b5  2===================== S->C =====================
+3e12e8   rr ssrc %u fraction %u lost %i last_seq %u jitter %u lsr %u dlsr %u
+3e1330   sdes src %d type %d length %d data %s
+3e135c  rtcp bye
+3e1368  dahuc
+3e1371  33333333333 msgLen %d pSess->inSize %d
+3e139c  Invalid ContentLength encountered in messag
+3e13c8   %31s %u %255s
+3e13d8  RTSP/
+3e13e0  rtsp://
+3e13e8  malloc error
+3e13f8   :/
+3e1408  buff is %s
+3e1414  no AUTHORIZATION
+3e1428  username
+3e1440  [Rtsp: %2d]: %d clients
+3e145c  [Rtsp: %2d]: [%4s: %s]
+3e1478  sock = %d , error!!!
+3e1490  malloc pSess error
+3e14a4  getpeername error
+3e14b8  RTSP_GetPeerInfo error
+3e14d4  getsockname error
+3e14e8  RTSP_GetHostInfo error
+3e1504  nvt/easy_rtsp/libRtspAccess/rs_rtsp.c
+3e152c  %s %s %d
+3e1538  pSess->sessStat = RTSP_STATE_STOP
+3e155c  %s %d: rtsp close socket fd = %d
+3e1580  close session
+3e1590  RTSP_SessionClose error.
+3e15ac  RTSP_SessListPrint
+3e15c0  Session: %s
+3e15d0  Connection: Close
+3e15e8  Accept: OPTIONS, SETUP, PLAY, TEARDOWN
+3e1614  Public: OPTIONS, DESCRIBE, SETUP, PLAY, TEARDOWN, SET_PARAMETER
+3e1658  Allow: OPTIONS, DESCRIBE, SETUP, PLAY, TEARDOWN, SET_PARAMETER
+3e169c  Session: %s
+3e16ac   %*s %254s
+3e16b8  sscanf url error
+3e16cc  url is not found !
+3e16e0  RTSP_GetChannel error
+3e16f8  width: %d, height: %d
+3e1710  application/sdp
+3e1720  only accept require.
+3e1738  Surveillance Server
+3e174c  %s %d: auth_statue = %d
+3e1768  Cseq: %d
+3e1774  Server: Rtsp Server %d*%d*%d*%d
+3e1798  WWW-Authenticate: Digest realm="Surveillance Server",nonce="%s"
+3e17dc  You input password is error
+3e17fc  Can`t find you input name in db
+3e181c  %s %d:empty
+3e182c  WWW-Authenticate: Digest realm="Surveillance Server", nonce="%s"
+3e1874  %s %d: auth finish
+3e1888  Cseq: %d
+3e1894  Date: Mon, Aug 05 2013 00:00:18 GMT
+3e18bc  x-Accept-Retransmit: our-retransmit
+3e18e4  Cache-Control: private
+3e1900  x-Accept-Dynamic-Rate: 1
+3e191c  malloc pSdp error
+3e1938  %s %d pSess->recvBuf
+3e1954  o=- 1375660804183720 1 IN IP4 %s
+3e1978  s=mpeg4/ch01/main/av_stream
+3e1998  i=mpeg4/ch01/main/av_stream
+3e19b8  t=0 0
+3e19c0  a=tool:Super Streaming Media v2015.03.14
+3e19ec  a=type:broadcast
+3e1a00  a=control:*
+3e1a10  a=range:npt=0-
+3e1a24  a=x-qt-text-nam:mpeg4/ch01/main/av_stream
+3e1a50  a=x-qt-text-inf:mpeg4/ch01/main/av_stream
+3e1a80  s=mpeg4/ch01/sub/av_stream
+3e1aa0  i=mpeg4/ch01/sub/av_stream
+3e1ac0  %s %d: pSess->recvBuf
+3e1adc  a=x-qt-text-nam:mpeg4/ch01/sub/av_stream
+3e1b08  a=x-qt-text-inf:mpeg4/ch01/sub/av_stream
+3e1b34  o=StreamingServer 3331435948 1116907222000 IN IP4 %s
+3e1b6c  s=h264.mp4
+3e1b7c  c=IN IP4 0.0.0.0
+3e1b90  %s %d: VideoConfig[%d].iEncoding = %d
+3e1bb8  m=video 0 RTP/AVP 96
+3e1bd0  b=AS:2097
+3e1bdc  a=control:trackID=0
+3e1bf4  a=rtpmap:96 H264/90000
+3e1c10  a=fmtp:96 packetization-mode=1; sprop-parameter-sets=%s
+3e1c4c  %s %d: p = %s
+3e1c5c  b=AS:5000
+3e1c68  a=recvonly
+3e1c78  a=x-dimensions:%d,%d
+3e1c90  a=control:track1
+3e1ca4  a=rtpmap:96 H265/90000
+3e1cc0  a=appversion:1.0
+3e1cd4  m=video 0 RTP/AVP 26
+3e1cec  a=rtpmap:26 JPEG/90000
+3e1d08  m=video 0 RTP/AVP 99
+3e1d20  b=AS:1024
+3e1d2c  a=rtpmap:99 MP4V-ES/90000
+3e1d48  a=fmtp:99 profile-level-id=1
+3e1d68  a=videoinfo:%d*%d*%d*%d
+3e1d84  a=ptime:20
+3e1d94  Content-length: %zu
+3e1dac  a=Media_header:MEDIAINFO=494D4B48010100000400010010710110401F000000FA000000000000000000000000000000000000;
+3e1e1c  a=Media_header:MEDIAINFO=494D4B48010100000400050010710110401F000000FA000000000000000000000000000000000000;
+3e1e8c  a=Media_header:MEDIAINFO=494D4B48010100000400040010710110401F000000FA000000000000000000000000000000000000;
+3e1efc  Content-Base: rtsp://%s/mpeg4/ch01/main/av_stream/
+3e1f34  Content-Base: rtsp://%s/%d
+3e1f54  RTSP_EventHandleDescribe finish
+3e1f74  %s %d:cannot find user
+3e1f8c  DESCRIBE
+3e1f98  %s:%s:%s
+3e1fa4  Content-Type: application/sdp
+3e1fc4  RTSP_ParseUrl error
+3e1fdc  track1
+3e1fe4  track2
+3e1fec  trackID
+3e1ff4  no track id.
+3e2004  Require: Transport settings of rtp/udp;port=nnnn.
+3e2038  %8s%d
+3e2040  %s %d: obj = %s pobj = %s
+3e205c  ch1/
+3e2064  %d/%s
+3e206c  ch01/
+3e2074  %s %d: chn = %d
+3e2088  uri=
+3e2090  chn = %d, error
+3e20a4  %s %d: pSess->recvBuf %s chn = %d
+3e20c8  get rtp transport type  error
+3e20e8  %s %d: TrackID = %d
+3e2100  %s %d: RTP_STREAM_VIDEO TrackID = %d
+3e2128  %s %d: RTP_STREAM_AUDIO TrackID = %d
+3e2150  track id = %d error
+3e2168  %10s%255s
+3e2174  setup request malformed
+3e2190  client_port
+3e219c  Transport: RTP/AVP;unicast;client_port=%d-%d;source=%s;server_port=%d-%d;ssrc=%X
+3e21f4  /TCP
+3e21fc  Session: %s;timeout=120
+3e2218  interleaved
+3e2224  Transport: RTP/AVP/TCP;unicast;interleaved=%d-%d
+3e2258  x-Dynamic-Rate: 1
+3e226c  Session: %s;timeout=60
+3e2288  Transport: RTP/AVP/TCP;unicast;interleaved=%d-%d
+3e22c0  setup chn = %d, unsupported transport
+3e22e8  Unsupported Transport
+3e2300  =======RTSP_EventHandlePlay========
+3e2324  %s %d RTP_TRANSPORT_TYPE_TCP
+3e2344  malloc tcpsender error
+3e235c  Session: %s;timeout=120
+3e2379  1================== C->S ================
+3e23a4  rtsp recv:
+3e23b9  2================ C->S ==================
+3e23e4  RTSP_RecvMsgParse error
+3e2400  last send sn is %d != resp seq = %d
+3e2428  response had status = %d.
+3e2444  method request was invalid.
+3e2461  -------------------------------------
+3e248a  -------------------------------------
+3e24b4  Bad request line encountered.  Expected 4 valid tokens.  Message discarded.
+3e2500  ------------------------------------
+3e2528  -----------------------------------
+3e2550  invalid cseq = %d
+3e2564  --------------%s %d sizeof(pRtspSvr->pRtpUdpSender ) %zu
+3e25a0  RTP_CreateUdpSender video error
+3e25c0  RTP_CreateUdpSender audio error
+3e25e0  socket rtspSvrSockFd error
+3e25fc  setsockopt error
+
+### SDP 媒体描述与编码  (0x3e1900-0x3e1dc0)
+3e1900  x-Accept-Dynamic-Rate: 1
+3e191c  malloc pSdp error
+3e1938  %s %d pSess->recvBuf
+3e1954  o=- 1375660804183720 1 IN IP4 %s
+3e1978  s=mpeg4/ch01/main/av_stream
+3e1998  i=mpeg4/ch01/main/av_stream
+3e19b8  t=0 0
+3e19c0  a=tool:Super Streaming Media v2015.03.14
+3e19ec  a=type:broadcast
+3e1a00  a=control:*
+3e1a10  a=range:npt=0-
+3e1a24  a=x-qt-text-nam:mpeg4/ch01/main/av_stream
+3e1a50  a=x-qt-text-inf:mpeg4/ch01/main/av_stream
+3e1a80  s=mpeg4/ch01/sub/av_stream
+3e1aa0  i=mpeg4/ch01/sub/av_stream
+3e1ac0  %s %d: pSess->recvBuf
+3e1adc  a=x-qt-text-nam:mpeg4/ch01/sub/av_stream
+3e1b08  a=x-qt-text-inf:mpeg4/ch01/sub/av_stream
+3e1b34  o=StreamingServer 3331435948 1116907222000 IN IP4 %s
+3e1b6c  s=h264.mp4
+3e1b7c  c=IN IP4 0.0.0.0
+3e1b90  %s %d: VideoConfig[%d].iEncoding = %d
+3e1bb8  m=video 0 RTP/AVP 96
+3e1bd0  b=AS:2097
+3e1bdc  a=control:trackID=0
+3e1bf4  a=rtpmap:96 H264/90000
+3e1c10  a=fmtp:96 packetization-mode=1; sprop-parameter-sets=%s
+3e1c4c  %s %d: p = %s
+3e1c5c  b=AS:5000
+3e1c68  a=recvonly
+3e1c78  a=x-dimensions:%d,%d
+3e1c90  a=control:track1
+3e1ca4  a=rtpmap:96 H265/90000
+3e1cc0  a=appversion:1.0
+3e1cd4  m=video 0 RTP/AVP 26
+3e1cec  a=rtpmap:26 JPEG/90000
+3e1d08  m=video 0 RTP/AVP 99
+3e1d20  b=AS:1024
+3e1d2c  a=rtpmap:99 MP4V-ES/90000
+3e1d48  a=fmtp:99 profile-level-id=1
+3e1d68  a=videoinfo:%d*%d*%d*%d
+3e1d84  a=ptime:20
+3e1d94  Content-length: %zu
+3e1dac  a=Media_header:MEDIAINFO=494D4B48010100000400010010710110401F000000FA000000000000000000000000000000000000;
+
+### RTP/RTCP 发送与打包  (0x3e08c0-0x3e0e40)
+3e08c4  RtpProcess
+3e08d0  H265RtpProcess2
+3e08e0  Input params error
+3e08f4  tcpSender is NULL
+3e0908  [rtp] tcp send mpeg4 thread exit now ...
+3e0934  __RtpTcpThrFxnExit !!!
+3e094c  [rtp] tcp send mpeg4 thread exit ok
+3e0974  Can't detach pthread_detach
+3e0990  chn: %d, client: %s:%d start sending audio data
+3e09c4  RTSP_Media_Para_SetBase64 chn = %d error
+3e09f0  socket error
+3e0a00  setsockopt failed!
+3e0a14  UDP Socket Open error.
+3e0a2c  malloc psender error
+3e0a44  %s %d
+3e0a4c  rtp chn = %d reached the max sender target host: %d
+3e0a84  malloc targethost error
+3e0aa0  RTP_GetJpegQTable error
+3e0abc  venc type[%d] error  !!!
+3e0ad8  len %d %02x %02x %02x %02x
+3e0af8  %s %d: ret = %d sendlen + 4 = %d
+3e0b1c  RTP_TcpSend error, sockfd = %d
+3e0b3c  RTP_TcpSend error
+3e0b50  %s %d
+3e0b58  %s %d: pSess->IFrameFlag != 1
+3e0b78  RTP TcpSendMjpegPkt error
+3e0b94  pthread_create RTP TcpSendH264ThrFxn error
+3e0bc0  =====================> tcpThrId %lu
+3e0be8  pthread_create RTP TcpSendH265ThrFxn error
+3e0c14  pthread_create RTP TcpSendMpeg4ThrFxn error
+3e0c44  pthread_create RTP TcpSendJpegThrFxn error
+3e0c70  time %04d-%02d-%02dT%02d:%02d:%02dZ [File: %s, %s, Line %d] : RTP TcpStartSendMediaData
+3e0ccc  nvt/easy_rtsp/libRtspAccess/rs_rtp.c
+3e0cf4  GetVideoEncType error
+3e0d0c  RTP_TcpSend2
+3e0d1c  ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/MP4Malloc failed!
+3e0d70  MP4ToBase64 return NULL
+3e0d88  RTSP_CheckChn %d, error
+3e0da4  MP4ToBase64 return len = %d
+3e0dc4  RTSP_CheckChn error
+3e0dd8  MP4ToBase64 return fail
+3e0df0  chn:%d pSeqBase64 = %s
+3e0e08  Set PictBase64 chn error
+3e0e24  chn:%d pPictBase64 = %s
+
+### ONVIF trt/media GetStreamUri/Profiles  (0x3df480-0x3e02f0)
+3df480  trt__GetVideoEncoderConfiguration->ConfigurationToken = %s
+3df4bc  token = %s,multicast = %d, rtp_protocol = %d,id = %d
+3df4f4  rtsp url index invalid,token = %s,id = %d
+3df520  stream setup is_multicast = %d,rtp_protocol = %d
+3df554  >>> id = %d,video encode = %d, w = %d,h = %d,fps = %d,bps = %d,gop = %d
+3df5a0  PT60S
+3df5a8  %d,%d;
+3df5b0  %d,%d;%d,%d;%d,%d;%d,%d;
+3df5cc  ve token = %s,profile token = %s
+3df5f0  %d,%d;%n
+3df5fc  search_vstoken_pos fail!
+3df618  search_vetoken_pos %s fail!
+3df638  search_astoken_pos fail!
+3df654  search_aetoken_pos %s fail!
+3df674  ptz_name
+3df680  ptz_token
+3df68c  ptz_nodetoken
+3df69c  UpperLeft
+3df6a8  UpperRight
+3df6b4  LowerLeft
+3df6c0  LowerRight
+3df6cc  Plain
+3df6d4  yyyy MM dd dddd
+3df6e4  HH:mm:ss
+3df6f0  http://www.onvif.org/ver10/colorspace/YCbCr
+3df71c  osd_token_time
+3df72c  2019-08-12 10:32:34
+3df740  osd_token_chnname
+3df754  unsupport osd token [%s]
+3df770  __trt__GetAudioSources fixme
+3df790  __trt__GetAudioOutputs fixme
+3df7b0  token-%ld
+3df7bc  the gwsmedia->profiles number need to increase!
+3df7f0  trt__GetProfile=%s
+3df804  profile token [%s] doesnot exist!
+3df828  __trt__GetProfiles end
+3df840  get_profile [%d]
+3df854  the profile is fixed!
+3df86c  the profile that has the token doesnot exist!
+3df89c  venc config size = %d
+3df8b4  AS_Name1
+3df8c0  AS_token1
+3df8cc  GhostyuSource_token1
+3df8e4  va_config_num = %d
+3df8f8  vetoken pos = %d
+3df90c  AS_Name
+3df914  AS_token
+3df920  @@@ audio encoder token = %s
+3df940  @@@ persis_flag = %d,id = %d.
+3df960  @@@ set video encoder quality = %f,frate = %d,EncodingInterval = %d,brate = %d
+3df9b0  @@@ set video gop = %d
+3df9c8  @@@ set video w = %d,h = %d
+3df9e8  VideoAnalytics Configurations
+3dfa08  Metadata Configurations
+3dfa20  __trt__GetStreamUri
+3dfa34  __trt__SetSynchronizationPoint
+3dfa54  __trt__GetSnapshotUri
+3dfa6c  __tan__GetAnalyticsModules
+3dfa88  __tan__GetRules
+3dfa9c  __tan__CreateRules
+3dfab0  __tan__DeleteRules
+3dfac4  __tan__ModifyRules
+3dfad8  __tan__ModifyAnalyticsModules
+3dfaf8  ter:ActionNotSupported
+3dfb10  No audio capability
+3dfb24  ter:AudioNotSupported
+3dfb3c  No audio output capability
+3dfb58  ter:AudioOutputNotSupported
+3dfb74  No audio decoding capability
+3dfb94  ter:AudioDecodingNotSupported
+3dfbb4  ter:Action
+3dfbc0  Maximum number reached
+3dfbd8  ter:MaxNVTProfiles
+3dfbec  Configuration not complete
+3dfc08  ter:IncompleteConfiguration
+3dfc24  Conflict when using new settings
+3dfc48  ter:ConfigurationConflict
+3dfc64  Profile token already exists
+3dfc84  ter:ProfileExists
+3dfc98  Profile token does not exist
+3dfcb8  ter:NoProfile
+3dfcc8  Parameters can not be set
+3dfce4  ter:ConfigModify
+3dfcf8  Invalid Stream setup
+3dfd10  ter:InvalidStreamSetup
+3dfd28  Invalid multicast configuration
+3dfd48  ter:InvalidMulticastSettings
+3dfd68  Fixed profile can not be deleted
+3dfd8c  ter:DeletionOfFixedProfile
+3dfda8  No video analytics capability
+3dfdc8  ter:VideoAnalyticsNot-Supported
+3dfde8  ter:OperationProhibited
+3dfe00  Stream conflict
+3dfe10  ter:StreamConflict
+3dfe24  remove_profile_configuration
+3dfe44  __trt__GetGuaranteedNumberOfVideoEncoderInstances
+3dfe78  get_vsconfig_options
+3dfe90  __trt__RemoveVideoAnalyticsConfiguration
+3dfebc  __trt__CreateProfile
+3dfed4  get_multicast_config
+3dfeec  get_rtsp_uri
+3dfefc  __trt__GetProfile
+3dff10  get_videoencoder_config
+3dff28  __trt__GetOSDOptions
+3dff40  __trt__GetAudioDecoderConfigurations
+3dff68  get_audioencoder_option
+3dff80  __trt__GetAudioOutputConfigurationOptions
+3dffac  __trt__GetMetadataConfigurations
+3dffd0  get_videoanalytics_config
+3dffec  __trt__RemoveAudioOutputConfiguration
+3e0014  __trt__AddMetadataConfiguration
+3e0034  __trt__SetMetadataConfiguration
+3e0054  get_audiodecoder_config
+3e006c  __trt__DeleteOSD
+3e0080  set_audiosource_config
+3e0098  __trt__GetMetadataConfiguration
+3e00b8  __trt__RemoveAudioEncoderConfiguration
+3e00e0  __trt__GetAudioSourceConfigurationOptions
+3e010c  get_voconfig_options
+3e0124  __trt__GetAudioEncoderConfigurationOptions
+3e0150  __tan__DeleteRules
+3e0164  get_asconfig_options
+3e017c  __trt__GetCompatibleVideoSourceConfigurations
+3e01ac  __trt__GetCompatibleAudioSourceConfigurations
+3e01dc  __trt__SetAudioSourceConfiguration
+3e0200  __trt__GetOSD
+3e0210  __trt__AddAudioOutputConfiguration
+3e0234  __trt__GetProfiles
+3e0248  __trt__AddAudioEncoderConfiguration
+3e026c  get_videosource_config
+3e0284  get_audioencoder_config
+3e029c  __trt__AddAudioSourceConfiguration
+3e02c0  get_aeconfig_options
+3e02d8  get_aoconfig_options
+
+### ONVIF PTZ (多为桩)  (0x3e02f0-0x3e0820)
+3e02f0  __tptz__ContinuousMove
+3e0308  __tptz__GetNodes
+3e031c  __tptz__SendAuxiliaryCommand
+3e033c  get_ptzservice_cap
+3e0350  __tptz__GetConfiguration
+3e036c  __tptz__GetServiceCapabilities
+3e038c  __tptz__AbsoluteMove
+3e03a4  __tptz__Stop
+3e03b4  __tptz__RelativeMove
+3e03cc  -------------__tptz__GetConfigurations---------------------
+3e040c  @@@@@@@[todo] __tptz__GetStatus token = %s
+3e0438  @@@@@@@ __tptz__GetConfiguration token = %s
+3e0468  ------------__tptz__GetNodes-------------------
+3e049c  @@@@@@@ ptz GetNode...token = %s
+3e04c0  @@@@@@@[todo] ptz SetConfiguration...name = %s,token = %s
+3e04fc  @@@@@@@ ptz GetConfigurationOptions...token = %s
+3e0530  @@@@@@@ ptz ContinuousMove...profile token = %s
+3e0564  @@@@@@@ ptz ContinuousMove...x = %f,y = %f,xstep = %d,ystep = %d
+3e05a8  @@@@@@@ ptz ContinuousMove...timeout = %s
+3e05d4  ptz up
+3e05dc  ptz down
+3e05e8  ptz right
+3e05f4  ptz left
+3e0600  ptz right & up
+3e0610  ptz right & down
+3e0624  ptz left & down
+3e0634  ptz left & up
+3e0644  @@@[todo]ptz PanTilt x = %f,y = %f!
+3e066c  @@@[todo]ptz Zoom x = %f
+3e0688  Face Camera Not Suppot Zoom with ONVIF
+3e06b0  @@@@@@@[todo] ptz RelativeMove...profile token = %s
+3e06e8  @@@@@@@[todo] ptz SendAuxiliaryCommand...
+3e0714  @@@@@@@[todo] ptz AbsoluteMove...profile token = %s
+3e074c  =============__tptz__Stop===========
+3e0774  ProfileToken:%s, PanTilt:%d, Zoom:%d.
+3e079c  __tptz__GetConfigurations
+3e07b8  __tptz__GetNode
+3e07c8  __tptz__GetConfigurationOptions
+3e07e8  __tptz__GetStatus
+3e07fc  __tptz__SetConfiguration
+3e0818  RNet_TcpSendN
+
+### ONVIF device_service / 鉴权 / 服务列表  (0x3dd600-0x3dd820)
+3dd608  __tds__GetSystemDateAndTime
+3dd624  __tds__GetWsdlUrl
+3dd638  __tds__GetServices
+3dd64c  device is invalid.
+3dd660  media is invalid.
+3dd674  media_service
+3dd684  analytics is invalid.
+3dd69c  analytics
+3dd6a8  event is invalid.
+3dd6bc  events_service
+3dd6cc  ptz is invalid.
+3dd6e0  %s read error!
+3dd6f0  has read %d
+3dd700  Timestamp Error
+3dd710  Username=%s
+3dd720  Nonce=%s
+3dd72c  Password=%s
+3dd73c  PasswordType=%s
+3dd750  wsu__Created=%s
+3dd764  Password Error
+3dd774  http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-username-token-profile-1.0#PasswordDigest
+3dd7d8  authentication failed! shoud = [%s]
+3dd800  unsupport auth method
+3dd818  device
+
+### ONVIF URI 模板与命名空间  (0x3dc5c0-0x3dcf80)
+3dc5c4  http://%s:%hu/onvif/%s
+3dc5dc  http://%s:%hu/onvif/device_service
+3dc600  urn:uuid:2419d68a-2dd2-21b2-a205-%02X%02X%02X%02X%02X%02X
+3dc63c  env:Receiver
+3dc64c  env:Sender
+3dc658  239.255.255.250
+3dc668  rtsp://%s:%hu/%s
+3dc67c  membership error [%s] ip = [%s]
+3dc6a0  add membership success [%s]
+3dc6c0  http://%s/ipnc/index.cgi?cmd=snapshot
+3dc6e8  server_udp = %d,try again
+3dc704  %s g_server_udp:%d
+3dc718  start discovery listen...
+3dc734  soap serve ret = %d
+3dc74c  @@@ wz nvt init ip = %s,port = %hu @@@
+3dc774  %hhx:%hhx:%hhx:%hhx:%hhx:%hhx
+3dc794  create probe thread fail!
+3dc7b0  localhost
+3dc7c0  update.tgz;
+3dc7cc  octex;
+3dc7d4  1024;
+3dc7dc  media config file need!
+3dc7f8  wsa_5
+3dc800  FFFFFFFFFFFFFFFFFFFFFFFFFFFFF  soap is NULL. mem leak..... size = %zu
+3dc848  SOAP-ENV
+3dc854  http://www.w3.org/2003/05/soap-envelope
+3dc87c  SOAP-ENC
+3dc88c  http://www.w3.org/2001/XMLSchema-instance
+3dc8b8  http://www.w3.org/*/XMLSchema-instance
+3dc8e4  http://www.w3.org/2001/XMLSchema
+3dc908  http://www.w3.org/*/XMLSchema
+3dc930  http://schemas.xmlsoap.org/ws/2004/08/addressing
+3dc964  wsdd
+3dc96c  http://schemas.xmlsoap.org/ws/2005/04/discovery
+3dc99c  chan
+3dc9a4  http://schemas.microsoft.com/ws/2005/02/duplex
+3dc9d4  wsa5
+3dc9dc  http://www.w3.org/2005/08/addressing
+3dca04  c14n
+3dca0c  http://www.w3.org/2001/10/xml-exc-c14n#
+3dca38  http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd
+3dca8c  xenc
+3dca94  http://www.w3.org/2001/04/xmlenc#
+3dcabc  http://schemas.xmlsoap.org/ws/2005/02/sc
+3dcae8  http://www.w3.org/2000/09/xmldsig#
+3dcb0c  wsse
+3dcb14  http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd
+3dcb68  http://docs.oasis-open.org/wss/oasis-wss-wssecurity-secext-1.1.xsd
+3dcbac  xmime
+3dcbb4  http://tempuri.org/xmime.xsd
+3dcbd8  http://www.w3.org/2004/08/xop/include
+3dcc00  wsrfbf
+3dcc08  http://docs.oasis-open.org/wsrf/bf-2
+3dcc34  http://www.onvif.org/ver10/schema
+3dcc58  wstop
+3dcc60  http://docs.oasis-open.org/wsn/t-1
+3dcc84  wsrfr
+3dcc8c  http://docs.oasis-open.org/wsrf/r-2
+3dccb4  http://www.onvif.org/ver10/analyticsdevice/wsdl
+3dcce8  http://www.onvif.org/ver20/analytics/wsdl
+3dcd18  http://www.onvif.org/ver10/network/wsdl
+3dcd44  http://www.onvif.org/ver10/device/wsdl
+3dcd70  http://www.onvif.org/ver10/events/wsdl
+3dcd98  wsnt
+3dcda0  http://docs.oasis-open.org/wsn/b-2
+3dcdc4  timg
+3dcdcc  http://www.onvif.org/ver20/imaging/wsdl
+3dcdf8  http://www.onvif.org/ver10/display/wsdl
+3dce24  http://www.onvif.org/ver10/deviceIO/wsdl
+3dce50  tptz
+3dce58  http://www.onvif.org/ver20/ptz/wsdl
+3dce80  http://www.onvif.org/ver10/recording/wsdl
+3dceb0  http://www.onvif.org/ver10/replay/wsdl
+3dcedc  http://www.onvif.org/ver10/media/wsdl
+3dcf08  http://www.onvif.org/ver20/media/wsdl
+3dcf34  http://www.onvif.org/ver10/receiver/wsdl
+3dcf64  http://www.onvif.org/ver10/search/wsdl
+
+### H264/H265 SPS·PPS 与 payload 名  (0x3b9070-0x3b90e0)
+3b9080  osd.y_per=%d,x_per=%d
+3b9098  set_channel_name_ack
+3b90b0  media_get_vcodec failed! chn = %d
+3b90d4  h265
+3b90dc  h264
+
+### VENC 编码参数 (media.c)  (0x3af440-0x3b00d0)
+3af44c  HI_MPI_VENC_GetChnAttr chn[%d] failed with %#x!
+3af480  select failed!
+3af490  get venc [%d] stream time out!!
+3af4b4  HI_MPI_VENC_Query chn[%d] failed with %#x!
+3af4e0  NOTE: Current  frame is NULL!
+3af500  malloc stream pack failed!
+3af51c  HI_MPI_VENC_GetStream failed with %#x!
+3af544  unsupport video encoder type = [%d]
+3af56c  Invalid Param! v_cache=[%p],len = [%d]
+3af594  realloc [%d]bytes fail! errstr = [%s]
+3af5bc  release stream fail:%#x!
+3af5d8  realloc_video_buff fail
+3af5f4  exit video_produce_thread,id = %d!
+3af618  media system exit success!
+3af634  param is invalid!
+3af648  size[%d] is incorrect!
+3af660  venc chn[%d] is invalid!
+3af67c  param is null!
+3af68c  venc chn[%d] param:
+3af6a4  	mode = %d
+3af6b0  	stream = %d
+3af6c0  	resolution = %d
+3af6d4  	cbr = %d
+3af6e0  	gop = %d
+3af6ec  	frate = %d
+3af6fc  	brate = %d
+3af70c  	quality = %d
+3af71c  	encode = %d
+3af72c  venc mode[%d] is invalid!
+3af748  venc stream[%d] is invalid!
+3af768  venc rc mode[%d] is invalid!
+3af788  venc gop[%d] is invalid!
+3af7a4  venc frate[%d] is invalid!
+3af7c0  venc brate[%d] is invalid!
+3af7dc  venc picsize[%d] is invalid!
+3af7fc  venc fixqp quality %d is invalid!
+3af820  HI_MPI_VENC_GetChnAttr ret = %#x
+3af844  enType[%#x] unsupported!
+3af860  modify video encode. need reboot system
+3af88c  >>>[VBR]chn:%d,frate:%d,gop:%d,brate:%d
+3af8b8  HI_MPI_VENC_SetRcParam fail. ret = %x
+3af8e0  HI_MPI_VENC_GetRcParam fail, ret = %x
+3af908  >>>[CBR]chn:%d,frate:%d,gop:%d,brate:%d
+3af934  >>>[FIXQP]chn:%d,frate:%d,gop:%d,brate:%d
+3af960  >>>[CBR]chn:%d,frate:%d,gop:%d,brate:%d,srcfps:%u,stattime:%u
+3af9a0  not support venc type = %d
+3af9bc  HI_MPI_VENC_SetChnAttr ret = %#x
+3af9e0  modify video encode type
+3af9fc  venc param has invalid value!
+3afa1c  unsupport video encode type = [%d]
+3afa40  bright[%d] is invalid!
+3afa58  hue[%d] is invalid!
+3afa70  contrast[%d] is invalid!
+3afa8c  saturation[%d] is invalid!
+3afaa8  HI_MPI_VI_GetCSCAttr ret = %#x
+3afac8  HI_MPI_VI_GetChnAttr ret = %#x
+3afae8  HI_MPI_VI_SetCSCAttr ret = %#x
+3afb08  HI_MPI_VI_SetChnAttr ret = %#x
+3afb28  HI_MPI_VPSS_GetChnAttr fail! ret = %x
+3afb50  HI_MPI_VPSS_SetChnAttr fail! ret = %x
+3afb78  image param has invalid value!
+3afb98  night vision mode[%d] is invalid!
+3afbbc  VENC_SnapProcess fail!
+3afbd4  HI_MPI_VENC_RequestIDR failed! ret = %x, chn=%d
+3afc08  LDC Attr debug---> pLDCAllInfo==NULL, param error!
+3afc3c  LDC Attr debug---> Get vi LDC attr err:0x%x
+3afc6c  LDC Attr debug---> HI_MPI_VI_GetLDCAttr success!
+3afca0  VI LDC debug---> bEnable:%d enViewType:%d s32CenterXOffset:%d s32CenterYOffset:%d s32Ratio:%d
+3afd00  VI LDC debug---> HI_MPI_VI_SetLDCAttr failed! ret = %x
+3afd38  VI LDC debug---> HI_MPI_VI_SetLDCAttr Success!
+3afd68  VPSS LDC debug---> bEnable:%d enViewType:%d s32CenterXOffset:%d s32CenterYOffset:%d s32Ratio:%d
+3afdcc  VPSS LDC debug---> HI_MPI_VPSS_SetLDCAttr set LDC failed, ret=0x%x.
+3afe14  VPSS LDC debug---> HI_MPI_VPSS_SetLDCAttr set LDC success!
+3afe50  media_param_get_antiflicker failed! using default param
+3afe8c  HI_MPI_ISP_GetExposureAttr failed!
+3afeb0  media_param_set_antiflicker failed
+3afed4  set_antiflicker success! opt=[%d] enable = [%d] mode = [%d] frequency = [%d]
+3aff24  firmware_video_param is NOT enable
+3aff48  firmware_venc_param[%d] is enable
+3aff6c  config media params, but NOT config video codec param. using default firmware param
+3affc4  firmware audio param is NOT enable
+3affe8  COMM_VI_GetSizeBySensor fail
+3b0008  [%s]-%d:
+3b0014  system init failed with %d!
+3b0034  chn[%d] venc encoder type is [%d]
+3b0058  VIDEO_INIT_ViVenc Failure
+3b0074  media_video_init fail
+3b008c  HI_MPI_VENC_GetRcParam Failure! chn = [%d] ret = [%x]
+3b00c4  HI_MPI_VENC_SetRcParam Failure! chn = [%d]! ret = [%d]
+
+### 媒体/音频初始化  (0x3ae600-0x3aecc0)
+3ae608  AUDIO_StartAenc
+3ae618  AUDIO_StartAi
+3ae628  AUDIO_AencProc
+3ae638  AUDIO_StartAo
+3ae648  AUDIO_AdecProc
+3ae658  %s:%d
+3ae660  %s: get aenc stream select time out
+3ae688  %s: HI_MPI_AENC_GetStream(%d), failed with %#x!
+3ae6bc  ===exit %s!
+3ae6cc  %s: malloc failed!
+3ae6e0  Adec get stream fail,ret = %d
+3ae700  %s: HI_MPI_ADEC_SendStream(%d) failed with %#x!
+3ae734  /dev/acodec
+3ae740  %s: can't open Acodec,%s
+3ae75c  Reset audio codec error
+3ae774  %s: not support enSample:%d
+3ae794  %s: set acodec sample rate failed
+3ae7b8  %s: select acodec input_mode failed
+3ae7e0  ACODEC_SET_INPUT_VOL = %d
+3ae7fc  %s: set acodec micin volume failed
+3ae820  %s: HI_MPI_AI_SetPubAttr(%d) failed with %#x
+3ae850  %s: HI_MPI_AI_EnableChn(%d,%d) failed with %#x
+3ae880  %s: HI_MPI_AI_EnableReSmp(%d,%d) failed with %#x
+3ae8b4  %s: SetAiVqe%d(%d,%d) failed with %#x
+3ae8dc  %s: HI_MPI_AI_EnableVqe(%d,%d) failed with %#x
+3ae90c  %s: HI_MPI_AI_SetVqeVolume (%d,%d) failed with %#x
+3ae940  %s: HI_MPI_AI_Enable(%d) failed with %#x
+3ae96c  [Func]:%s [Line]:%d [Info]:%s
+3ae98c  %s: HI_MPI_AO_SetPubAttr(%d) failed with %#x!
+3ae9bc  %s: HI_MPI_AO_Enable(%d) failed with %#x!
+3ae9e8  %s: HI_MPI_AO_EnableChn(%d) failed with %#x!
+3aea18  %s: HI_MPI_AO_EnableReSmp(%d,%d) failed with %#x!
+3aea4c  %s: HI_MPI_AO_DisableReSmp failed with %#x!
+3aea7c  %s: HI_MPI_AO_DisableChn failed with %#x!
+3aeaa8  %s: HI_MPI_AO_Disable failed with %#x!
+3aead0  %s: invalid aenc payload type:%d
+3aeaf4  %s: HI_MPI_AENC_CreateChn(%d) failed with %#x!
+3aeb24  %s: HI_MPI_AENC_DestroyChn(%d) failed with %#x!
+3aeb58  %s:SAMPLE_INNER_CODEC_CfgAudio failed
+3aeb80  s32Ret=%#x,fuc:%s,line:%d
+3aeb9c  Ai(%d,%d) bind to AencChn:%d ok!
+3aebc0  %s: HI_MPI_ADEC_CreateChn(%d) failed with %#x!
+3aebf0  %s: HI_MPI_ADEC_DestroyChn(%d) failed with %#x!
+3aec24  media/platform/HI3519V101/audio.c
+3aec48  HI_MPI_AO_ClearChnBuf fail! with=%#x
+3aec70  INNER_CODEC_CfgAudio
+3aec88  AUDIO_INIT_AdecAo
+3aec9c  AUDIO_INIT_AiAenc
+3aecb0  AUDIO_StartAdec
+
+### 云端 Ulucu/anyan 直播·回放·上传  (0x3b6400-0x3b6cc0)
+3b6408  unsupport video frame encode [%d]
+3b642c  Video Ulu_SDK_Stream_Event_Report fail! ret = [%d]
+3b6460  Invalid audio frame
+3b6478  video_type2rate fail! usrid = %d,video_type=%d
+3b64a8  Audio Ulu_SDK_Stream_Event_Report Failed! ret = [%d]
+3b64e0  Start Audio Decoding...
+3b64fc  End Audio Decoding...
+3b6514  anyan
+3b651c  anyan_new_usr_id fail
+3b6534  AC:A2:13:C0:D2:21
+3b6548  /xparam/customized
+3b655c  +++++++++++++ AYSDK Init Failed(%d)! +++++++++++++
+3b6590  pthread_create fail
+3b65a8  ulucu_init fail! ret = %d
+3b65c4  close usr [%d] audio
+3b65dc  rate2video_type fail
+3b65f4  open usr [%d] audio ! video_type = [%d]
+3b6620  close usr [%d] video
+3b6638  Close
+3b6640  <<<<<< %s Audio. Channel = [%d] Rate = [%d] >>>>>>>
+3b6678  Open
+3b6680  open usr [%d] video! video_type = [%d]
+3b66a8  open usr [%d] STREAM_REQ_MINOR video
+3b66d0  open usr [%d] STREAM_REQ_MAIN video
+3b66f8  <<<<< %s Video&Audio Channel = [%d] Rate [%d] >>>>>>
+3b6730  speed_idx invalid!
+3b6744  history play timeout. play time [%llu] > [%ld + %d]
+3b677c  unsupport media encode type = [%d]
+3b67a0  tintv = [%d]. skip sleep
+3b67bc  @@@@@@@ sdkbuf full,pts = %llu,len = %d,retry = %d
+3b67f0  Anyan Playback! start time = [%ld] duration = [%d],ctrl = %d
+3b6830  @@@@@ anyan playback request deal,create task,start = %ld
+3b686c  create playback thread failed! reboot
+3b6894  start playback
+3b68a4  @@@@@ anyan playback has request,stop and start = %ld
+3b68dc  mav_db_query_timeline count is [%d]
+3b6904  send history list len = %d, total list len = %d
+3b6938  index(%d) %s => %s
+3b694c  Ulu_SDK_History_List_Send failed! ret = %d
+3b6978  Recv Usr Data:%s
+3b698c  ch=%d,steps=%d
+3b699c  HISTORY_CTRL
+3b69ac  HISTORY_STOP
+3b69bc  HISTORY_LIST
+3b69cc  PTZ_SET_PRE_LOCAL index = %d, NOT support
+3b69f8  PTZ_CALL_PRE_LOCAL index = %d
+3b6a18  ERROR_INFO = %s
+3b6a2c  DEVICE_PARAM_GET is incomplete
+3b6a4c  PTZ_SET_CRUISE is incomplete
+3b6a6c  EXT_IMAGE_QUERY_TURN
+3b6a84  media_get_image_param fail
+3b6aa0  EXT_IMAGE_SET_TURN
+3b6ab4  media_set_image_param fail
+3b6ad0  media_set_image_param success
+3b6af0  EXT_REBOOT_DEVICE
+3b6b04  reboot for EXT_REBOOT_DEVICE
+3b6b24  EXT_RESET_DEVICE
+3b6b38  reboot for EXT_RESET_DEVICE
+3b6b54  PTZ_CLEAR_PRESET
+3b6b68  EXT_PRESET_QUERY
+3b6b7c  EXT_PRESET_SET
+3b6b8c  EXT_SDCARD_QUERY
+3b6ba0  EXT_MANAGE_DEVICE
+3b6bb4  /etc/init.d/zmdbc.sh start
+3b6bd0  undefine cmd [%d]
+3b6be4  ssid = %s, pwd = %s
+3b6bfc  Ulu_SDK_Reset_Device fail! ret = %d
+3b6c24  Ulu_SDK_Reset_Device Success
+3b6c44  ANYAN md alarm level = [%d]
+3b6c64  Ulu_SDK_Alarm_Upload_V3 fail! ret = [%d]
+3b6c90  Ulu_SDK_Alarm_Upload_Ex fail! ret = [%d]
+3b6cbc  VIDEO_EXEC_Snap2 fail
+
+### 云端录像/TF 卡/分辨率·码率·GOP 命令  (0x3b8380-0x3b87c0)
+3b8380  snapshot_switch
+3b8394  bottom
+3b839c  invalid region_list
+3b83b0  set_motion_detect_ack
+3b83c8  write fail
+3b83d4  sub_channel
+3b83e0  read fail
+3b83ec  get_motion_detect_ack
+3b8404  md_param.region_list_num=%d
+3b8424  value_min
+3b8430  value_max
+3b843c  value_step_size
+3b844c  get_channel_motion_detect_sensitivity_range_ack
+3b847c  tar zxvf /app/config/Hi3516CV500_PQ_V2.0.1.1_SMP.tgz -C /mnt/ram/;
+3b84c0  cd /mnt/ram/Hi3516CV500_PQ_V2.0.1.1/;./HiIspTool.sh -c; sleep 5
+3b8500  /app/bin/pq_forward %s %d  &
+3b8520  %[0-9.]:%hu
+3b852c  pq_server
+3b8538  pq_port
+3b8540  start forward pq [%s:%d]
+3b855c  Ulucu888.debug
+3b856c  invalid token
+3b857c  token failed!
+3b858c  open_debug_ack
+3b859c  connect [%s:%d] fail!
+3b85b4  connect fail
+3b85c4  close_debug_ack
+3b85d4  set_stream_resolution_ack
+3b85f0  subchn invalid
+3b8600  get_stream_resolution_ack
+3b861c  get resolution fail
+3b8630  resolution
+3b863c  support_list
+3b864c  memory fail
+3b8658  frate invalid
+3b8668  set_frame_rate_ack
+3b867c  get fps fail
+3b868c  set fps fail
+3b869c  get_frame_rate_ack
+3b86b8  brate invalid
+3b86c8  set_bitrate_ack
+3b86d8  get brate fail
+3b86e8  set brate fail
+3b86f8  get_bitrate_ack
+3b8708  best
+3b8710  better
+3b8718  good
+3b8720  general
+3b8728  worse
+3b8730  worest
+3b8738  get fail
+3b8744  set_picture_quality_ack
+3b875c  set fail
+3b8768  get_picture_quality_ack
+3b8780  gop invalid
+3b878c  set_iframe_interval_ack
+3b87a4  get gop fail
+3b87b4  set gop fail
+
+### 抓图上传 (upyun/tencent)  (0x3bb740-0x3bbfa0)
+3bb748  upload to [http://%s/%s] failed with upyun! dst[%s] ret = [%d]!
+3bb78c  ****************************************************************************************
+3bb7e8  ++++++++++++++++++++++++++++++++   SUCCESS UPYUN   ++++++++++++++++++++++++++++++++
+3bb840  upload to [http://%s/%s] success with >>>>> upyun <<<<<
+3bb87c  ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+3bb8d4  ************************************  FAILURE TENCENT ************************************
+3bb930  upload to [htpp://%s/%s] failed with tencent! ret = [%d]!
+3bb96c  ++++++++++++++++++++++++++++++++   SUCCESS TENCENT   ++++++++++++++++++++++++++++++++
+3bb9c4  upload to [http://%s/%s] success with >>>>> tencent <<<<<
+3bba00  cos.%s.myqcloud.com
+3bba14  %s.%s
+3bba1c  host=%s
+3bba24  get_token
+3bba4c  xplat/upload/upyun/upyun.c
+3bba68  p <= end_ptr
+3bba78  0123456789abcdef
+3bba8c  http://%s
+3bba98  DELETE
+3bbaa0  %s, %02d %s %04d %02d:%02d:%02d GMT
+3bbac8  %zu&
+3bbad0  Authorization: UpYun %s:
+3bbaec  DATE: %s
+3bbaf8  sdk read file failed, errno: %d
+3bbb1c  sdk read file failed, expect file len: %zu, got %zu
+3bbb54  Content-Length: 0
+3bbb68  Content-MD5: %s
+3bbb78  0123456789ABCDEF
+3bbb8c  .-~_/?
+3bbb94  %s: %s
+3bbb9c  x-gmkerl-type: %s
+3bbbb0  x-gmkerl-value: %s
+3bbbc4  x-gmkerl-quality: %d
+3bbbdc  x-gmkerl-unsharp: %s
+3bbbf4  x-gmkerl-thumbnail: %s
+3bbc0c  x-gmkerl-exif-switch: %s
+3bbc28  x-gmkerl-rotate: %s
+3bbc3c  x-gmkerl-crop: %s
+3bbc50  x-upyun-width
+3bbc60  x-upyun-frames
+3bbc70  x-upyun-height
+3bbc80  x-upyun-file-type
+3bbc94  x-upyun-file-size
+3bbca8  x-upyun-file-date
+3bbcbc  folder: true
+3bbccc  mkdir: true
+3bbcd8  mkdir: false
+3bbcec  %s?usage
+3bbd44  HEAD
+3bbd50  Host: v0.api.upyun.com
+3bbd68  Host: v1.api.upyun.com
+3bbd80  Host: v2.api.upyun.com
+3bbd98  Host: v3.api.upyun.com
+3bbde0  /mnt/mtd/linsicheng/newC2/input
+3bbe00  %s/%s
+3bbe08  file exist!
+3bbe18  c2device01
+3bbe24  V2GJBZDVnkgELE1G9igi
+3bbe3c  c2-hd-img
+3bbe48  c2-hd-img.upy-img.static.ulucu.com
+3bbe6c  passwd
+3bbe74  buck
+3bbe7c  %d;%llu
+3bbe94  sha1
+3bbea0  q-sign-algorithm=sha1&q-ak=%s&q-sign-time=%s&q-key-time=%s&q-header-list=%s&q-url-param-list=&q-signature=%s
+3bbf10  &x-cos-security-token=
+3bbf28  Authorization:%s
+3bbf3c  image/jpeg
+3bbf48  Content-Type:%s
+3bbf58  Content-Length:%d
+3bbf6c  Host:%s
+3bbf74  Expect:
+3bbf7c  http://%s/%s
+3bbf8c  -------------- upload to tencent failed --------------
+

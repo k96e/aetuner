@@ -1,0 +1,248 @@
+# ROBCAT_MEDIA.md：robcat 的对外媒体接口
+
+分析对象：`/app/bin/robcat`，固件 v3.6.8NF，4.2 MB，非 PIC 的 EXEC，stripped（只有 `.dynsym`）。设备为 Hi3516AV200 + IMX385（2MP）。
+
+和 `ROBCAT_ANALYSIS.md`（讲的是曝光参数何时被改写）不同，本文只关心 robcat **对外提供视频 / 音频 / 图片的接口**，以及每个接口的编码细节。
+
+定位方法：`.rodata` 字符串 + NEEDED 依赖 + 现场工具（`tools/onvif.py`、`onsite/common.sh` 的 554 健康检查）交叉印证。字符串原文见 `re/evidence/robcat_media_strings.txt`（按接口分段，带文件内地址）。所有结论都标了证据地址，没证据的地方写“未解出”。
+
+## 0. 总览
+
+robcat 一个进程里塞了四套对外媒体通道，全部静态/动态链接进同一个二进制：
+
+| # | 接口 | 传输 | 对谁 | 用途 | 证据 |
+|---|---|---|---|---|---|
+| 1 | **RTSP 服务器** | TCP 554 + RTP/UDP | 局域网任意客户端（VLC 等） | 实时音视频拉流 | `nvt/easy_rtsp/libRtspAccess` 全套 `RTSP_*`、SDP、`rtsp://%s:%hu/%s` |
+| 2 | **ONVIF (gSOAP)** | HTTP 8080 | NVR / ONVIF 客户端 | 设备发现、取流 URI、编码配置、PTZ、事件 | `http://%s:%hu/onvif/device_service`、大量 `__trt__`/`__tds__`/`__tptz__` |
+| 3 | **云端 SDK（Ulucu / “anyan”）** | 厂商私有（`libulk_net`、`libsdk_video`） | 青柚/Ulucu 云平台和手机 App | 远程直播、TF 卡回放、报警/抓图/人脸上传 | `Ulu_SDK_*`、`anyan_*`、`xplat/anyan/` |
+| 4 | **LAN 私有命令通道（EIPC / MCTP）** | TCP + UDP 广播 | 同网段的厂商 App | 取流、回放、OSD/码率/分辨率设置、格式化 TF 卡 | `EIPC_CMD_REQ_*`、`MCTP/1.0`、`do_broadcast_cmd` |
+
+另有抓图（JPEG）通过 HTTP 直传第三方对象存储（upyun / 腾讯云），见 §6。
+
+thttpd（`/app/bin/thttpd`，`app_start.sh` 启动）只服务 `/app/web` 静态网页，**不**是媒体接口；RTSP 和 ONVIF 都由 robcat 自己监听。
+
+视频规格（现场 + 字符串）：
+
+- **主码流 main**：1920×1080。
+- **子码流 sub**：1280×720（`vsource_1` 默认 `0x3dd380 "1280;720;"`）。
+- 两路都可配 H.264 / H.265 / MJPEG；音频 G.711（A/U）或 AAC。
+
+---
+
+## 1. RTSP 服务器（接口 #1，最常用）
+
+来源是一套第三方/自研库，源码路径字符串写死为 `nvt/easy_rtsp/libRtspAccess/rs_rtsp.c`、`rs_rtp.c`（`0x3e1504`、`0x3e0ccc`）。服务器线程 `RTSP_SvrThrFxn`（`0x3e0ef8`）。
+
+### 1.1 监听端口和 URL
+
+- 端口由 `RTSP_SetServerPort`（`0x3e0fc0`）设置，默认 **554**（`onsite/common.sh:38` 的健康检查 `netstat … :554`、`ONSITE_TEST.md` 的 `rtsp://admin:Ulucu888@192.168.1.138:554/0`、`tools/onvif.py` 返回的 URI 都印证了这一点）。
+- URL 模板（ONVIF `get_rtsp_uri` 生成）：`rtsp://%s:%hu/%s`（`0x3dc668`）。
+- RTSP 服务端自己解析的路径有两套：
+  - **简写**：`/main/`（`0x3e120c`）、`/sub/`（`0x3e1214`），对应主/子码流。现场常用 `…:554/0`（主）、`…/1`（子）这类编号，由 `RTSP_GetChannel` 从 URL 里 `sscanf` 出来。
+  - **长写（QuickTime 风格）**：`mpeg4/ch01/main/av_stream`、`mpeg4/ch01/sub/av_stream`（`0x3e1978`/`0x3e1a80`），`Content-Base: rtsp://%s/mpeg4/ch01/main/av_stream/`（`0x3e1efc`）。
+- 轨道：视频 `trackID=0`（`0x3e1bdc`）/ `track1`，音频 `track2`（`0x3e1fe4`）。
+
+### 1.2 RTSP 方法与会话
+
+事件处理器一一对应 RTSP 方法：
+
+| 方法 | 处理函数 | 地址 |
+|---|---|---|
+| OPTIONS | `RTSP_EventHandleOptions` | `0x3e0f08` |
+| DESCRIBE | `RTSP_EventHandleDescribe` | `0x3e0e98` |
+| SETUP | （在 `RTSP_EventHandlePlay`/SETUP 分支） | — |
+| PLAY | `=======RTSP_EventHandlePlay========`（`0x3e2300`） | — |
+| PAUSE | `RTSP_EventHandlePause` | `0x3e0ee0` |
+| TEARDOWN | `RTSP_EventHandleTeardown` | `0x3e0ec4` |
+| 心跳 | `RTSP_EventHandleHeartbeat` | `0x3e0e7c` |
+| 未知 | `RTSP_EventHandleUnknown` | `0x3e0f20` |
+
+OPTIONS 回的能力集：`Public: OPTIONS, DESCRIBE, SETUP, PLAY, TEARDOWN, SET_PARAMETER`（`0x3e1614`）。服务器标识 `Server: Rtsp Server`（`0x3e11f4`），还有一行带分辨率的 `Server: Rtsp Server %d*%d*%d*%d`（`0x3e1774`）。
+
+会话超时：`Session: %s;timeout=120`（UDP，`0x3e21fc`）/ `timeout=60`（TCP，`0x3e226c`）。
+
+### 1.3 鉴权
+
+Digest 鉴权，realm 写死 **`Surveillance Server`**：
+`WWW-Authenticate: Digest realm="Surveillance Server",nonce="%s"`（`0x3e1798`）。
+错误提示 `You input password is error`（`0x3e17dc`）、`Can't find you input name in db`（`0x3e17fc`）。也存在 `no AUTHORIZATION`（`0x3e1414`）分支——即可配置为**不鉴权**，这与现场 URL 里直接带 `admin:Ulucu888` 一致（既支持匿名也支持 Digest）。
+
+> 安全提示：realm 固定、口令是出厂默认（`Ulucu888`），且 554 默认对 `0.0.0.0` 监听。任何能连到设备网段的人都能拉流。这属于设备本身的暴露面，aetuner 不触碰。
+
+### 1.4 SDP / 编码细节（核心）
+
+DESCRIBE 返回 `Content-Type: application/sdp`（`0x3e1710`/`0x3e1fa4`）。SDP 会话头：
+
+```
+o=StreamingServer 3331435948 1116907222000 IN IP4 %s      (0x3e1b34)
+s=h264.mp4                                                  (0x3e1b6c)
+c=IN IP4 0.0.0.0                                            (0x3e1b7c)
+t=0 0
+a=control:*
+a=range:npt=0-
+```
+
+按 `VideoConfig[].iEncoding` 选媒体行（`0x3e1b90 "VideoConfig[%d].iEncoding = %d"`），支持的 payload：
+
+| 编码 | SDP 媒体行 | rtpmap | fmtp / 备注 | 地址 |
+|---|---|---|---|---|
+| **H.264** | `m=video 0 RTP/AVP 96` | `a=rtpmap:96 H264/90000` | `a=fmtp:96 packetization-mode=1; sprop-parameter-sets=%s` | `0x3e1bb8`/`0x3e1bf4`/`0x3e1c10` |
+| **H.265** | `m=video 0 RTP/AVP 96` | `a=rtpmap:96 H265/90000` | `a=x-dimensions:%d,%d`、`a=control:track1` | `0x3e1ca4`/`0x3e1c78` |
+| **MJPEG** | `m=video 0 RTP/AVP 26` | `a=rtpmap:26 JPEG/90000` | 静态 payload 26 | `0x3e1cd4`/`0x3e1cec` |
+| **MPEG-4** | `m=video 0 RTP/AVP 99` | `a=rtpmap:99 MP4V-ES/90000` | `a=fmtp:99 profile-level-id=1` | `0x3e1d08`/`0x3e1d2c`/`0x3e1d48` |
+| 音频 | （track2） | — | G.711（见 §5），`a=ptime:20` | `0x3e1d84` |
+
+H.264 的 `sprop-parameter-sets` 由 `h264_get_sps_pps`（`0x3b90dc` 附近，日志 `+++++ H264 SPS&PPS,sps len = %d,pps len = %d`，`0x3ae108`）取出 SPS/PPS，再 Base64 编码（`RTSP_Media_Para_SetBase64`、`MP4ToBase64`，`0x3e0d1c` 是标准 Base64 字母表）。
+
+码率提示：主码流 `b=AS:2097`（`0x3e1bd0`，约 2 Mbps），H.264 分支另有 `b=AS:5000`（`0x3e1c5c`），MPEG-4 `b=AS:1024`（`0x3e1d20`）。还带一个大华/海康风格的私有行 `a=Media_header:MEDIAINFO=494D4B48…`（`0x3e1dac`，"IMKH" 头）用于兼容某些客户端。
+
+### 1.5 传输模式（RTP）
+
+SETUP 的 `Transport:` 支持三种，`stream setup is_multicast=%d, rtp_protocol=%d`（`0x3df520`）：
+
+| 模式 | 应答 Transport 行 | 地址 |
+|---|---|---|
+| **RTP/UDP 单播** | `Transport: RTP/AVP;unicast;client_port=%d-%d;source=%s;server_port=%d-%d;ssrc=%X` | `0x3e219c` |
+| **RTP/TCP 交织** | `Transport: RTP/AVP/TCP;unicast;interleaved=%d-%d` | `0x3e2224`/`0x3e2288` |
+| **多播** | `RTP_Multicast`（ONVIF 侧 `RTP-Multicast`） | `0x3c9f8c` |
+
+RTP 发送在 `rs_rtp.c`：按编码分独立发送线程 `RTP TcpSendH264ThrFxn` / `…H265…` / `…Mpeg4…` / `…Jpeg…`（`0x3e0b94`…`0x3e0c44`），MJPEG 走 `RTP TcpSendMjpegPkt` 并需要 `RTP_GetJpegQTable`（`0x3e0aa0`）。UDP 用 `RTP_CreateUdpSender`（视频/音频各一，`0x3e25a0`）。RTCP：接收端报告 `rr`/`sdes`/`bye`（`0x3e12e8`…`0x3e135c`）。关键事件处理函数 `RtpProcess` / `H265RtpProcess2`（`0x3e08c4`/`0x3e08d0`）。
+
+---
+
+## 2. ONVIF（接口 #2）
+
+基于 **gSOAP**（`SOAP-ENV:Envelope`、`http://www.w3.org/2003/05/soap-envelope` 等命名空间，`0x3c2bf0` 起）。
+
+### 2.1 端点与端口
+
+- 设备服务端点：`http://%s:%hu/onvif/device_service`（`0x3dc5dc`），服务子路径 `http://%s:%hu/onvif/%s`（`0x3dc5c4`）。
+- 端口：现场工具 `tools/onvif.py` 用 **8080**（`ONVIF_PORT` 默认 8080），这是已验证能连上 `device_service` 的端口。
+- 设备类型/标识：`onvif://www.onvif.org/type/NetworkVideoTransmitter`（`0x3ddc54`）、`onvif://www.onvif.org/hardware/`、`/manufacturer/`。
+
+### 2.2 鉴权
+
+WS-Security UsernameToken，**PasswordDigest**（`0x3dd774` 的
+`…username-token-profile-1.0#PasswordDigest`）。校验逻辑打印 `Username=%s`/`Nonce=%s`/`Password=%s`/`PasswordType=%s`/`wsu__Created=%s`（`0x3dd710`…），失败 `authentication failed! shoud = [%s]`（`0x3dd7d8`）。`tools/onvif.py` 里的 `sha1(nonce+created+pwd)` 就是对着它写的。
+
+### 2.3 Media（trt）—— 取流与编码配置（最相关）
+
+和媒体直接相关的 ONVIF 操作（`__trt__` / `get_*`）：
+
+| 操作 | 作用 | 地址 |
+|---|---|---|
+| `__trt__GetProfiles` / `GetProfile` | 列出 profile（主/子码流） | `0x3e0234`/`0x3dfefc` |
+| `__trt__GetStreamUri` → `get_rtsp_uri` | 返回 `rtsp://ip:554/…`，日志 `token=%s, multicast=%d, rtp_protocol=%d`（`0x3df4bc`） | `0x3dfa20`/`0x3dfeec` |
+| `__trt__GetSnapshotUri` | 返回抓图 HTTP URI | `0x3dfa54` |
+| `GetVideoEncoderConfiguration` / `get_videoencoder_config` | H.264/H.265 配置：`govlength;profile`（`0x3dc080`：`baseline=0,main=1,extended=2,high=3`）、编码类型 `JPEG=0,MPEG4=1,H264=2`（`0x3dbf98`） | `0x3df480`/`0x3dff10` |
+| `get_vsconfig_options` / `get_videosource_config` | 视频源，默认 `vsource_1 "1280;720;"` | `0x3dfe78`/`0x3e026c` |
+| `GetSupportedH264Profiles` | `tt:SupportedH264Profiles` | `0x3d4944` |
+| 音频 | `get_audioencoder_config`：`G711-0, G726-1, AAc-3`（`0x3dc160`） | `0x3e0284` |
+
+设置编码参数的日志（证明可写）：`@@@ set video encoder quality=%f, frate=%d, EncodingInterval=%d, brate=%d`（`0x3df960`）、`@@@ set video gop=%d`、`@@@ set video w=%d,h=%d`。写进来后由 `media_set_venc_param` 落到海思 VENC（见 §4）。
+
+RTSP 传输能力通过 ONVIF 暴露：`RTP_Unicast`/`RTP_Multicast`/`RTP_TCP`/`RTP_RTSP_TCP`（`0x3ce00c`…）、`MaximumRTSPURILength`、`RTSPStreaming`。
+
+### 2.4 PTZ / Imaging / Events（基本是桩）
+
+- **PTZ**（`__tptz__`）：`ContinuousMove`/`AbsoluteMove`/`RelativeMove`/`Stop`/`GetNodes` 等都在，但日志里全是 `@@@@@@@[todo]`（`0x3e040c` 等），且明写 `Face Camera Not Suppot Zoom with ONVIF`（`0x3e0688`）——这是定焦人脸机，PTZ 不实现实际动作。
+- **Imaging**（`__timg__`）：`Move`/`Stop`/`focus far`/`focus near`（`0x3dda08`）标 `[onvif todo]`——空壳，这与 `IRCUT.md:80` “ONVIF `IrCutFilter` 是空壳”一致。
+- **Events**（tev）：有实现，暴露 **MotionAlarm** 主题（`0x3de131` 的 `<tns1:VideoSource>…<MotionAlarm>`），支持 `CreatePullPointSubscription`、`PullMessages`。
+- **Analytics**（`__tan__`）：规则接口存在，多为 `not support`。
+
+---
+
+## 3. 云端 SDK：Ulucu / “anyan”（接口 #3）
+
+NEEDED 库：`libsdk_video.so.1.9`、`libulk_net.so`、`libulk_voicelink.so`、`libfaad.so.2`（AAC 解码）。源码路径 `xplat/anyan/anyan.c`、`json_anyan_helper.c`、`voicelink.c`、`sonic_helper.c`。这是设备连公有云/手机 App 的主通道，走厂商私有协议，不对外开放端口（设备主动外连）。
+
+### 3.1 实时直播
+
+- `Ulu_SDK_Stream_Event_Report`（`0x32f5`，dynsym）把视频/音频帧推到云：`Video Ulu_SDK_Stream_Event_Report fail`（`0x3b642c`）、`Audio …`（`0x3b64a8`）。
+- 用户订阅：`open usr [%d] STREAM_REQ_MAIN video` / `STREAM_REQ_MINOR`（`0x3b66d0`/`0x3b66a8`），即云端也能选主/子码流。
+- 支持的帧编码由 `unsupport video frame encode [%d]`（`0x3b6408`）、`unsupport resolution [%d]`（`0x3b63d4`）把关。
+
+### 3.2 回放（TF 卡）
+
+- `do_record_playback` / `play_history_stream` / `send_history_stream`（`0x3b3d50`…）。
+- `Ulu_SDK_History_Frame_Send`（`0x3b403c`）、`Ulu_SDK_History_List_Send`（`0x3b694c`）。
+- 从 btfs（私有文件系统）读：`play_history_stream_btfs`、`ctrl_history_stream_btfs`（`0x3b6da0`/`0x3b6268`）。
+
+### 3.3 报警 / 抓图 / 人脸上传
+
+- `Ulu_SDK_Alarm_Upload_V3` / `_Ex`（`0x3b6c64`/`0x3b6c90`）、`Ulu_SDK_Screen_Shot_Upload`（`0x3b6cd4`）。
+- 人脸/人体：`hd_face_detect_alarm_report_face` / `_body`（`0x3b7720`/`0x3b7778`），上传人脸图 + 背景图，带 `cloud_storage_path` / `cloud_storage_type`。
+- 还有 `device_alarm_report`（MTSend，`0x3b7c08`）。
+
+### 3.4 双向语音
+
+`libulk_voicelink` + FAAD：`voicelink.c` 把采样率在 **8000**（对讲）和 **44100**（`0x3b72e8`）之间切；云端下行 AAC 由 `anyan_Audio_AAC_CallBack`→`aac_decoder2PCM`/`aac_decoder2G711a` 解码后送 AO 播放（见 §5）。
+
+---
+
+## 4. 海思 VENC 编码管线（支撑 #1/#3/#4）
+
+平台层 `media/platform/HI3519V101/`（注意：源码树名是 HI3519V101，但设备实际是 Hi3516AV200，SDK 复用）。
+
+- 取流：`media_get_stream` ← `HI_MPI_VENC_GetStream`（`0x3af51c`），超时/查询 `HI_MPI_VENC_Query`。
+- 配参：`media_set_venc_param` / `check_venc_param`，打印每路：`stream=%d`、`resolution=%d`、`cbr=%d`、`gop=%d`、`frate`、`brate`、`encode`（`0x3af68c` 起）。
+- 码率控制三选一，日志区分 **VBR / CBR / FIXQP**：`>>>[VBR]chn:%d,frate:%d,gop:%d,brate:%d`（`0x3af88c`）、`>>>[CBR]…`（`0x3af908`，另有带 `srcfps/stattime` 的 `0x3af960`）、`>>>[FIXQP]…`（`0x3af934`）。底层 `HI_MPI_VENC_SetRcParam`/`SetChnAttr`。
+- 关键帧：`HI_MPI_VENC_RequestIDR`（`0x3afbd4`）——有客户端 SETUP/PLAY 时按需请求 IDR。
+- 通路绑定：VI→VPSS→VENC（`VI_BindVpss`、`VENC_BindVpss`，`0x3b35c0`/`0x3b2638`）。VENC 通道由 `VIDEO_INIT_ViVenc` 建立，`Channel 2 no VENC with PERSONCNT or SW_SMARTFACE`（`0x3b30a8`）说明第 3 路（chn 2）是给人脸/智能分析用的，不是对外码流。
+- OSD：`osd.c` 用 `HI_MPI_RGN_AttachToChn` 叠加时间/通道名/设备信息到各 VENC 通道。
+
+JPEG 抓图：`media_snap`（`0x3b04a8`）→ `VENC_SnapProcess`/`VENC_SnapStart`，独立的 JPEG 编码通道，`HI_MPI_VENC_GetFd` + select 等一帧，`invalid jpeg format` 把关（`0x3b2ed0`）。
+
+---
+
+## 5. 音频编解码（支撑 #1/#3）
+
+`media/platform/HI3519V101/audio.c` + `media/voice/`。
+
+- 采集编码：`AUDIO_StartAi` → `AUDIO_StartAenc`（`HI_MPI_AENC_*`）。payload 支持 **G.711A / G.711U / AAC**（`OpenG711AEncoder`/`EncodeG711AFrm` 等，`libfaad` 提供 AAC）。`invalid aenc payload type:%d`（`0x3aead0`）、`%s: not support enSample:%d`（`0x3ae774`）。
+- 下行播放（对讲）：`AUDIO_StartAdec`（`HI_MPI_ADEC_SendStream`）→ `AUDIO_StartAo`。
+- 采样率：`media_audio_set_samplerate`，对讲 8000、AAC 媒体 44100。
+- RTSP 侧音频走 track2，G.711（SDP `a=ptime:20`）。
+
+---
+
+## 6. 抓图直传第三方对象存储（接口附带）
+
+人脸/报警抓到的 JPEG 除了走云 SDK，还能直接 HTTP PUT 到对象存储：
+
+- **upyun（又拍云）**：`Host: v2.api.upyun.com`（`0x3bbd80`）、`x-upyun-file-type`，日志 `upload to [http://%s/%s] success with >>>>> upyun <<<<<`（`0x3bb840`）。
+- **腾讯云**：`… success with >>>>> tencent <<<<<`（`0x3bb9c4`）。
+- 目标路径从云端下发的 `cloud_storage_path` / `upload_start_time` 等字段取。
+
+这条是设备**外连**上传，不监听端口。
+
+---
+
+## 7. LAN 私有命令通道（接口 #4）
+
+同网段厂商 App 用的二进制命令协议，和 RTSP/ONVIF 并行：
+
+- 协议标记 `MCTP/1.0`（`0x3e1018`），命令前缀 `CMD:`，解析 `%31s %255s %31s`。
+- UDP 广播发现：`do_broadcast_cmd`、`bind broadcast socket`（`0x3b5974`），`recvlen=%d, peer ip:%s, peer port:%u`（`0x3b5a10`）。
+- 媒体相关命令（`EIPC_CMD_REQ_*`）：
+  - `EIPC_CMD_REQ_AVSTREAM`（`0x3b49d0`）—— 取音视频流。
+  - `EIPC_CMD_REQ_RECORD_PLAYBACK` / `RECORD_BITMAP`（`0x3b4a04`/`0x3b49e8`）—— 回放与录像位图。
+  - `EIPC_CMD_REQ_FORMAT_TFCARD`（`0x3b4ac0`）。
+  - `EIPC_CMD_REQ_GET/SET_OSDINFO`（`0x3b4d14`/`0x3b4d30`）。
+- JSON 风格的设置/查询 ack：`set_stream_resolution_ack`、`get_bitrate_ack`、`set_audio_coding_ack`、`get_record_mode_ack`、`set_uploadtype_ack`（`0x3b85d4`…`0x3b964c`）—— 分辨率、码率、GOP、音频编码、录像模式、上传目标全可在线改，最终都落到 §4 的 `media_set_venc_param`。
+
+---
+
+## 8. 对 aetuner 的影响
+
+本文档的接口**都不改曝光/增益/路线**，所以和 aetuner 的轮询重写逻辑没有直接冲突，但有两点要记住：
+
+1. **取流健康是现场测试的底线**。`onsite/common.sh` 把“554 在监听”“robcat PID 不变”“ISP IntCnt 增长”作为每一步的 abort 条件，就是因为 aetuner 的任何误操作如果让 robcat 崩溃，首先表现为 RTSP 断流。调参时务必全程用 VLC 开着 `rtsp://…:554/0` 盯画面。
+2. **ONVIF/云端改编码参数不碰 AE**。§2.3 和 §7 改的是分辨率/码率/GOP（VENC 域），不经过 `SetExposureAttr`/`SetAERouteAttrEx`，不会触发 `ROBCAT_ANALYSIS.md` 里的那些改回。唯一的交集是日夜切换（`SET_IR_SWITCH`）会连带跑 `Sony385_SetDayParam`，那条链在 `ROBCAT_ANALYSIS.md §2` 已覆盖。
+
+## 9. 没解出 / 待现场确认
+
+- RTSP 和 ONVIF 的**确切监听端口**：554 有 `onsite` 脚本直接佐证；ONVIF 8080 来自 `tools/onvif.py` 的默认值（现场验证过能连 `device_service`），但没在二进制里反汇编出 bind 常量。上机用 `netstat -lntup`（`tools/snap.sh` 已含）一把看全。
+- 主码流默认分辨率在字符串里只确认了子码流 `1280;720;`；主码流 1920×1080 由传感器规格和 `aegrab` 的实拍帧尺寸推定，未从 `fw.ini` 默认值直接读到。
+- `video_stream_num`（`0x3e7488 "video_param:video_stream_num"`）的默认值、以及第 3 路（chn 2，智能分析）是否对外可见，需上机读 `fw.ini` / `netstat` 确认。
+- 云 SDK（Ulucu/anyan）的私有协议报文格式未逆向，只到接口函数级别。
