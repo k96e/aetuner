@@ -3,10 +3,12 @@
  *   aegrab raw -o /mnt/usb/f.raw     1920x1080 uint16 LE, 12 bit values, RGGB, before the ISP
  *   aegrab yuv -o /mnt/usb/f.nv21    1920x1080 NV21, as the video (VPSS group 0 channel 3)
  *   aegrab --restore                 undo the VI dump state left by a killed raw grab
+ *   aegrab serve -p 8898             HTTP API: GET /api/raw or /api/yuv grabs a frame and returns its bytes
  *
  * Separate from aetuner on purpose: it never touches the exposure, and a slow USB disk or a
  * failure here cannot stall or kill the exposure daemon.  See GRAB.md. */
 #include "grab.h"
+#include "grab_srv.h"
 #include "util.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -82,6 +84,7 @@ static int usage(int rc)
     printf("aegrab %s - grab one frame of the running video pipeline\n"
            "usage: aegrab raw|yuv -o FILE [options]\n"
            "       aegrab --restore [--state FILE]\n"
+           "       aegrab serve [-p PORT] [--bind ADDR] [--token T] [--log FILE] [options]\n"
            "  raw            VI Bayer dump (before the ISP): width x height uint16 little endian, 12 bit values\n"
            "  yuv            VPSS channel frame (after the ISP): NV21 (Y plane, then V/U interleaved), no padding\n"
            "  -o FILE        output (written as FILE.tmp, then renamed)\n"
@@ -92,8 +95,13 @@ static int usage(int rc)
            "  --state FILE   raw: record of the original VI dump state (default " STATE_DEFAULT ")\n"
            "  --restore      only undo a VI dump state left by a killed raw grab\n"
            "  -v             verbose\n"
+           "serve: HTTP API, one grab per request (no web page); --skip/--timeout-ms/--vpss/--raw-chn/--state are the defaults\n"
+           "  GET|POST /api/raw?skip=&timeout_ms=&raw_chn=   GET|POST /api/yuv?skip=&timeout_ms=&vpss=G:C\n"
+           "  GET /api/status   POST /api/restore   (frame bytes in the body, size/pts in X-Frame-* headers)\n"
+           "  -p, --port N   TCP port (default %d)      --bind ADDR  listen address (default 0.0.0.0)\n"
+           "  --token T      require X-Token: T or token=T     --log FILE  log file (256 KB, rotated to FILE.1)\n"
            "exit: 0 ok, 1 failed (nothing left changed), 2 usage / device not usable, 3 VI dump state not restored\n",
-           GRAB_VERSION);
+           GRAB_VERSION, GRAB_SRV_PORT);
     return rc;
 }
 
@@ -102,11 +110,29 @@ static int parse_int_arg(const char *s, long lo, long hi, long *out)
     return parse_long(s, out) == 0 && *out >= lo && *out <= hi ? 0 : -1;
 }
 
+/* `aegrab serve`: stays in the foreground; SIGINT / SIGTERM end it (a raw grab in progress is restored first) */
+static int run_server(const grab_opts_t *def, const char *bind_addr, int port, const char *token)
+{
+    char msg[256];
+    int r = grab_restore_stale(&mpi_ops, def->state_path, msg, sizeof msg);
+    if (msg[0]) logm(r ? L_WARN : L_INFO, "startup: %s", msg);
+    int lfd = grab_srv_listen(bind_addr, port);
+    if (lfd < 0) { fprintf(stderr, "aegrab: cannot listen on %s:%d: %s\n", bind_addr, port, strerror(errno)); return 2; }
+    grab_srv_t s;
+    grab_srv_init(&s, &mpi_ops, def, token);
+    LOGI("serve %s: listening on %s:%d%s (raw channel %d, vpss %d:%d, state %s)", GRAB_VERSION, bind_addr, port,
+         token ? ", token required" : "", def->raw_chn, def->vpss_grp, def->vpss_chn, def->state_path);
+    grab_srv_run(&s, lfd);
+    close(lfd);
+    LOGI("serve: stopped after %ld requests (%ld frames, %ld failed)", s.requests, s.grabs_ok, s.grabs_failed);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     grab_opts_t opt = { GRAB_RAW, -1, 15000, 0, 3, STATE_DEFAULT, GRAB_VI_RAW_CHN };
-    const char *out = NULL;
-    int kind = -1, restore_only = 0, verbose = 0;
+    const char *out = NULL, *bind_addr = "0.0.0.0", *token = NULL, *logf = NULL;
+    int kind = -1, restore_only = 0, verbose = 0, serve = 0, port = GRAB_SRV_PORT;
     long v;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -124,14 +150,19 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--state") && i + 1 < argc) opt.state_path = argv[++i];
         else if (!strcmp(a, "--raw-chn") && i + 1 < argc && !parse_int_arg(argv[++i], GRAB_VI_RAW_CHN_MIN, GRAB_VI_RAW_CHN_MAX, &v)) opt.raw_chn = (int)v;
         else if (!strcmp(a, "--restore")) restore_only = 1;
+        else if (!strcmp(a, "serve")) serve = 1;
+        else if ((!strcmp(a, "-p") || !strcmp(a, "--port")) && i + 1 < argc && !parse_int_arg(argv[++i], 1, 65535, &v)) port = (int)v;
+        else if (!strcmp(a, "--bind") && i + 1 < argc) bind_addr = argv[++i];
+        else if (!strcmp(a, "--token") && i + 1 < argc && strlen(argv[i + 1]) < 96) token = argv[++i];
+        else if (!strcmp(a, "--log") && i + 1 < argc) logf = argv[++i];
         else if (!strcmp(a, "-v")) verbose = 1;
         else if (!strcmp(a, "--version")) { printf("aegrab %s\n", GRAB_VERSION); return 0; }
         else if (!strcmp(a, "-h") || !strcmp(a, "--help")) return usage(0);
         else { fprintf(stderr, "aegrab: bad argument '%s'\n", a); return usage(2); }
     }
-    if (!restore_only && (kind < 0 || !out)) return usage(2);
+    if (serve ? restore_only || kind >= 0 || out : !restore_only && (kind < 0 || !out)) return usage(2);
     if (out && strlen(out) > 250) { fprintf(stderr, "aegrab: output path too long\n"); return 2; }
-    log_init(NULL, verbose, 0);
+    log_init(serve ? logf : NULL, verbose, 0);
 
     struct sigaction sa;
     memset(&sa, 0, sizeof sa);
@@ -141,8 +172,8 @@ int main(int argc, char **argv)
     sigaction(SIGHUP, &sa, NULL);
     signal(SIGPIPE, SIG_IGN);
 
-    const char *need[3] = { kind == GRAB_YUV ? "/dev/vpss" : "/dev/vi", "/dev/mem", "/dev/sys" };
-    for (int i = 0; i < 3; i++) {
+    const char *need[4] = { kind == GRAB_YUV ? "/dev/vpss" : "/dev/vi", "/dev/mem", "/dev/sys", "/dev/vpss" };
+    for (int i = 0; i < (serve ? 4 : 3); i++) {
         if (access(need[i], R_OK | W_OK) != 0) { fprintf(stderr, "aegrab: %s not accessible: %s\n", need[i], strerror(errno)); return 2; }
     }
 
@@ -152,6 +183,8 @@ int main(int argc, char **argv)
         printf("%s: %s\n", r ? "RESTORE FAILED" : "RESTORE OK", msg[0] ? msg : "nothing to restore");
         return r == GRAB_E_RESTORE ? 3 : r ? 1 : 0;
     }
+
+    if (serve) return run_server(&opt, bind_addr, port, token);
 
     opt.kind = kind;
     if (opt.skip < 0) opt.skip = kind == GRAB_RAW ? 1 : 0;

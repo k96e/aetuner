@@ -1,6 +1,6 @@
 # aegrab：单帧抓取（raw / yuv）
 
-`aegrab` 是与 aetuner 分开的小工具（`bin/aegrab`，约 21 KB）。它从 robcat 正在运行的视频通路里取**一帧**，写成文件后退出。它不读写曝光，与 aetuner 互不依赖；两者同时运行没有问题。
+`aegrab` 是与 aetuner 分开的小工具（`bin/aegrab`，约 34 KB）。它从 robcat 正在运行的视频通路里取**一帧**，写成文件后退出；1.1.0 起也可以用 `aegrab serve` 常驻，通过 HTTP 接口按请求取帧（第 8 节）。它不读写曝光，与 aetuner 互不依赖；两者同时运行没有问题。
 
 ## 0. 版本记录
 
@@ -10,6 +10,7 @@
 | 1.0.1 | yuv 的颜色按 NV21 解释正常（待用户确认实物颜色）。**raw 仍失败**，但诊断给出了关键信息：打开 dump 后回读属性已生效（pixfmt 14），通道 18 的帧深度是 1；`/proc/umap/vb` 池 0 里 **VIU 占 4 块**（平时固定 2 块），`MinFree` 从 17 降到 15。说明硬件 dump 在工作、缓冲块也够，只是帧没有进通道 18 的队列 | raw 通道的帧深度改为在 `EnableBayerDump` **之后**设置（按 SDK 工具的顺序；怀疑打开 dump 会把 raw 通道复位、帧深度清零）。打开后回读 dump 属性和帧深度并打印。raw 超时时，在恢复之前把 `/proc/umap/vi` 和 `/proc/umap/vb` 打到 stderr，用来区分“没有缓冲块”（看 `VbFail`、VIU 占用块数）和“根本没出帧” |
 | 1.0.2 | yuv 颜色经实物确认为 NV21（蓝色窗帘）。**raw 在通道 19 成功**：`--raw-chn 19` 输出 `OK raw 1920x1080 ... wait_ms=384 skipped=1`；18 和 20 仍然超时。打开 dump 后通道 18～22 的帧深度只有被设置的那个为 1，没有别的通道被驱动改动。图像检查：值在 98～4095 之间，Gr 和 Gb 两个绿色平面均值几乎相同（782.4 / 783.1，中位数都是 598），说明 RGGB 排列和 12 bit 拼包顺序都对；最暗处 R/B 约 230、G 约 248，即黑电平约 240；去马赛克后画面正常，没有错位或条纹 | 新增 `--raw-chn N`（18～22，默认 18）：从哪个 VI 通道取 dump 帧。SDK 头文件注释说 dev 0 有 3 个 raw 通道（18、19、20），18 是 `VIU_GET_RAW_CHN` 宏算的，V1.0.4.0 可能不同。打开 dump 后打印 18～22 各通道的帧深度。状态文件多记一项 `chn=`（旧文件没有这一项时按 18 处理） |
 | 1.0.3 | — | `--raw-chn` 默认值改为 19。旧版本留下的状态文件没有 `chn=`，仍按 18 恢复（那几版只用过 18） |
+| 1.1.0 | 未上机（取帧流程与 1.0.3 相同，只是加了 HTTP 入口） | 新增 `aegrab serve`：常驻进程，监听 TCP 端口，每个请求抓一帧并在响应体里直接返回（第 8 节）。没有网页，只有接口。命令行的 raw / yuv / `--restore` 不变 |
 
 做成独立程序的原因：写 U 盘可能卡住几秒，帧结构体的 ABI 也有风险（第 4 节）。放在 aetuner 里，这两种情况都会拖住或打断曝光接管。
 
@@ -19,6 +20,7 @@
 aegrab raw -o /mnt/usb/f.raw
 aegrab yuv -o /mnt/usb/f.nv21
 aegrab --restore
+aegrab serve -p 8898            # HTTP 接口，见第 8 节
 ```
 
 | 选项 | 说明 |
@@ -152,3 +154,106 @@ cat /proc/umap/vb /proc/umap/vi /proc/umap/vpss /proc/umap/venc > /mnt/ram/after
 - `make test` / `make native-test`：单元测试用模拟的 MPI 覆盖 raw 和 yuv 的完整流程（模拟的 MPI 在打开 dump 时会把 raw 通道帧深度清零，所以按 1.0.0 的顺序会取不到帧）。包括：恢复后 VI 状态与原来完全一致；每一帧都被释放；旧帧被丢弃；GetFrame 出错、像素格式不对、保护区被写、超时、被信号打断时都能恢复；恢复失败时保留状态文件，之后可以恢复；kill -9 后下次运行先恢复；不完整的状态文件；12 bit 解包；NV21 去除行填充；yuv 拒绝帧深度为 0 的通道。
 - qemu 集成测试（第 5b 节）：aegrab 能在 qemu 里用设备的 ld-uClibc 和 libmpi 正常加载，参数检查正确，没有设备节点时以退出码 2 退出，不留状态文件和输出文件。
 - 真实取帧只能在设备上验证（第 6 节）。
+
+## 8. HTTP 接口（`aegrab serve`，1.1.0）
+
+```bash
+./aegrab serve -p 8898 --log /mnt/ram/aegrab.log &
+```
+
+`aegrab serve` 常驻前台（用 `&` 或 `nohup` 放到后台），监听一个 TCP 端口。每个请求抓一帧，帧数据直接放在响应体里返回，不写文件。只提供接口，没有网页。抓帧流程和命令行完全相同（第 3、4 节），恢复保证也相同。
+
+| 选项 | 说明 |
+|---|---|
+| `-p`, `--port N` | 端口，默认 8898（aetuner 是 8899，两者可以同时运行） |
+| `--bind ADDR` | 监听地址，默认 `0.0.0.0` |
+| `--token T` | 设置后每个请求都要带 `X-Token: T` 头或 `token=T` 参数，否则 401 |
+| `--log FILE` | 日志文件（256 KB 后轮转为 `FILE.1`），默认 stderr。每个请求记一行 |
+| `--skip`、`--timeout-ms`、`--raw-chn`、`--vpss`、`--state`、`-v` | 与第 1 节相同，作为各请求的默认值 |
+
+启动时检查 `/dev/vi`、`/dev/vpss`、`/dev/mem`、`/dev/sys`，任一不能访问或端口绑定失败就以退出码 2 退出；之后先按状态文件做一次恢复（同 `--restore`）。SIGINT / SIGTERM / SIGHUP 结束进程，正在进行的 raw 抓取先恢复 VI 状态再退出（退出码 0）。
+
+### 8.1 接口
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET 或 POST | `/api/raw` | 抓一帧 raw（第 2 节格式）。参数：`skip`（0～100，默认 1）、`timeout_ms`（100～120000，默认 15000）、`raw_chn`（18～22，默认 19） |
+| GET 或 POST | `/api/yuv` | 抓一帧 yuv（NV21）。参数：`skip`（默认 0）、`timeout_ms`、`vpss=G:C`（默认 `0:3`） |
+| GET | `/api/status` | JSON：版本、pid、运行时间、请求数、成功 / 失败次数、状态文件是否残留（`state_pending`）、默认参数、最近一次抓取的结果 |
+| POST | `/api/restore` | 同 `aegrab --restore`。JSON 的 `restored` 表示是否真的做了恢复 |
+| GET | `/` | JSON 形式的接口列表 |
+
+参数可以放在 URL 里，POST 时也可以放在 `application/x-www-form-urlencoded` 请求体里。不认识的参数直接 400（避免拼错后悄悄用了默认值）。
+
+**成功**：`200`，`Content-Type: application/octet-stream`，响应体就是帧数据（raw 1920×1080 为 4,147,200 字节，yuv 为 3,110,400 字节），帧信息在响应头里：
+
+| 响应头 | 例子 |
+|---|---|
+| `X-Frame-Type` | `raw` / `yuv` |
+| `X-Frame-Format` | `uint16le-12bit` / `nv21` |
+| `X-Frame-Width`、`X-Frame-Height` | `1920`、`1080` |
+| `X-Frame-Pts` | 帧的 pts（µs） |
+| `X-Frame-Skipped` | 丢掉的帧数（旧帧 + skip） |
+| `X-Frame-Wait-Ms` | 抓取用时 |
+| `Content-Disposition` | `attachment; filename="aegrab-<pts>.raw"`（yuv 为 `.nv21`） |
+
+**失败**：JSON `{"ok":false,"code":"...","error":"..."}`：
+
+| 状态码 | `code` | 含义 |
+|---|---|---|
+| 400 | `bad_param` / `bad_request` | 参数不合法或请求格式错误，什么都没动 |
+| 401 | `unauthorized` | 设置了 `--token` 但请求没带或不对 |
+| 404 / 405 | `not_found` / `method` | 路径或方法不对 |
+| 409 | `busy` | 另一个 aegrab（例如命令行的 `aegrab raw`）正在抓 raw |
+| 500 | `mpi` / `format` | MPI 调用出错，或帧的字段不合理（第 5 节的运行时检查）。VI 状态已恢复 |
+| 500 | `restore_failed` | **VI dump 状态没能恢复**。即使帧已经抓到也不返回；状态文件保留，`/api/status` 的 `state_pending` 为 true。用 `POST /api/restore` 重试，下一次 raw 请求也会先重试恢复 |
+| 503 | `stopped` / `nomem` | 抓取时收到了结束信号，或内存不足 |
+| 504 | `timeout` | 超时内没有新帧。VI 状态已恢复 |
+
+### 8.2 例子
+
+```bash
+curl -o f.raw -D - http://192.168.1.138:8898/api/raw
+```
+
+```bash
+curl -o f.nv21 "http://192.168.1.138:8898/api/yuv?skip=3"
+```
+
+```bash
+curl -X POST http://192.168.1.138:8898/api/raw -d 'skip=2&timeout_ms=8000' -o f.raw
+```
+
+```bash
+curl http://192.168.1.138:8898/api/status
+```
+
+```bash
+curl -H 'X-Token: <token>' -o f.raw http://192.168.1.138:8898/api/raw
+```
+
+Python：
+
+```python
+import requests, numpy as np
+r = requests.get("http://192.168.1.138:8898/api/raw", timeout=30)
+r.raise_for_status()
+w, h = int(r.headers["X-Frame-Width"]), int(r.headers["X-Frame-Height"])
+img = np.frombuffer(r.content, "<u2").reshape(h, w)
+```
+
+### 8.3 行为说明
+
+- **一次只处理一个请求**。抓帧期间其他连接在监听队列里排队（最多 8 个），前一个结束后依次处理，所以两次抓取不会重叠。客户端超时要按“排在前面的请求用时 + 本次用时”设置；慢快门下一次 raw 可能要 4～6 s。
+- 请求（请求头 + 请求体，最多 8 KB）必须在 5 s 内发完，否则直接断开。响应整体最多发 60 s。
+- 客户端在抓取期间断开，这一帧照常抓完、恢复，然后丢弃。
+- 帧数据在进程内存里暂存：raw 峰值约 7 MB（12 bit 紧凑数据 + 解包后的数据），yuv 约 3 MB，发送完立即释放。空闲时只占一个监听端口，不碰 VI / VPSS。
+- 与命令行 aegrab 共用状态文件（同一个 `--state`），两者同时抓 raw 时后来的一方得到 409 / 退出码 1，不会互相破坏。
+- HTTP/1.0，每个连接一个请求，`Connection: close`。带 `Access-Control-Allow-Origin: *`，浏览器里的脚本也能调用并读取 `X-Frame-*` 头。
+- **没有加密**；`--token` 只是防止误调用。不要把这个端口暴露到不可信的网络。
+
+### 8.4 测试
+
+- 单元测试（`make test` / `make native-test`）用模拟的 MPI 驱动 HTTP 处理函数：raw / yuv 的响应体和 `X-Frame-*` 头、GET 参数和 POST 表单、各种非法参数返回 400 且不碰设备、超时 504、信号 503、恢复失败 500 并保留状态文件、`/api/restore`、`/api/status` 计数、404 / 405 / OPTIONS、不完整的请求、超长请求 413、请求体不足、令牌（头和参数两种）；另有一项在子进程里经真实 TCP 走完 accept 循环并用 SIGTERM 结束。
+- qemu 集成测试（第 5b 节）：`--help` 包含 serve，serve 的非法参数退出码 2，没有设备节点时以退出码 2 退出且不留状态文件。
+- 真实取帧与 1.0.3 相同，只能在设备上验证；HTTP 入口本身尚未上机。
