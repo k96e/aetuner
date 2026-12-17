@@ -21,11 +21,13 @@ robcat 一个进程里塞了四套对外媒体通道，全部静态/动态链接
 
 thttpd（`/app/bin/thttpd`，`app_start.sh` 启动）只服务 `/app/web` 静态网页，**不**是媒体接口；RTSP 和 ONVIF 都由 robcat 自己监听。
 
-视频规格（现场 + 字符串）：
+视频规格（robcat 内置默认值，`.data` 0x429020，见 §1.5；`fw.ini` 可覆盖）：
 
-- **主码流 main**：1920×1080。
-- **子码流 sub**：1280×720（`vsource_1` 默认 `0x3dd380 "1280;720;"`）。
-- 两路都可配 H.264 / H.265 / MJPEG；音频 G.711（A/U）或 AAC。
+- **主码流 main（VENC chn 0）**：1920×1080，**H.265**，VBR，15 fps，GOP 45，512 kbps。
+- **子码流 sub（VENC chn 1）**：640×480，**H.265**，VBR，15 fps，GOP 45，300 kbps。
+- chn 2：320×240，H.265，7 fps，128 kbps，给人脸/智能分析用，RTSP 只开放 2 路（`.data` 0x432a78 = 2）。
+- 实际出流只支持 H.264 和 H.265（§1.5）。**RTSP 不带音频**（SDP 里没有 `m=audio`）。
+- 注意：ONVIF 视频源默认值 `0x3dd380 "1280;720;"` 只是 ONVIF 层的占位，不是编码器分辨率。
 
 ---
 
@@ -38,9 +40,9 @@ thttpd（`/app/bin/thttpd`，`app_start.sh` 启动）只服务 `/app/web` 静态
 - 端口由 `RTSP_SetServerPort`（`0x3e0fc0`）设置，默认 **554**（`onsite/common.sh:38` 的健康检查 `netstat … :554`、`ONSITE_TEST.md` 的 `rtsp://admin:Ulucu888@192.168.1.138:554/0`、`tools/onvif.py` 返回的 URI 都印证了这一点）。
 - URL 模板（ONVIF `get_rtsp_uri` 生成）：`rtsp://%s:%hu/%s`（`0x3dc668`）。
 - RTSP 服务端自己解析的路径有两套：
-  - **简写**：`/main/`（`0x3e120c`）、`/sub/`（`0x3e1214`），对应主/子码流。现场常用 `…:554/0`（主）、`…/1`（子）这类编号，由 `RTSP_GetChannel` 从 URL 里 `sscanf` 出来。
+  - **简写**：URL 分类函数（代码 0x2d17e4）用 `strstr` 判断：含 `/main/` → 通道 0，含 `/sub/` → 通道 1，否则返回 −1 交给后面的数字/`ch01/` 解析。现场常用的 `…:554/0`（主）、`…/1`（子）走数字解析，由 `RTSP_GetChannel` 得到通道号。**URL 只决定选哪一路，不决定编码**（§1.5）。
   - **长写（QuickTime 风格）**：`mpeg4/ch01/main/av_stream`、`mpeg4/ch01/sub/av_stream`（`0x3e1978`/`0x3e1a80`），`Content-Base: rtsp://%s/mpeg4/ch01/main/av_stream/`（`0x3e1efc`）。
-- 轨道：视频 `trackID=0`（`0x3e1bdc`）/ `track1`，音频 `track2`（`0x3e1fe4`）。
+- 轨道：视频 `trackID=0`（`0x3e1bdc`）。SETUP 解析代码认识 `track1`/`track2` 和 `RTP_STREAM_AUDIO`（`0x3e1fe4`、`0x3e2128`），但 DESCRIBE 从不输出音频媒体行（全文件没有 `m=audio` 字符串），所以客户端拿不到音频轨。
 
 ### 1.2 RTSP 方法与会话
 
@@ -82,21 +84,65 @@ a=control:*
 a=range:npt=0-
 ```
 
-按 `VideoConfig[].iEncoding` 选媒体行（`0x3e1b90 "VideoConfig[%d].iEncoding = %d"`），支持的 payload：
+DESCRIBE（代码 0x2d2e64 起）按通道的 `VideoConfig[chn].iEncoding`（`0x3e1b90 "VideoConfig[%d].iEncoding = %d"`）选媒体行。通道号 > 2 或 iEncoding > 4 时直接走 H.264 分支；否则经 `.rodata` 0x3f0f38 的映射表 `{2,1,0,12,2}` 进跳转表（0x2d30bc）。iEncoding 的取值和各分支输出：
 
-| 编码 | SDP 媒体行 | rtpmap | fmtp / 备注 | 地址 |
+| iEncoding | 编码 | 分支 | SDP 媒体段 | 字符串地址 |
 |---|---|---|---|---|
-| **H.264** | `m=video 0 RTP/AVP 96` | `a=rtpmap:96 H264/90000` | `a=fmtp:96 packetization-mode=1; sprop-parameter-sets=%s` | `0x3e1bb8`/`0x3e1bf4`/`0x3e1c10` |
-| **H.265** | `m=video 0 RTP/AVP 96` | `a=rtpmap:96 H265/90000` | `a=x-dimensions:%d,%d`、`a=control:track1` | `0x3e1ca4`/`0x3e1c78` |
-| **MJPEG** | `m=video 0 RTP/AVP 26` | `a=rtpmap:26 JPEG/90000` | 静态 payload 26 | `0x3e1cd4`/`0x3e1cec` |
-| **MPEG-4** | `m=video 0 RTP/AVP 99` | `a=rtpmap:99 MP4V-ES/90000` | `a=fmtp:99 profile-level-id=1` | `0x3e1d08`/`0x3e1d2c`/`0x3e1d48` |
-| 音频 | （track2） | — | G.711（见 §5），`a=ptime:20` | `0x3e1d84` |
+| 2 | **H.264** | 0x2d2ea0 | `m=video 0 RTP/AVP 96`、`a=control:trackID=0`、`a=rtpmap:96 H264/90000`、`a=fmtp:96 packetization-mode=1; sprop-parameter-sets=<SPS>,<PPS>` | `0x3e1bb8`/`0x3e1bf4`/`0x3e1c10` |
+| 3 | **H.265** | 0x2d3568 | `m=video 0 RTP/AVP 96`、`a=control:trackID=0`、`a=rtpmap:96 H265/90000`、`a=Media_header:MEDIAINFO=494D4B48…0500…`；**没有 fmtp，也没有 sprop-vps/sps/pps**，VPS/SPS/PPS 只能从码流里的 IDR 前取 | `0x3e1ca4`/`0x3e1e1c` |
+| 0、4 | MJPEG | 0x2d35d4 | `m=video 0 RTP/AVP 26`、`a=rtpmap:26 JPEG/90000`、`Media_header …0400…` | `0x3e1cd4`/`0x3e1cec` |
+| 1 | MPEG-4 | 0x2d3640 | `m=video 0 RTP/AVP 99`、`b=AS:1024`、`a=rtpmap:99 MP4V-ES/90000`、`a=fmtp:99 profile-level-id=1`、`a=videoinfo:…`、`a=ptime:20` | `0x3e1d08`…`0x3e1d84` |
 
-H.264 的 `sprop-parameter-sets` 由 `h264_get_sps_pps`（`0x3b90dc` 附近，日志 `+++++ H264 SPS&PPS,sps len = %d,pps len = %d`，`0x3ae108`）取出 SPS/PPS，再 Base64 编码（`RTSP_Media_Para_SetBase64`、`MP4ToBase64`，`0x3e0d1c` 是标准 Base64 字母表）。
+MJPEG 和 MPEG-4 分支在 SDP 层存在，但 robcat 的取流线程只接受 H.264/H.265（§1.5），实际不会走到。`a=ptime:20` 也只出现在 MPEG-4 分支，不是音频参数。
 
-码率提示：主码流 `b=AS:2097`（`0x3e1bd0`，约 2 Mbps），H.264 分支另有 `b=AS:5000`（`0x3e1c5c`），MPEG-4 `b=AS:1024`（`0x3e1d20`）。还带一个大华/海康风格的私有行 `a=Media_header:MEDIAINFO=494D4B48…`（`0x3e1dac`，"IMKH" 头）用于兼容某些客户端。
+H.264 的 `sprop-parameter-sets` 由 `h264_get_sps_pps`（日志 `+++++ H264 SPS&PPS,sps len = %d,pps len = %d`，`0x3ae108`）取出 SPS/PPS，再 Base64 编码（`RTSP_Media_Para_SetBase64`、`MP4ToBase64`，`0x3e0d1c` 是标准 Base64 字母表），存在每路的 RTSP 状态里（0x73ddec0 + 396×chn，`RTSP_GetPropParam` 按 `"%s,%s"` 拼出）。
 
-### 1.5 传输模式（RTP）
+其他 SDP 行：`b=AS:2097`（`0x3e1bd0`）、`b=AS:5000`（`0x3e1c5c`）是固定的带宽提示，不反映实际码率。`a=Media_header:MEDIAINFO=494D4B48…`（"IMKH" 头）是海康私有行，第 13 字节 `05`/`04`/`01` 分别对应 H.265/MJPEG/H.264。
+
+### 1.5 码流用什么编码：由软件配置决定，不由 URL 决定
+
+结论：**URL 只选通道（main=chn 0、sub=chn 1），每个通道的编码是 VENC 通道自身的配置。** DESCRIBE 每次都去问正在运行的编码器，所以 SDP 一定和实际码流一致。
+
+调用链：
+
+```
+RTSP DESCRIBE (0x2d2a00)
+  └─ 0x2d618c  对 chn 0、1 循环：
+       ├─ 0x1bd04  media_get_venc_param(chn)   读 分辨率/码率 等
+       │     分辨率枚举 → 宽高（跳转表 0x2d6230）
+       └─ 0x1d96c  media_get_vcodec(chn)
+             HI_MPI_VENC_GetChnAttr(chn)，enType == 265 → 返回 2，否则 1
+           返回 2 → iEncoding = 3 (H.265)；否则 iEncoding = 2 (H.264)
+```
+
+取流线程 `media_get_stream`（代码 0x1ab2c）同样只认这两种：`enType == 0x109 (265)` 标为 H.265，`== 96` 标为 H.264，其他打印 `unsupport video encoder type = [%d]` 并丢弃。
+
+编码器类型在开机 `media_sys_init` 时确定（代码 0x1ce60–0x1d160）：
+
+1. 从内置表 0x429020 取每路默认参数（36 字节一项，字段顺序 mode、stream、resolution、**encode**、cbr、gop、frate、brate、quality，由 `venc chn[%d] param:` 打印函数 0x1b304 的偏移确认）。
+2. 如果 `fw.ini` 里 `firmware_venc_param[chn]` 启用，用固件参数覆盖整项（日志 `firmware_venc_param[%d] is enable`）。
+3. 再读配置（0x2f9070）里的“视频编码”项，值为 1 或 2 时覆盖 encode；没配就打印 `config media params, but NOT config video codec param. using default firmware param`。
+4. encode == 2 → VENC payload 265（H.265），否则 → 96（H.264）。结果写进 `/xparam/customized/robcat.log`：`chn[%d] venc encoder type is [%d]`，值是 96 或 265。
+
+内置默认表（`.data` 0x429020，没被 fw.ini 覆盖时生效）：
+
+| chn | 用途 | resolution | encode | cbr | gop | fps | kbps | quality |
+|---|---|---|---|---|---|---|---|---|
+| 0 | main | 0 = 1920×1080 | **2 = H.265** | 0（VBR） | 45 | 15 | 512 | 60 |
+| 1 | sub | 3 = 640×480 | **2 = H.265** | 0 | 45 | 15 | 300 | 60 |
+| 2 | 智能分析 | 5 = 320×240 | 2 = H.265 | 0 | 21 | 7 | 128 | 60 |
+
+分辨率枚举（跳转表 0x2d6230）：0=1920×1080，1=1280×960，2=1280×720，3=640×480，4=640×360，5=320×240，7=720×576，8=2304×1296，9=2560×1440。
+
+运行中修改：App / 云端的 `set_vcodec` 命令调用 `media_set_vcodec(chn, type)`（`0x3c9110`），`media_set_venc_param` 发现 encode 变了会打印 `modify video encode. need reboot system`（`0x3bf860`）。也就是说**编码切换要重启 robcat 才生效**；码率、帧率、GOP 可以在线改。主、子码流各有自己的 encode 字段，理论上可以一路 H.264、一路 H.265。
+
+怎么确认设备当前是什么编码（任选其一）：
+
+- `grep "venc encoder type" /xparam/customized/robcat.log`：96 = H.264，265 = H.265。
+- `cat /proc/umap/venc`，看各通道的 PayLoad 类型。
+- 电脑上 `ffprobe rtsp://admin:Ulucu888@<ip>:554/0`（或 VLC 的“编解码器信息”）。
+
+### 1.6 传输模式（RTP）
 
 SETUP 的 `Transport:` 支持三种，`stream setup is_multicast=%d, rtp_protocol=%d`（`0x3df520`）：
 
@@ -195,14 +241,14 @@ JPEG 抓图：`media_snap`（`0x3b04a8`）→ `VENC_SnapProcess`/`VENC_SnapStart
 
 ---
 
-## 5. 音频编解码（支撑 #1/#3）
+## 5. 音频编解码（支撑 #3/#4）
 
 `media/platform/HI3519V101/audio.c` + `media/voice/`。
 
 - 采集编码：`AUDIO_StartAi` → `AUDIO_StartAenc`（`HI_MPI_AENC_*`）。payload 支持 **G.711A / G.711U / AAC**（`OpenG711AEncoder`/`EncodeG711AFrm` 等，`libfaad` 提供 AAC）。`invalid aenc payload type:%d`（`0x3aead0`）、`%s: not support enSample:%d`（`0x3ae774`）。
 - 下行播放（对讲）：`AUDIO_StartAdec`（`HI_MPI_ADEC_SendStream`）→ `AUDIO_StartAo`。
 - 采样率：`media_audio_set_samplerate`，对讲 8000、AAC 媒体 44100。
-- RTSP 侧音频走 track2，G.711（SDP `a=ptime:20`）。
+- RTSP 不输出音频（SDP 没有 `m=audio`，见 §1.1）。音频只走云端 SDK 和 LAN 私有通道。
 
 ---
 
@@ -243,6 +289,6 @@ JPEG 抓图：`media_snap`（`0x3b04a8`）→ `VENC_SnapProcess`/`VENC_SnapStart
 ## 9. 没解出 / 待现场确认
 
 - RTSP 和 ONVIF 的**确切监听端口**：554 有 `onsite` 脚本直接佐证；ONVIF 8080 来自 `tools/onvif.py` 的默认值（现场验证过能连 `device_service`），但没在二进制里反汇编出 bind 常量。上机用 `netstat -lntup`（`tools/snap.sh` 已含）一把看全。
-- 主码流默认分辨率在字符串里只确认了子码流 `1280;720;`；主码流 1920×1080 由传感器规格和 `aegrab` 的实拍帧尺寸推定，未从 `fw.ini` 默认值直接读到。
+- 内置默认（主 1080p H.265、子 640×480 H.265）已从 `.data` 读出（§1.5），但设备上的 `fw.ini` / 配置可能覆盖它们。当前设备的实际编码要看 `robcat.log` 的 `venc encoder type`、`/proc/umap/venc` 或 `ffprobe`。
 - `video_stream_num`（`0x3e7488 "video_param:video_stream_num"`）的默认值、以及第 3 路（chn 2，智能分析）是否对外可见，需上机读 `fw.ini` / `netstat` 确认。
 - 云 SDK（Ulucu/anyan）的私有协议报文格式未逆向，只到接口函数级别。
