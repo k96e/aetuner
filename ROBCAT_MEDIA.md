@@ -120,9 +120,74 @@ RTSP DESCRIBE (0x2d2a00)
 编码器类型在开机 `media_sys_init` 时确定（代码 0x1ce60–0x1d160）：
 
 1. 从内置表 0x429020 取每路默认参数（36 字节一项，字段顺序 mode、stream、resolution、**encode**、cbr、gop、frate、brate、quality，由 `venc chn[%d] param:` 打印函数 0x1b304 的偏移确认）。
-2. 如果 `fw.ini` 里 `firmware_venc_param[chn]` 启用，用固件参数覆盖整项（日志 `firmware_venc_param[%d] is enable`）。
-3. 再读配置（0x2f9070）里的“视频编码”项，值为 1 或 2 时覆盖 encode；没配就打印 `config media params, but NOT config video codec param. using default firmware param`。
+2. 如果 `fw.ini` 的 `venc_param_enable_<chn>` 打开，用 fw.ini 的整组参数覆盖（日志 `firmware_venc_param[%d] is enable`）。
+3. 再读用户配置 `sysconfig.ini` 的 `venc_chn<chn>_encode`（代码 0x2f9070 → 模块 `media`，键 `video_venc_param:<chn>`），值为 1 或 2 时覆盖 encode；没配就打印 `config media params, but NOT config video codec param. using default firmware param`。这一步只取 encode 一个字段。
 4. encode == 2 → VENC payload 265（H.265），否则 → 96（H.264）。结果写进 `/xparam/customized/robcat.log`：`chn[%d] venc encoder type is [%d]`，值是 96 或 265。
+
+所以编码的优先级是：**sysconfig.ini > fw.ini > 内置表**。
+
+#### 配置文件位置
+
+两个文件都在 `/xparam`（独立的 flash 参数分区，刷 `/app` 不影响它）。仓库里没有这些文件的副本，下面的键名来自二进制里的字符串，取值要上机读。
+
+**① 出厂参数 `/xparam/config/fw.ini`**（iniparser 格式，`[节]` + `键 = 值`）
+
+- 开机在 main（代码 0x16170）里由 `pdt_loadfw`（`core/product_test.c`）加载，先校验 `SYS_FIRMWARE`、`param_version` / `param_compat_version`，对不上就不用。
+- 视频相关在 `[video_param]` 节（字符串 `0x3e72e4`…`0x3e7f0c`）：
+
+```ini
+[video_param]
+video_param_enable        = 1     ; 总开关，关掉时日志 "firmware_video_param is NOT enable"
+video_stream_num          = 2
+venc_param_enable_0       = 1     ; 每路开关，N = 0,1,2
+venc_param_stream_0       =
+venc_param_resolution_0   =       ; 枚举见下文
+venc_param_frate_0        =
+venc_param_gop_0          =
+venc_param_brate_0        =       ; kbps
+venc_param_cbr_0          =       ; 0 = VBR
+venc_param_quality_0      =
+venc_param_encode_0       =       ; 1 = H.264，2 = H.265
+snap_param_venc_chn / snap_param_resolution / vi_param_* / vpss_param_* / videobuff_* ...
+```
+
+  同一个文件里还有 `[audio_normal_param]`、`[audio_sonic_param]`、`[network_param]`、`[extra_param]`、`[lens_param]`、`[sensors_param]`、`[ptz_param]`。
+- `/mnt/ram/fw.ini` 只是临时副本：厂商工具通过 `REQ_FIRMWARE_PARAM` 读写时，robcat 先 `cp` 到 `/mnt/ram`，改完再 `dos2unix` 并拷回（`0x3b3e74`、`0x3b5c00`、`0x3b5c3c`）。
+
+**② 用户配置 `/xparam/customized/sysconfig.ini`**（`parameters/system_config_ini.c`）
+
+- App、云端、LAN 命令改的参数都落在这里，备份文件是 `/xparam/customized/.sysconfig.ini`。
+- `/xparam/.sysconfig_base.ini` 是出厂底板：`sysconfig.ini` 不存在时，robcat 用 `cp` 从它复制一份。
+- 另有 `/xparam/customized/sysruntime.ini`（备份 `.sysruntime.ini`）存运行状态。
+- 编码参数在 `[media]` 节，键名由 `"%s:venc_chn%d_"` + 字段名拼成（代码 0x2f5fd8–0x2f61c0）：
+
+```ini
+[media]
+venc_chn0_mode       =
+venc_chn0_stream     =
+venc_chn0_resolution =
+venc_chn0_cbr        =
+venc_chn0_gop        =
+venc_chn0_frate      =
+venc_chn0_brate      =
+venc_chn0_quality    =
+venc_chn0_encode     =   ; 1 = H.264，2 = H.265；venc_chn1_* 是子码流
+```
+
+- 老版本固件把这些参数存成二进制文件 `/xparam/customized/venc.0`…`venc.2`（每个 36 字节，就是上面的结构体）和 `venc.conf`。新固件启动时把它们导入 `sysconfig.ini`，然后删除（代码 0x2f9180–0x2f9300）。
+
+**其他相关文件**
+
+- `/app/config/nvt.config`：ONVIF 的配置文件（profile、用户等），由 `nvt/nvt.c` 初始化时加载（代码 0x2d6c54）。同一处把 RTSP 端口 554（`0x22a`）和 ONVIF HTTP 端口 8080（`0x1f90`）作为常量传入，所以这两个端口是写死在程序里的，不在配置文件里。
+- `/app/config/fw.conf`：`app_start.sh` 用的 shell 变量（比如 `SW_WEB`），和编码无关。
+
+上机查看：
+
+```bash
+sed -n '/^\[video_param\]/,/^\[/p' /xparam/config/fw.ini
+grep -n "venc_chn" /xparam/customized/sysconfig.ini /xparam/.sysconfig_base.ini
+grep "venc encoder type" /xparam/customized/robcat.log
+```
 
 内置默认表（`.data` 0x429020，没被 fw.ini 覆盖时生效）：
 
@@ -163,7 +228,7 @@ RTP 发送在 `rs_rtp.c`：按编码分独立发送线程 `RTP TcpSendH264ThrFxn
 ### 2.1 端点与端口
 
 - 设备服务端点：`http://%s:%hu/onvif/device_service`（`0x3dc5dc`），服务子路径 `http://%s:%hu/onvif/%s`（`0x3dc5c4`）。
-- 端口：现场工具 `tools/onvif.py` 用 **8080**（`ONVIF_PORT` 默认 8080），这是已验证能连上 `device_service` 的端口。
+- 端口：**8080**，在 nvt 初始化（代码 0x2d6c40）里作为常量 `0x1f90` 传入；现场工具 `tools/onvif.py` 默认也用 8080。
 - 设备类型/标识：`onvif://www.onvif.org/type/NetworkVideoTransmitter`（`0x3ddc54`）、`onvif://www.onvif.org/hardware/`、`/manufacturer/`。
 
 ### 2.2 鉴权
@@ -288,7 +353,7 @@ JPEG 抓图：`media_snap`（`0x3b04a8`）→ `VENC_SnapProcess`/`VENC_SnapStart
 
 ## 9. 没解出 / 待现场确认
 
-- RTSP 和 ONVIF 的**确切监听端口**：554 有 `onsite` 脚本直接佐证；ONVIF 8080 来自 `tools/onvif.py` 的默认值（现场验证过能连 `device_service`），但没在二进制里反汇编出 bind 常量。上机用 `netstat -lntup`（`tools/snap.sh` 已含）一把看全。
+- RTSP 554、ONVIF 8080 已在 nvt 初始化代码里找到常量（§1.5“其他相关文件”），`.data` 0x432a00 的 RTSP 端口默认值也是 554。
 - 内置默认（主 1080p H.265、子 640×480 H.265）已从 `.data` 读出（§1.5），但设备上的 `fw.ini` / 配置可能覆盖它们。当前设备的实际编码要看 `robcat.log` 的 `venc encoder type`、`/proc/umap/venc` 或 `ffprobe`。
 - `video_stream_num`（`0x3e7488 "video_param:video_stream_num"`）的默认值、以及第 3 路（chn 2，智能分析）是否对外可见，需上机读 `fw.ini` / `netstat` 确认。
 - 云 SDK（Ulucu/anyan）的私有协议报文格式未逆向，只到接口函数级别。
