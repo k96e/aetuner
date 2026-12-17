@@ -1,0 +1,149 @@
+# slow_gain_threshold vs real shutter on the device (UD-6231FWA-E, aetuner 1.6.0), 2026-12-17.
+# Read only: telnet (log, /proc) and GET /api/status.  The config changes in the log were made by the user.
+
+## 1. /mnt/ram/aetuner.log (tmpfs), target/route lines removed
+12-17 17:39:23 I aetuner: target manual exposure: enOpType=auto exp=auto/16384 us again=auto/1024 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:39:23 I aetuner: HCG off (api config): 0x3009 0x12 -> 0x02, read back ok
+12-17 17:39:28 W aetuner: AE limits the shutter to 39935 us, expected 1939994 us (programmed 1939994 us)
+12-17 17:39:41 I aetuner: target manual exposure: enOpType=auto exp=auto/16384 us again=auto/1024 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:39:41 I aetuner: HCG on (api config): 0x3009 0x02 -> 0x12, read back ok
+12-17 17:39:46 W aetuner: AE limits the shutter to 39935 us, expected 1939994 us (programmed 1939994 us)
+12-17 17:40:04 I aetuner: target manual exposure: enOpType=auto exp=auto/16384 us again=auto/1024 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:40:04 I aetuner: 3DNR on (api config): VPSS group 0 bNrEn 0 -> 1, read back ok
+12-17 17:40:09 W aetuner: AE limits the shutter to 39935 us, expected 1939994 us (programmed 1939994 us)
+12-17 17:40:12 I aetuner: target manual exposure: enOpType=auto exp=auto/16384 us again=auto/1024 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:40:12 I aetuner: IR-CUT night, filter out (api config): GPIO7_7 = 0
+12-17 17:40:17 W aetuner: AE limits the shutter to 39935 us, expected 1939994 us (programmed 1939994 us)
+12-17 17:40:55 I aetuner: target manual exposure: enOpType=auto exp=auto/16384 us again=auto/1024 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:40:55 I aetuner: IR-CUT day, filter in (api config): GPIO7_7 = 1
+12-17 17:41:00 W aetuner: AE limits the shutter to 39935 us, expected 1939994 us (programmed 1939994 us)
+12-17 17:41:05 I aetuner: target manual exposure: enOpType=auto exp=auto/16384 us again=auto/1024 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:41:05 I aetuner: IR-CUT night, filter out (api config): GPIO7_7 = 0
+12-17 17:41:09 W aetuner: AE limits the shutter to 39935 us, expected 1939994 us (programmed 1939994 us)
+12-17 17:41:25 I aetuner: target manual exposure: enOpType=manual exp=1010000 us again=auto/1024 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:41:25 I aetuner: api config: exp_op 0->1, me_exp_op 0->1, me_exp_us 16384->1010000
+12-17 17:41:28 W aetuner: manual exposure not reached: shutter 39935 us instead of 1010000 us (limited by the frame / ExpTimeRange?)
+12-17 17:42:01 I aetuner: target manual exposure: enOpType=manual exp=1010000 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:42:01 I aetuner: api config: me_again_op 0->1, me_again 1024->31744
+12-17 17:42:04 W aetuner: manual exposure not reached: shutter 39935 us instead of 1010000 us (limited by the frame / ExpTimeRange?)
+12-17 17:42:25 I aetuner: target manual exposure: enOpType=manual exp=auto/16384 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:42:28 I aetuner: manual exposure running: 39935 us, again 31744, dgain 1024, ispdgain 1024, 25.00 fps
+12-17 17:42:29 W aetuner: AE limits the shutter to 39935 us, expected 1939994 us (programmed 1939994 us)
+12-17 17:42:46 I aetuner: target manual exposure: enOpType=manual exp=1939994 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:42:46 I aetuner: api config: me_exp_us 1010000->1939994
+12-17 17:42:49 W aetuner: manual exposure not reached: shutter 39935 us instead of 1939994 us (limited by the frame / ExpTimeRange?)
+12-17 17:42:56 I aetuner: target manual exposure: enOpType=manual exp=254 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:42:56 I aetuner: api config: me_exp_us 1939994->254
+12-17 17:43:00 I aetuner: manual exposure running: 266 us, again 31744, dgain 8133, ispdgain 4096, 25.00 fps
+12-17 17:43:00 I aetuner: target manual exposure: enOpType=manual exp=1939994 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:43:00 I aetuner: api config: me_exp_us 254->1939994
+12-17 17:43:02 I aetuner: target manual exposure: enOpType=manual exp=auto/16384 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:43:02 I aetuner: api config: me_exp_op 1->0
+12-17 17:43:05 I aetuner: manual exposure running: 20545 us, again 31744, dgain 1024, ispdgain 1024, 25.00 fps
+12-17 17:43:06 W aetuner: AE limits the shutter to 39935 us, expected 1939994 us (programmed 1939994 us)
+12-17 17:43:07 I aetuner: target manual exposure: enOpType=manual exp=1939994 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:43:07 I aetuner: api config: me_exp_op 0->1
+12-17 17:43:10 W aetuner: manual exposure not reached: shutter 39935 us instead of 1939994 us (limited by the frame / ExpTimeRange?)
+12-17 17:43:14 I aetuner: target manual exposure: enOpType=manual exp=1939994 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:43:14 I aetuner: api config: exp_max_us 1939994->114000
+12-17 17:43:17 W aetuner: manual exposure not reached: shutter 39935 us instead of 1939994 us (limited by the frame / ExpTimeRange?)
+12-17 17:43:24 I aetuner: target manual exposure: enOpType=manual exp=1939994 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:43:24 I aetuner: api config: exp_max_us 114000->1939994
+12-17 17:43:27 W aetuner: manual exposure not reached: shutter 39935 us instead of 1939994 us (limited by the frame / ExpTimeRange?)
+12-17 17:43:29 I aetuner: target manual exposure: enOpType=manual exp=1939994 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:43:29 I aetuner: api config: exp_max_us 1939994->80000, gain_threshold 32768->31744000, ae_mode 0->1
+12-17 17:43:32 W aetuner: manual exposure not reached: shutter 39935 us instead of 1939994 us (fixfps: one frame at most - try ae_mode=slowshutter)
+12-17 17:43:33 I aetuner: target manual exposure: enOpType=manual exp=1939994 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:43:33 I aetuner: api config: exp_max_us 80000->1939994, gain_threshold 31744000->32768, ae_mode 1->0
+12-17 17:43:36 W aetuner: manual exposure not reached: shutter 39935 us instead of 1939994 us (limited by the frame / ExpTimeRange?)
+12-17 17:43:52 I aetuner: target manual exposure: enOpType=manual exp=1939994 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:43:52 I aetuner: api config: gain_threshold 32768->1024
+12-17 17:43:55 W aetuner: manual exposure not reached: shutter 637655 us instead of 1939994 us (limited by the frame / ExpTimeRange?)
+12-17 17:44:16 I aetuner: target manual exposure: enOpType=manual exp=1939994 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:44:16 I aetuner: api config: gain_threshold 1024->262144
+12-17 17:44:19 W aetuner: manual exposure not reached: shutter 39935 us instead of 1939994 us (limited by the frame / ExpTimeRange?)
+12-17 17:44:31 I aetuner: target manual exposure: enOpType=manual exp=1939994 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:44:31 I aetuner: api config: gain_threshold 262144->1024
+12-17 17:44:35 W aetuner: manual exposure not reached: shutter 637655 us instead of 1939994 us (limited by the frame / ExpTimeRange?)
+12-17 17:44:37 I aetuner: target manual exposure: enOpType=manual exp=17800 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:44:37 I aetuner: api config: me_exp_us 1939994->17800
+12-17 17:44:40 I aetuner: manual exposure running: 17792 us, again 31744, dgain 1176, ispdgain 1032, 1.56 fps
+12-17 17:44:49 I aetuner: target manual exposure: enOpType=manual exp=104000 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:44:49 I aetuner: api config: me_exp_us 17800->104000
+12-17 17:44:52 I aetuner: manual exposure running: 103996 us, again 31744, dgain 1024, ispdgain 1024, 1.56 fps
+12-17 17:45:07 I aetuner: target manual exposure: enOpType=manual exp=104000 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:45:07 I aetuner: api config: gain_threshold 1024->32768
+12-17 17:45:10 W aetuner: manual exposure not reached: shutter 39935 us instead of 104000 us (limited by the frame / ExpTimeRange?)
+12-17 17:45:16 I aetuner: target manual exposure: enOpType=auto exp=auto/16384 us again=auto/1024 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:45:16 I aetuner: api config: exp_op 1->0, me_exp_op 1->0, me_again_op 1->0
+12-17 17:45:20 W aetuner: AE limits the shutter to 39935 us, expected 1939994 us (programmed 1939994 us)
+12-17 17:45:33 I aetuner: target manual exposure: enOpType=manual exp=auto/16384 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:45:33 I aetuner: api config: exp_op 0->1, me_again_op 0->1
+12-17 17:45:36 I aetuner: manual exposure running: 37034 us, again 31744, dgain 1024, ispdgain 1024, 25.00 fps
+12-17 17:45:37 W aetuner: AE limits the shutter to 39935 us, expected 1939994 us (programmed 1939994 us)
+12-17 17:46:10 I aetuner: target manual exposure: enOpType=manual exp=auto/16384 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:46:10 I aetuner: api config: dgain_max 8192->32768, ispdgain_max 4096->32768, sysgain_max 1015808->32505856
+12-17 17:46:13 I aetuner: manual exposure running: 37034 us, again 31744, dgain 1024, ispdgain 1024, 25.00 fps
+12-17 17:46:14 W aetuner: AE limits the shutter to 39935 us, expected 1939994 us (programmed 1939994 us)
+12-17 17:46:22 I aetuner: target manual exposure: enOpType=manual exp=1939994 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:46:22 I aetuner: api config: me_exp_op 0->1, me_exp_us 104000->1939994
+12-17 17:46:25 W aetuner: manual exposure not reached: shutter 39935 us instead of 1939994 us (limited by the frame / ExpTimeRange?)
+12-17 17:46:37 I aetuner: target manual exposure: enOpType=manual exp=1939994 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:46:37 I aetuner: IR-CUT day, filter in (api config): GPIO7_7 = 1
+12-17 17:46:41 W aetuner: manual exposure not reached: shutter 39935 us instead of 1939994 us (limited by the frame / ExpTimeRange?)
+12-17 17:46:49 I aetuner: target manual exposure: enOpType=manual exp=1939994 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:46:49 I aetuner: IR-CUT night, filter out (api config): GPIO7_7 = 0
+12-17 17:46:52 W aetuner: manual exposure not reached: shutter 39935 us instead of 1939994 us (limited by the frame / ExpTimeRange?)
+12-17 17:47:00 I aetuner: target manual exposure: enOpType=manual exp=1939994 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:47:00 I aetuner: api config: gain_threshold 32768->9841
+12-17 17:47:04 W aetuner: manual exposure not reached: shutter 119479 us instead of 1939994 us (limited by the frame / ExpTimeRange?)
+12-17 17:48:10 I aetuner: target manual exposure: enOpType=manual exp=1939994 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:48:10 I aetuner: api config: gain_threshold 9841->1198080
+12-17 17:48:13 W aetuner: manual exposure not reached: shutter 39935 us instead of 1939994 us (limited by the frame / ExpTimeRange?)
+12-17 17:48:32 I aetuner: target manual exposure: enOpType=manual exp=1939994 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:48:32 I aetuner: api config: gain_threshold 1198080->21709
+12-17 17:48:35 W aetuner: manual exposure not reached: shutter 54144 us instead of 1939994 us (limited by the frame / ExpTimeRange?)
+12-17 17:48:44 I aetuner: target manual exposure: enOpType=manual exp=1939994 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:48:44 I aetuner: api config: gain_threshold 21709->2499
+12-17 17:48:47 W aetuner: manual exposure not reached: shutter 470574 us instead of 1939994 us (limited by the frame / ExpTimeRange?)
+12-17 17:48:54 I aetuner: target manual exposure: enOpType=manual exp=1939994 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:48:54 I aetuner: api config: gain_threshold 2499->5591
+12-17 17:48:57 W aetuner: manual exposure not reached: shutter 210332 us instead of 1939994 us (limited by the frame / ExpTimeRange?)
+12-17 17:49:01 I aetuner: target manual exposure: enOpType=manual exp=1939994 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:49:01 I aetuner: api config: gain_threshold 5591->13210
+12-17 17:49:04 W aetuner: manual exposure not reached: shutter 89017 us instead of 1939994 us (limited by the frame / ExpTimeRange?)
+12-17 17:49:06 I aetuner: target manual exposure: enOpType=manual exp=1939994 us again=31744 dgain=auto/1024 ispdgain=auto/1024
+12-17 17:49:06 I aetuner: api config: gain_threshold 13210->8899
+12-17 17:49:09 W aetuner: manual exposure not reached: shutter 132149 us instead of 1939994 us (limited by the frame / ExpTimeRange?)
+
+## 2. /proc/umap/isp, AE part (threshold 8899)
+[AE] Version: [Hi3519V101_ISP_V1.0.4.0 B040 Release], Build Time[Nov 10 2017, 14:10:22]
+-----AE INFO-------------------------------------------------------------------
+   Again   Dgain   IspDg SysGain     Iso    Line AEInter Incrmnt         Exp     1stTime
+   31744    1024    1024   31744    3100    4464       1     256    39726510     1280000
+
+    Comp  EVbias  OriAve  Offset   Speed    Tole   Error     Fps RealFps  BDelay  WDelay
+      36    1024      85       0      64       2     -49   25.00     756       8       0
+
+ MaxLineMaxLineT  MaxAgT  MaxDgT MaxIDgT  MaxSgT  ManuEn  MaLine    MaAg    MaDg MaIspDg
+    4464   65533   31744   32768   3276832505856       1       1       1       0       0
+
+   WdrMode ExpRatio0 ExpRatio1 ExpRatio2 AnFlick SlowMod    GainTh
+      LINE        64        64        64       1       0      8899
+
+  NodeId IntTime   AGain   DGainIspDGain IrisApe  UpStgy  DwStgy      Mltply
+       0       1    1024    1024    1024       1       0       6        1024
+       1    4464    1024    1024    1024       1       1       0     4571136
+       2    4464   31744    1024    1024       1       2       1   141705216
+       3    4464   31744   32768    1024       1       3       2  4534566912
+       4    4464   31744   32768   32764       1       6       3145088428032
+
+  AuIrEn  IrType  MaIrEn DbgIrSt
+
+## 3. GET /api/status, 3 s apart (last two numbers: threshold, me_exp_us)
+{'exp_time_us': 132149, 'lines': 4464, 'fps': 7.56, 'again': 31744, 'dgain': 1024, 'ave_lum': 84, 'hist_error': -48, 'exposure': 8856576} 8899 1939994
+{'exp_time_us': 132149, 'lines': 4464, 'fps': 7.56, 'again': 31744, 'dgain': 1024, 'ave_lum': 84, 'hist_error': -48, 'exposure': 8856576} 8899 1939994
+{'exp_time_us': 132149, 'lines': 4464, 'fps': 7.56, 'again': 31744, 'dgain': 1024, 'ave_lum': 84, 'hist_error': -48, 'exposure': 8856576} 8899 1939994
+{'exp_time_us': 132149, 'lines': 4464, 'fps': 7.56, 'again': 31744, 'dgain': 1024, 'ave_lum': 84, 'hist_error': -48, 'exposure': 8856576} 8899 1939994
+{'exp_time_us': 132149, 'lines': 4464, 'fps': 7.56, 'again': 31744, 'dgain': 1024, 'ave_lum': 82, 'hist_error': -46, 'exposure': 8856576} 8899 1939994
+{'exp_time_us': 132149, 'lines': 4464, 'fps': 7.56, 'again': 31744, 'dgain': 1024, 'ave_lum': 82, 'hist_error': -46, 'exposure': 8856576} 8899 1939994

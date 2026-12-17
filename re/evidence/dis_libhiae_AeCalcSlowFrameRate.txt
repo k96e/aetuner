@@ -1,0 +1,245 @@
+# lib_hiae.so (device original, devroot/app/lib, md5 3a9bb2ddd78dd8f558c179e94b739647), disassembled with capstone, 2026-12-17.
+# Per-pipe context: g + 0x2510*dev.  Offsets used here:
+#  +0x3c0 u64 E (lines * gain, 1024 = 1x)   +0x430 u64 E saved when enOpType goes auto -> manual
+#  +0x404 enOpType (V+0x056 bit0)  +0x408 previous enOpType  +0x7c/+0x80 AE increment / its unit
+#  +0x450 lines of one base frame  +0x448 largest frame length  +0x46c/+0x468 ExpTimeRange min/max in lines
+#  +0x538/+0x534 SysGain min/max  +0x580 enAEMode (0 = slow shutter)  +0x584/+0x588 u32GainThreshold
+#  +0x58c bManualExpValue (V+0x000 bit0)  +0x590 u32ExpValue (V+0x1c8)
+
+## 1. AeCalcSlowFrameRate (complete)
+== AeCalcSlowFrameRate 0x14f0c 608
+14f0c: ldr r3, [pc, #0x250]
+14f10: ldr r2, [pc, #0x250]
+14f14: add r3, pc, r3
+14f18: strd r4, r5, [sp, #-0x20]!
+14f1c: strd r6, r7, [sp, #8]
+14f20: strd r8, sb, [sp, #0x10]
+14f24: str sl, [sp, #0x18]
+14f28: movw r4, #0x2510
+14f2c: str lr, [sp, #0x1c]
+14f30: mov r5, r0
+14f34: ldr r6, [r3, r2]
+14f38: mla r4, r4, r0, r6
+14f3c: ldr r7, [r4, #0x580]
+14f40: ldr sb, [r4, #0x7c]
+14f44: ldr r8, [r4, #0x80]
+14f48: cmp r7, #0
+14f4c: ldr r0, [r4, #0x450]
+14f50: bne #0x14f64
+14f54: ldr r2, [r4, #0x468]
+14f58: sub r3, r0, #2
+14f5c: cmp r2, r3
+14f60: bhi #0x14f94
+14f64: movw r2, #0x2510
+14f68: mla r5, r2, r5, r6
+14f6c: str r7, [r5, #0x57c]
+14f70: ldr r2, [r5, #0x448]
+14f74: ldrd r6, r7, [sp, #8]
+14f78: ldrd r4, r5, [sp]
+14f7c: ldrd r8, sb, [sp, #0x10]
+14f80: ldr sl, [sp, #0x18]
+14f84: add sp, sp, #0x1c
+14f88: cmp r0, r2
+14f8c: movhs r0, r2
+14f90: pop {pc}
+14f94: ldr r2, [r4, #0x534]
+14f98: ldr r1, [r4, #0x538]
+14f9c: ldr r0, [r4, #0x584]
+14fa0: bl #0x2728 AeBoundariesCheck@plt
+14fa4: ldr r3, [r4, #0x58c]
+14fa8: cmp r8, #0
+14fac: str r0, [r4, #0x584]
+14fb0: movne r2, r8
+14fb4: ldr ip, [r4, #0x3c4]
+14fb8: moveq r2, #1
+14fbc: cmp r3, #1
+14fc0: mov sl, r0
+14fc4: ldr r0, [r4, #0x3c0]
+14fc8: beq #0x15110
+14fcc: umull r0, r1, sb, r0
+14fd0: mla r1, sb, ip, r1
+14fd4: lsr r8, r8, #1
+14fd8: mov r3, r7
+14fdc: adds r0, r0, r8
+14fe0: adc r1, r1, #0
+14fe4: bl #0x1f594 __aeabi_uldivmod
+14fe8: vmov d16, r0, r1
+14fec: movw r3, #0x2510
+14ff0: mla r3, r3, r5, r6
+14ff4: ldr r2, [r3, #0xe00]
+14ff8: cmp r2, #1
+14ffc: beq #0x150ec
+15000: cmp sl, #0
+15004: mov r3, #0
+15008: movne r2, sl
+1500c: moveq r2, #1
+15010: vmov r0, r1, d16
+15014: movw r4, #0x2510
+15018: mla r4, r4, r5, r6
+1501c: bl #0x1f594 __aeabi_uldivmod
+15020: ldr r2, [r4, #0x468]
+15024: ldr r1, [r4, #0x46c]
+15028: bl #0x2728 AeBoundariesCheck@plt
+1502c: ldrb r2, [r4, #0xd]
+15030: mov r1, r0
+15034: sub r3, r2, #2
+15038: uxtb r3, r3
+1503c: cmp r3, #8
+15040: bhi #0x150c4
+15044: cmp r2, #2
+15048: cmpne r2, #5
+1504c: moveq r0, #1
+15050: movne r0, #0
+15054: cmp r2, #8
+15058: orreq r0, r0, #1
+1505c: cmp r0, #0
+15060: bne #0x150dc
+15064: cmp r3, #2
+15068: bls #0x15124
+1506c: sub r2, r2, #5
+15070: cmp r2, #2
+15074: bhi #0x15138
+15078: movw r3, #0x2510
+1507c: mla r3, r3, r5, r6
+15080: ldr r0, [r3, #0x2c]
+15084: ldr r2, [r3, #0x30]
+15088: add r3, r0, #0x40
+1508c: mul r0, r2, r0
+15090: add r0, r3, r0, lsr #6
+15094: umull r0, r1, r1, r0
+15098: lsr r0, r0, #6
+1509c: orr r0, r0, r1, lsl #26
+150a0: mov r1, r0
+150a4: movw r3, #0x2510
+150a8: mla r3, r3, r5, r6
+150ac: ldr r0, [r3, #0x450]
+150b0: ldr r7, [r3, #0x580]
+150b4: sub r2, r0, #0x14
+150b8: cmp r1, r2
+150bc: addhs r0, r1, #0x14
+150c0: b #0x14f64
+150c4: ldr r0, [r4, #0x450]
+150c8: ldr r7, [r4, #0x580]
+150cc: sub r3, r0, #2
+150d0: cmp r1, r3
+150d4: addhs r0, r1, #2
+150d8: b #0x14f64
+150dc: ldr r0, [r4, #0x24]
+150e0: cmp r0, #1
+150e4: bne #0x15064
+150e8: b #0x150a4
+150ec: ldr r0, [r3, #0xe04]
+150f0: lsl r0, r2, r0
+150f4: umull r2, r3, sl, r0
+150f8: asr r1, r0, #0x1f
+150fc: mla r3, sl, r1, r3
+15100: orrs r1, r2, r3
+15104: moveq r2, #1
+15108: moveq r3, #0
+1510c: b #0x15010
+15110: ldr r3, [r4, #0x590]
+15114: vdup.32 d16, r3
+15118: vshr.u64 d16, d16, #0x20
+1511c: vshl.i64 d16, d16, #4
+15120: b #0x14fec
+15124: movw r3, #0x2510
+15128: mla r3, r3, r5, r6
+1512c: ldr r0, [r3, #0x2c]
+15130: add r0, r0, #0x40
+15134: b #0x15094
+15138: movw r2, #0x2510
+1513c: mla r2, r2, r5, r6
+15140: ldr ip, [r2, #0x2c]
+15144: ldr r3, [r2, #0x30]
+15148: ldr r0, [r2, #0x34]
+1514c: add r2, ip, #0x40
+15150: mul r3, r3, ip
+15154: mul r0, r0, r3
+15158: add r3, r2, r3, lsr #6
+1515c: add r0, r3, r0, lsr #12
+15160: b #0x15094
+15164: andeq sp, r1, r4, ror #1
+15168: strheq r0, [r0], -r4
+
+## 2. AeExtRegsRead: enOpType change, E saved on auto -> manual
+55ac: mov r0, sl
+55b0: str r3, [r7, #0x3e8]
+55b4: bl #0x2674 IO_READ16@plt
+55b8: strh r0, [r8, #4]
+55bc: movw r3, #0x2510
+55c0: add r7, r4, #0x56
+55c4: mla sb, r3, r6, r5
+55c8: mov r0, r7
+55cc: ldr r8, [sb, #0x404]
+55d0: bl #0x2674 IO_READ16@plt
+55d4: and r0, r0, #1
+55d8: cmp r8, r0
+55dc: beq #0x560c
+55e0: mov r3, #1
+55e4: mov r0, r7
+55e8: str r3, [sb, #0x3e8]
+55ec: bl #0x2674 IO_READ16@plt
+55f0: and r0, r0, #1
+55f4: str r0, [sb, #0x404]
+55f8: cmp r0, #1
+55fc: beq #0x61c4
+5600: movw r3, #0x2510
+5604: mla r3, r3, r6, r5
+5608: str r0, [r3, #0x408]
+560c: movw r3, #0x2510
+5610: mov r0, r7
+...
+61c4: ldr r3, [sb, #0x408]
+61c8: cmp r3, #1
+61cc: beq #0x5600
+61d0: add r3, sb, #0x430
+61d4: add sb, sb, #0x3c0
+61d8: ldrd r8, sb, [sb]
+61dc: strd r8, sb, [r3]
+61e0: b #0x5600
+
+## 3. AeExposureRun: while enOpType = manual, E is reloaded from the saved copy every run
+c0b8: beq #0xc3d8
+c0bc: movw r3, #0x2510
+c0c0: mla r3, r3, r4, r5
+c0c4: ldr r2, [r3, #0x404]
+c0c8: cmp r2, #1
+c0cc: beq #0xc40c
+c0d0: mov r0, r4
+...
+c40c: ldr r2, [r3, #0x80]
+c410: add r1, r3, #0x430
+c414: ldrd r0, r1, [r1]
+c418: str r2, [r3, #0x7c]
+c41c: str r0, [r3, #0x3c0]
+c420: str r1, [r3, #0x3c4]
+c424: b #0xc0d0
+c428: add r6, r6, #0x440
+
+## 4. AeExposureProcess: E from u32ExpValue when bManualExpValue = 1
+15ff8: ldr r3, [ip, #0x58c]
+15ffc: movne r2, r1
+16000: ldr r0, [ip, #0x3c0]
+16004: moveq r2, #1
+16008: ldr lr, [ip, #0x3c4]
+1600c: cmp r3, #1
+16010: beq #0x1683c
+16014: ldr r3, [sp, #0x40]
+...
+1683c: ldr r1, [ip, #0x590]
+16840: add r3, ip, #0x3c8
+16844: ldrd r2, r3, [r3]
+16848: vdup.32 d16, r1
+1684c: vshr.u64 d16, d16, #0x20
+16850: vshl.i64 d17, d16, #4
+16854: vmov r0, r1, d17
+16858: cmp r1, r3
+1685c: cmpeq r0, r2
+16860: beq #0x16040
+16864: mov r3, #0
+16868: str r3, [ip, #0x94c]
+1686c: str r3, [ip, #0x948]
+16870: str r3, [ip, #0xdf8]
+16874: str r3, [ip, #0xdfc]
+16878: b #0x16040
+1687c: ldr r6, [r7, #0x538]
