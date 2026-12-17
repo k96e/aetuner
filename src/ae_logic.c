@@ -261,6 +261,12 @@ int ae_sanity_route_ex(const ISP_AE_ROUTE_EX_S *r, char *err, size_t n)
 int ae_build_target(const ae_cfg_t *cfg, const ae_snapshot_t *orig, HI_U32 fps_x100, HI_U32 lines500,
                     ae_target_t *t, char *err, size_t n)
 {
+    return ae_build_target_ex(cfg, orig, fps_x100, lines500, 0, t, err, n);
+}
+
+int ae_build_target_ex(const ae_cfg_t *cfg, const ae_snapshot_t *orig, HI_U32 fps_x100, HI_U32 lines500,
+                       unsigned touched, ae_target_t *t, char *err, size_t n)
+{
     const ISP_AE_ATTR_S *o = &orig->exp.stAuto;
     memset(t, 0, sizeof *t);
 
@@ -369,7 +375,31 @@ int ae_build_target(const ae_cfg_t *cfg, const ae_snapshot_t *orig, HI_U32 fps_x
                          t->me_exp, t->exp_max, slow ? "slow_exp_max_us" : "exp_max_us");
         }
         if (op != OP_TYPE_MANUAL && nman) note_add(t, "me_* values only take effect with exp_op=manual");
+
+        /* 1.6.1 slow shutter + manual shutter (SLOW_SHUTTER.md): the AE sets the frame to
+         * clamp(E / u32GainThreshold, ExpTimeRange.Min, ExpTimeRange.Max) lines + 2 and limits
+         * the manual shutter to that frame, with E frozen at the auto -> manual switch.
+         * ExpTimeRange.Min = me_exp makes the frame long enough whatever E is; a threshold of
+         * SysGain max keeps E / threshold small, so the frame is not longer than needed. */
+        if (slow && op == OP_TYPE_MANUAL && t->me_exp_op == OP_TYPE_MANUAL) {
+            HI_U32 lo = t->me_exp < t->exp_max ? t->me_exp : t->exp_max;
+            HI_U32 th = t->sg_max > o->stSysGainRange.u32Min ? t->sg_max : o->stSysGainRange.u32Min;
+            if (th < 1024) th = 1024;
+            if (cfg->exp_min_us != CFG_KEEP && (HI_U32)cfg->exp_min_us != lo)
+                note_add(t, "exp_min_us %ld not used: slow shutter manual exposure", cfg->exp_min_us);
+            if (lo < 1) lo = 1;
+            CTL(TF_EXP_MIN, exp_min, lo);
+            CTL(TF_GAIN_TH, gain_th, th);
+            note_add(t, "slow shutter manual exposure: exp_min %u us, gain_threshold %u (frame = max(E / threshold, exp_min), SLOW_SHUTTER.md)",
+                     lo, th);
+        }
     }
+
+    /* A field aetuner has written (touched) that is left to keep now goes back to robcat's
+     * value: the override above must not leave ExpTimeRange.Min at the manual shutter (fixfps
+     * would then have Min > Max) or the threshold at SysGain max once it no longer applies. */
+    if (touched & TF_EXP_MIN & ~t->mask) CTL(TF_EXP_MIN, exp_min, o->stExpTimeRange.u32Min);   /* checked above */
+    if (touched & TF_GAIN_TH & ~t->mask) CTL(TF_GAIN_TH, gain_th, o->u32GainThreshold);
 
     /* ISP modules */
     isp_build_target(cfg, &t->isp);

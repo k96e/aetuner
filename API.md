@@ -1,4 +1,4 @@
-# aetuner HTTP API 参考（1.6.0）
+# aetuner HTTP API 参考（1.6.1）
 
 本文档面向调用 aetuner 接口的人：网页、脚本，或在设备上直接操作的人。内容按 `src/aetuner.c`、`src/http.c`、`src/config.c` 的实现整理。下面的返回示例按 mock 后端（`aetuner-mock`）的实际输出整理，`backend`、`io` 等字段换成了真机上的值；数值与真机不同，字段结构相同。
 
@@ -338,7 +338,7 @@ VPSS 组 0 的 `bNrEn`：时域 + 空域 3D 降噪的总开关（和 ISP 的 2D 
 - **`enable`**：1 = 正在接管。
 - **其余键**（守护进程参数）：守护进程正在用的值。需要重启才生效的键给启动时的值。
 
-null 表示当前读不到（原因见 `source`），或在当前 `ae_mode` 下不使用：固定帧率时 `slow_exp_max_us`、`slow_gain_threshold` 为 null；慢快门时 `exp_max_us` 为 null，上限显示在 `slow_exp_max_us`。
+null 表示当前读不到（原因见 `source`），或在当前 `ae_mode` 下不使用：固定帧率时 `slow_exp_max_us`、`slow_gain_threshold` 为 null；慢快门时 `exp_max_us` 为 null，上限显示在 `slow_exp_max_us`。1.6.1：慢快门手动快门时，`exp_min_us` 是 aetuner 设的手动快门时间，`slow_gain_threshold` 是系统增益上限，与配置不同属正常（见 6.4）。
 
 ---
 
@@ -610,7 +610,7 @@ curl -X POST http://192.168.1.138:8899/api/config -d 'exp_max_us=60000&nr_thresh
 | 键 | 取值 | keep/auto | 默认 | 说明 |
 |---|---|---|---|---|
 | `enable` | 0–1 | — | 1 | 1 = 接管；0 = 写回快照并停止接管 |
-| `exp_min_us` | 1–2000000 | keep | keep | `stExpTimeRange.u32Min`（µs） |
+| `exp_min_us` | 1–2000000 | keep | keep | `stExpTimeRange.u32Min`（µs）。慢快门时它也是帧长的下限；1.6.1 起慢快门手动快门时由 aetuner 设定，见 6.4 |
 | `exp_max_us` | 1–2000000 | keep | 40000 | `stExpTimeRange.u32Max`（µs），固定帧率时使用。抗闪开启时按半周期取整再加 2 行（40000 → 30060，AE 实际 29988）；超过传感器极限 65533 行时截断 |
 | `again_max` | 1024–4194303 | keep | 31744 | `stAGainRange.u32Max`。IMX385 模拟增益上限 31744 |
 | `dgain_max` | 1024–4194303 | keep | 4096 | `stDGainRange.u32Max` |
@@ -618,7 +618,7 @@ curl -X POST http://192.168.1.138:8899/api/config -d 'exp_max_us=60000&nr_thresh
 | `sysgain_max` | 1024–2147483647 | keep、auto | auto | `stSysGainRange.u32Max`。auto = 三项上限的乘积 |
 | `ae_mode` | `fixfps` / `slowshutter` | keep | fixfps | `enAEMode`。慢快门时快门上限改用 `slow_exp_max_us`，`u32GainThreshold` 用 `slow_gain_threshold` |
 | `slow_exp_max_us` | 1–2000000 | — | 80000 | 慢快门下的快门上限。传感器极限约 1.94 s |
-| `slow_gain_threshold` | 1024–2147483647 | — | 32768 | 慢快门下的 `u32GainThreshold` |
+| `slow_gain_threshold` | 1024–2147483647 | — | 32768 | 慢快门下的 `u32GainThreshold`。帧长约为 E ÷ 阈值（E 为 AE 内部的总曝光量），限制在 `exp_min_us` 到慢快门上限之间（[SLOW_SHUTTER.md](SLOW_SHUTTER.md) §1）。1.6.1 起慢快门手动快门时由 aetuner 设定，见 6.4 |
 | `fps_cap` | 0–1 | — | 1 | 固定帧率加抗闪时，把上限收敛到一帧以内 |
 | `antiflicker_en` | 0–1 | keep | 1 | `stAntiflicker.bEnable` |
 | `antiflicker_freq` | 1–255 | keep | 50 | `stAntiflicker.u8Frequency`（Hz） |
@@ -652,6 +652,15 @@ curl -X POST http://192.168.1.138:8899/api/config -d 'exp_max_us=60000&nr_thresh
 | `me_again` | 1024–4194303 | keep、auto | keep | 手动模拟增益 |
 | `me_dgain` | 1024–4194303 | keep、auto | keep | 手动数字增益 |
 | `me_ispdgain` | 1024–262144 | keep、auto | keep | 手动 ISP 数字增益 |
+
+1.6.1：慢快门 + `exp_op=manual` + `me_exp_us` 为数字时，aetuner 另外写两项，配置里的值此时不用：
+
+| 字段 | 写入值 | 原因 |
+|---|---|---|
+| `stExpTimeRange.u32Min`（`exp_min_us`） | min(`me_exp_us`, 慢快门上限) | 手动模式下 AE 的帧长 = clamp(冻结的 E ÷ 阈值, Min, Max) + 2 行，手动快门不能超过一帧。Min 等于手动快门，帧长就够长 |
+| `u32GainThreshold`（`slow_gain_threshold`） | 系统增益上限 | E ÷ 阈值变小，帧长只由手动快门决定，短快门保持 25 fps |
+
+离开这种状态后（`exp_op=auto`、`me_exp_us=auto`、固定帧率等），配置为 `keep` 的这两项写回 robcat 的值。`target.note` 里写明实际值。原理和现场数据见 [SLOW_SHUTTER.md](SLOW_SHUTTER.md) §8。
 
 ### 6.5 降噪、坏点、锐化
 
@@ -731,7 +740,7 @@ curl -X POST http://192.168.1.138:8899/api/config \
   -d 'ae_mode=slowshutter&antiflicker_en=0&slow_exp_max_us=1940000&exp_op=manual&me_exp_us=1500000&me_again=31744&me_dgain=1024&me_ispdgain=1024&dpc_dynamic=0&nr_thresh=8&sharpen_texture=0&sharpen_edge=0&nr3d=off&persist=0'
 ```
 
-然后看 `/api/status` 的 `manual_ok`、`manual_msg`，或者 `/api/effective` 的 `me_exp_us`。
+然后看 `/api/status` 的 `manual_ok`、`manual_msg`，或者 `/api/effective` 的 `me_exp_us`。1.6.1 起不需要另设 `slow_gain_threshold` 或 `exp_min_us`（见 6.4）。
 
 打开 HCG，并确认寄存器：
 

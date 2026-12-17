@@ -24,6 +24,10 @@
  * 1.5.0: GPIO7 (IR-CUT on bit 7, ircut.h), boot state day (DATA 0x80, DIR 0x80).  Fault injection:
  *   AETUNER_MOCK_IRCUT_DIR=<v>       value of the GPIO7 direction register (bit 7 = 0: not an output)
  *   AETUNER_MOCK_IRCUT_FAIL=1        /dev/mem cannot be opened (-EACCES)
+ * 1.6.1: slow shutter frame length as lib_hiae computes it (SLOW_SHUTTER.md): E (lines x gain,
+ * 1024 = 1x) is frozen when enOpType goes auto -> manual (the scene's need at that moment); the
+ * frame is clamp(E / u32GainThreshold, ExpTimeRange.Min, Max) lines + 2 (25 fps at least) and
+ * the manual shutter is limited to ExpTimeRange and to the frame.
  * 1.6.0: VPSS group 0 attributes (vpss.h) as on the device: 1920x1080 SP420, bNrEn 1, 2 reference
  * frames.  Fault injection:
  *   AETUNER_MOCK_NR3D_FAIL=open|get|set   no /dev/vpss (-ENOENT) | Get fails (-EIO) | Set refused (HI_ERR_VPSS_NOT_PERM)
@@ -50,6 +54,7 @@ static ISP_AE_ROUTE_S      m_route;
 static int  m_inited, m_revert_s, m_jitter = 1;
 static long long m_last_revert, m_last_jitter;
 static double m_need = 542000.0;   /* exposure need of the dark scene, us * gain */
+static double m_frozen_e = -1;     /* AE's E (lines * gain, 1024 = 1x) saved at auto -> manual; < 0: not yet */
 static unsigned m_sets, m_reverts;
 static int m_race;                           /* remaining stale-Set reverts to emulate */
 static int m_race_pending;
@@ -98,6 +103,8 @@ static void state_load(void)
         if (fread(&v, sizeof v, 1, f) == 1) m_gpio7 = v & 0xff;
         unsigned w[VPSS_ATTR_WORDS];
         if (fread(w, sizeof w, 1, f) == 1) memcpy(m_vpss, w, sizeof w);
+        double fe;
+        if (fread(&fe, sizeof fe, 1, f) == 1) m_frozen_e = fe;
     }
     fclose(f);
 }
@@ -115,6 +122,7 @@ static void state_save(void)
     if (ok) ok = fwrite(&m_sns, sizeof m_sns, 1, f) == 1;
     if (ok) ok = fwrite(&m_gpio7, sizeof m_gpio7, 1, f) == 1;
     if (ok) ok = fwrite(m_vpss, sizeof m_vpss, 1, f) == 1;
+    if (ok) ok = fwrite(&m_frozen_e, sizeof m_frozen_e, 1, f) == 1;
     if (fclose(f) || !ok) { unlink(tmp); return; }
     rename(tmp, m_state_path);
 }
@@ -138,12 +146,18 @@ static void factory_route(ISP_AE_ROUTE_EX_S *r)
 
 static void robcat_day_param(void)
 {
-    ISP_AE_ATTR_S *a = &m_exp.stAuto;
-    m_exp.bAERouteExValid = HI_TRUE;
+    /* GetExposureAttr -> modify -> SetExposureAttr: the MPI refuses the whole Set when its
+     * checks fail (1.6.1: ExpTimeRange.Min above 10000 us = slow shutter manual override) */
+    ISP_EXPOSURE_ATTR_S e = m_exp;
+    ISP_AE_ATTR_S *a = &e.stAuto;
+    e.bAERouteExValid = HI_TRUE;
     a->u8Speed = 64;
     a->stExpTimeRange.u32Max = 10000;
     a->u8MaxHistOffset = 16;
     a->u8Compensation = 68;
+    char err[200];
+    if (ae_validate_exp(&e, err, sizeof err)) LOGI("mock: robcat SetDayParam SetExposureAttr refused by the MPI: %s", err);
+    else m_exp = e;
     factory_route(&m_rex);
     /* SetDayParam also rewrites sharpen and defect pixel correction (Get/Set{DP,Sharpen,
      * YuvSharpen}Attr in ROBCAT_ANALYSIS.md); NR is not touched by robcat */
@@ -252,6 +266,16 @@ static void race_arm(void)
     m_race_pending = 1;
 }
 
+/* the AE's E for the dark scene in auto (what it saves at auto -> manual) */
+static double scene_e(void)
+{
+    double need = m_sns & SNS_HCG_BIT ? m_need / 2 : m_need;
+    return need / (500000.0 / MOCK_L500) * 1024.0;
+}
+
+/* ExpTimeRange / manual time -> lines as AeExtRegsRead does: (us * Lines500 + 250000) / 500000 */
+static double ae_lines(HI_U32 us) { return (double)(((unsigned long long)us * MOCK_L500 + 250000u) / 500000u); }
+
 static int mk_open(void) { mock_init(); LOGI("mock: backend ready (revert every %d s, scene need %.0f)", m_revert_s, m_need); return 0; }
 static int mk_get_exp(ISP_EXPOSURE_ATTR_S *e) { mock_init(); state_load(); *e = m_exp; return 0; }
 static int mk_get_rex(ISP_AE_ROUTE_EX_S *r) { mock_init(); state_load(); *r = m_rex; return 0; }
@@ -264,6 +288,7 @@ static int mk_set_exp(const ISP_EXPOSURE_ATTR_S *e)
     if (ae_validate_exp(e, err, sizeof err)) { LOGE("mock: SetExposureAttr rejected: %s", err); return (int)HI_ERR_ISP_ILLEGAL_PARAM; }
     state_load();
     race_arm();
+    if (m_exp.enOpType != OP_TYPE_MANUAL && e->enOpType == OP_TYPE_MANUAL) m_frozen_e = scene_e();
     m_exp = *e;
     m_sets++;
     state_save();
@@ -355,17 +380,35 @@ static int mk_query(ISP_EXP_INFO_S *q)
         double qt = k >= 1 ? (double)(long long)(k * L / f) * line_us : t;
         if (qt > 0 && qt < t - line_us) { ag *= t / qt; t = qt; if (ag > agmax) { dg *= ag / agmax; ag = agmax; } }
     }
+    double man_frame = 0;                         /* manual slow shutter: frame length in lines */
     if (m_exp.enOpType == OP_TYPE_MANUAL) {
         /* manual components replace the AE's choice; the shutter is limited by the frame
          * (fixfps: VMAX-2 lines at 25 fps, slow shutter: VMAX up to 0xFFFF) but not
          * quantised to flicker periods */
         const ISP_ME_ATTR_S *me = &m_exp.stManual;
         if (me->enExpTimeOpType == OP_TYPE_MANUAL) {
-            double lines = (double)(long long)(me->u32ExpTime * L / 500000.0);
-            double cap = slow ? AE_SNS_MAX_INT_LINES : (double)(long long)(L * 2.0 / 25.0) - 2;
-            if (lines > cap) lines = cap;
+            /* lib_hiae: the manual time is clamped to ExpTimeRange (V+0x056 bit 12, set by
+             * AeExtRegsDefault) and to the frame of AeCalcSlowFrameRate (SLOW_SHUTTER.md 1-2) */
+            double lines = ae_lines(me->u32ExpTime);
+            double minl = ae_lines(a->stExpTimeRange.u32Min), maxl = ae_lines(a->stExpTimeRange.u32Max);
+            if (lines > maxl) lines = maxl;
+            if (lines < minl) lines = minl;
+            double base = (double)(long long)(L * 2.0 / 25.0), frame = base;
+            if (slow && maxl > base - 2) {
+                double th = a->u32GainThreshold, e = m_frozen_e >= 0 ? m_frozen_e : scene_e();
+                if (th < a->stSysGainRange.u32Min) th = a->stSysGainRange.u32Min;
+                if (th > a->stSysGainRange.u32Max) th = a->stSysGainRange.u32Max;
+                if (th < 1) th = 1;
+                double fl = (double)(long long)(e / th);
+                if (fl > maxl) fl = maxl;
+                if (fl < minl) fl = minl;
+                if (fl >= base - 2) frame = fl + 2;
+            }
+            if (frame > AE_SNS_MAX_INT_LINES + 2) frame = AE_SNS_MAX_INT_LINES + 2;   /* VMAX 0xFFFF */
+            if (lines > frame - 2) lines = frame - 2;
             if (lines < 1) lines = 1;
             t = lines * line_us;
+            if (frame > base) man_frame = frame;
         }
         if (me->enAGainOpType == OP_TYPE_MANUAL) ag = (me->u32AGain < 31744 ? me->u32AGain : 31744) / 1024.0;
         if (me->enDGainOpType == OP_TYPE_MANUAL) dg = (me->u32DGain < 128000 ? me->u32DGain : 128000) / 1024.0;
@@ -373,7 +416,8 @@ static int mk_query(ISP_EXP_INFO_S *q)
         sat = 0;
     }
     double fps = 25.0;
-    if (slow && t > frame_us) fps = 1e6 / (t + line_us);
+    if (man_frame) fps = 1e6 / (man_frame * line_us);
+    else if (slow && t > frame_us) fps = 1e6 / (t + line_us);
     q->u32ExpTime = (HI_U32)t;
     q->u32LongExpTime = q->u32ExpTime;
     q->u32AGain = (HI_U32)(ag * 1024);

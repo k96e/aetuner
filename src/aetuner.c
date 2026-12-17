@@ -261,7 +261,7 @@ static int rebuild_target(app_t *a)
         a->eff_state = 0;
         return 0;
     }
-    if (ae_build_target(&a->cfg, &a->orig, a->fps_x100, a->l500, &t, err, sizeof err)) {
+    if (ae_build_target_ex(&a->cfg, &a->orig, a->fps_x100, a->l500, a->touched_mask, &t, err, sizeof err)) {
         a->target_ok = 0;
         strlcpy_s(a->target_err, err, sizeof a->target_err);
         LOGE("target rejected: %s", err);
@@ -1118,7 +1118,7 @@ static void check_manual(app_t *a, int log_always)
         if ((double)q.u32ExpTime + tol < t->me_exp || (double)q.u32ExpTime > t->me_exp + tol)
             o += (size_t)snprintf(m + o, sizeof m - o, "shutter %u us instead of %u us%s", q.u32ExpTime, t->me_exp,
                                   q.u32ExpTime < t->me_exp && t->ae_mode != AE_MODE_SLOW_SHUTTER ? " (fixfps: one frame at most - try ae_mode=slowshutter)" :
-                                  q.u32ExpTime < t->me_exp ? " (limited by the frame / ExpTimeRange?)" : "");
+                                  q.u32ExpTime < t->me_exp ? " (limited by the frame: frame = max(E / gain_threshold, exp_min), see SLOW_SHUTTER.md)" : "");
     }
     if (t->me_ag_op == OP_TYPE_MANUAL && t->me_ag) {
         double d = (double)q.u32AGain - t->me_ag;
@@ -1248,7 +1248,7 @@ static void api_config_post(app_t *a, const http_req_t *rq, http_resp_t *rs)
     if (cfg_validate(&nc, err, sizeof err)) { sb_free(&restart); json_err(rs, 400, err); return; }
     if (nc.enable) {
         ae_target_t t;
-        if (ae_build_target(&nc, &a->orig, a->fps_x100 ? a->fps_x100 : 2500, a->l500, &t, err, sizeof err)) {
+        if (ae_build_target_ex(&nc, &a->orig, a->fps_x100 ? a->fps_x100 : 2500, a->l500, a->touched_mask, &t, err, sizeof err)) {
             sb_free(&restart); json_err(rs, 400, err); return;
         }
     }
@@ -1845,6 +1845,10 @@ int main(int argc, char **argv)
         int nc = ae_resolve_baseline(&live, ref, &a->hist, &a->orig, desc, sizeof desc);
         if (nc) LOGW("live values still contain aetuner's earlier writes - baseline corrected from %s: %s",
                      ref == &a->state_bl ? "state" : "snapshot file", desc);
+        /* those fields hold our own values (kill -9): restore them, and a field the config
+         * leaves to keep goes back to robcat's value (ae_build_target_ex) */
+        for (unsigned b = 1; b & TF_ALL; b <<= 1)
+            if (ae_field_get(&live.exp, b) != ae_field_get(&a->orig.exp, b)) a->touched_mask |= b;
     }
     if (sl != 0 && a->file_snap.valid) {
         /* no history of our own writes: only report where robcat's live values differ from the file */

@@ -1,14 +1,15 @@
 # SLOW_SHUTTER.md：慢快门的帧长由什么决定，为什么手动长曝光达不到设定值
 
-适用设备：优络 F3-T-S / UD-6231FWA-E（Hi3516AV200 + IMX385，SDK Hi3519V101 V1.0.4.0，robcat v3.6.8NF），aetuner 1.6.0。
+适用设备：优络 F3-T-S / UD-6231FWA-E（Hi3516AV200 + IMX385，SDK Hi3519V101 V1.0.4.0，robcat v3.6.8NF），aetuner 1.6.0（问题）/ 1.6.1（修复，§8）。
 
 结论：
 
 - 慢快门（`ae_mode=slowshutter`）下，`slow_gain_threshold`（`u32GainThreshold`）是计算帧长的**除数**：帧长上限（行）= E / 阈值，E 是 AE 内部的总曝光量。快门不能超过一帧，所以改阈值就会改变实际快门（§1）。
 - 这条限制对**手动曝光同样有效**。而且 `exp_op=manual` 时，E 冻结在从 auto 切到 manual 那一刻的值，不随 `me_exp_us`、`me_again` 或画面亮度变化（§2）。
 - 因此同一组手动参数能达到多长的快门，取决于切换时画面有多亮。2026-12-17 现场设 1.94 s，实际只有 132 ms（§3）。
-- 不改程序时，可以把阈值降到 1024，并在画面很暗时切到 manual（§4）。
-- 建议的修复是由 aetuner 写 `bManualExpValue` / `u32ExpValue`，直接指定 E（§5）。**尚未实现，也没有在设备上试过。**
+- 帧长的下限是 `ExpTimeRange.Min`（`exp_min_us`），手动快门本身也被限制在 `ExpTimeRange` 之内（§8.1）。把 `exp_min_us` 设成手动快门时间，帧长就与 E 无关。2026-12-17 现场用这个办法在 E / 阈值只有 103 行时拿到了 1.9 s（§8.2）。
+- **1.6.1 已修复**：慢快门手动快门时，aetuner 自动把 `exp_min_us` 设成手动快门时间、把阈值设成系统增益上限，离开手动后写回 robcat 的值（§8.3）。
+- §4 的做法和 §5 的 `bManualExpValue` 方案不再需要，保留作背景。
 
 证据：`re/evidence/dis_libhiae_AeCalcSlowFrameRate.txt`（反汇编）、`re/evidence/slow_gain_device_2026-12-17.txt`（现场日志和 `/proc`）。现场只做了读取，日志里的配置改动都是用户自己操作的。
 
@@ -80,7 +81,7 @@ return min(frame, 帧长上限);
 - 读 `/proc` 时 AE 的亮度误差是 −49（偏亮），自动曝光本应减小 E，但增量 `Incrmnt` 为 256（1 倍）。之后 15 秒的采样里快门一直是 132149 µs。
 - 17:43 那次手动时段里，阈值 1024 对应 637655 µs（21540 行），即 E ≈ 2206 万。17:45 回到 auto 再切回 manual 之后，E 变成 3973 万。同样的阈值，两次能达到的快门不同。
 
-## 4. 不改程序时的做法
+## 4. 不改程序时的做法（1.6.0；1.6.1 起不需要，见 §8）
 
 1. 设 `slow_gain_threshold=1024`（允许的最小值）。
 2. 从 `/proc/umap/isp` 读 `Exp`，算快门上限：`Exp / 1024 × 29.60 µs`。2026-12-17 的 E 对应 38795 行，约 1.15 s（按公式推算，没有实测）。
@@ -97,7 +98,7 @@ return min(frame, 帧长上限);
 
 缺点：aetuner 或相机重启后，E 会按当时的画面重新确定，结果可能不同。
 
-## 5. 建议的修复：直接指定 E
+## 5. 另一种修复：直接指定 E（未采用，见 §8.4）
 
 SDK 的 `stAuto.bManualExpValue`（偏移 140，V+0x000 bit0）和 `u32ExpValue`（偏移 144，V+0x1c8）可以指定 E。反汇编里 `AeCalcSlowFrameRate` 和 `AeExposureProcess` 都检查这个开关，打开时 E = `u32ExpValue << 4`，不用冻结的副本。现场读到的值是 0 / 65535，即没有启用。
 
@@ -151,7 +152,7 @@ mpi 后端走 `SetExposureAttr`，两个字段已在结构体里，`ae_validate_
 5. `POST /api/restore` 和正常退出后，两个字段都回到基线。
 6. 连续运行 10 分钟，`overwrite_count` 没有因这两个字段增加。
 
-## 6. 顺带要改的文档和预设
+## 6. 顺带要改的文档和预设（1.6.0 时的建议；1.6.1 的处理见 §8.3）
 
 | 位置 | 问题 |
 |---|---|
@@ -170,4 +171,73 @@ mpi 后端走 `SetExposureAttr`，两个字段已在结构体里，`ae_validate_
 | 手动模式冻结 E | 反汇编 + 现场现象一致 |
 | §4 的快门上限 | 由公式推算，未实测 |
 | §5 指定 E 的效果 | 只有反汇编依据，**未在设备上验证** |
+| 帧长下限 = `exp_min`，手动快门限制在 `ExpTimeRange` 内（§8.1） | 反汇编 + 现场 1 组（§8.2），行数一致 |
+| 1.6.1 的自动设定和写回（§8.3） | qemu 测试（mock 按 §1、§2、§8.1 模拟），**设备上未验证** |
 | WDR 模式 | 没有分析，本机为线性模式 |
+
+## 8. ExpTimeRange.Min：帧长的下限（1.6.1 的修复）
+
+### 8.1 反汇编
+
+§1 的伪代码里 `L = clamp(E / thr, exp_min_lines, exp_max_lines)` 的下限就是 `ExpTimeRange.Min`，§1 当时没有注意到它也能控制帧长：
+
+| 位置（`lib_hiae.so`） | 内容 |
+|---|---|
+| `AeExtRegsRead` 0x4b48–0x4bcc | 读 V+0x14（`stExpTimeRange.u32Min`），按 `(µs × L500 + 250000) / 500000` 换算成行，存到上下文 +0x46c。V+0x10（`u32Max`）同样换算后存到 +0x468 |
+| `AeCalcSlowFrameRate` 0x15020–0x15028 | `AeBoundariesCheck(E / thr, [+0x46c], [+0x468])`，即帧长的下限和上限 |
+| `AeExtRegsRead` 0x5814–0x58b0 | 手动快门 V+0x5c 用同一个公式换算成行（+0x42c），所以 µs 相同时行数也相同 |
+| `AeExposureProcess` 0x16bf0 → 0x17ba4 | 手动快门的行数再用 `AeBoundariesCheck` 限制在 [+0x46c, +0x468] 之内。是否限制由 V+0x056 的 bit12 决定，`AeExtRegsDefault` 0x35c4 把它置 1，`SetExposureAttr` 不写这一位 |
+| `AeExposureRun` 0xc40c / 0xc10c | manual 时每帧先用冻结的 E 覆盖 +0x3c0，再调 `AeCalcSlowFrameRate`；+0x430（冻结的副本）只有 `AeExtRegsRead` 0x61dc 一处写入 |
+
+所以慢快门手动曝光的实际快门是：
+
+```
+min(clamp(me_exp, exp_min, exp_max), clamp(冻结的 E / 阈值, exp_min, exp_max))
+```
+
+`exp_min = me_exp` 时第二项不小于 `me_exp`，快门就等于 `me_exp`，与 E、阈值和切换时机都无关。阈值再设大，E / 阈值很小，帧长就正好是 `me_exp` 加 2 行，帧率不会被无谓地拉低（1.6.0 的 17:44:40：17.8 ms 的快门只有 1.56 fps）。
+
+另外：SDK 自己的 `AeProProcess`（0xbeb0）用的也是“钉住 `ExpTimeRange` 的 min 和 max + `bManualExpValue`”这一套。
+
+### 8.2 现场验证（2026-12-17，aetuner 1.6.0，只改配置）
+
+```
+ae_mode=slowshutter antiflicker_en=0 slow_exp_max_us=1940000 exp_max_us=1940000
+slow_gain_threshold=1015808 exp_min_us=1900000
+exp_op=manual me_exp_us=1900000 me_again=1024 me_dgain=1024 me_ispdgain=1024 persist=0
+```
+
+`exp_max_us=1940000` 只是为了通过配置检查（1.6.0 要求 `exp_min_us` < `exp_max_us`，慢快门下也查）。结果：
+
+| 来源 | 读数 |
+|---|---|
+| `/api/status` | `exp_time_us` 1900000，`lines` 64182，`fps` 0.52，`again` / `dgain` 1024，`manual_ok` 1 |
+| `/proc/umap/isp` | `Line` 64182，`MaxLine` 64182，`Exp` 104598196，`GainTh` 1015808 |
+
+E / 阈值 = 104598196 / 1015808 = 103 行，只靠它帧长会停在 25 fps。64182 行只能来自 `exp_min`。
+
+注意：1.6.0 里用 `exp_min_us=keep` 撤销会失败。`keep` 表示不再写，设备上的 1.9 s 留着，回到固定帧率后 Max < Min，aetuner 拒绝写入（"invariant check failed"）。要写回具体值（robcat 的值见 `GET /api/orig`，本机为 30）。
+
+### 8.3 1.6.1 的实现
+
+| 位置 | 改动 |
+|---|---|
+| `src/ae_logic.c` `ae_build_target_ex` | 慢快门（目标 `ae_mode` 为 slowshutter，或 keep 且 robcat 为慢快门）、`exp_op=manual`、手动快门是数字时：`exp_min` = min(`me_exp`, `exp_max`)，`gain_threshold` = 系统增益上限（`sysgain_max` 的目标值）。配置里的 `exp_min_us`、`slow_gain_threshold` 此时不用，`note` 里说明 |
+| 同上 | 新参数 `touched`（aetuner 本次启动或上次恢复以来写过的字段）。`exp_min` / `gain_threshold` 写过、而配置现在是 keep 时，写回 robcat 的值。所以离开手动、回到固定帧率、`ae_mode=keep` 都不会留下 1.9 s 的下限或过大的阈值 |
+| `src/aetuner.c` | 用 `touched_mask` 调 `ae_build_target_ex`（重建目标和 `POST /api/config` 的预检）。启动时被纠正的字段（kill -9 后设备上还是 aetuner 的值）计入 `touched_mask`，退出和恢复时写回。`check_manual` 的提示改为“frame = max(E / gain_threshold, exp_min)” |
+| `src/be_mock.c` | 按 §1、§2、§8.1 模拟：auto → manual 时冻结 E（取场景需要的曝光量），帧长 = clamp(E / 阈值, min, max) + 2，手动快门限制在 `ExpTimeRange` 和帧内（行数按 AE 的四舍五入）。模拟的 robcat SetDayParam 改为 Get → 改 → Set，MPI 校验不过（Max 10000 < Min）就整个不生效，和真机一致 |
+| `tests/unittest.c`、`tests/qemu_integration.py` | 覆盖：1.5 s 手动、不离开手动改成 0.5 s、20 ms 时保持 25 fps、回到 auto 后 `exp_min` 回到 30 且阈值回到 32768、再切回手动。旧的 `ae_logic.c` / `aetuner.c` 配新 mock，1.5 s 的用例会失败 |
+| `src/webui.html` | `exp_min_us`、`slow_gain_threshold` 在慢快门手动时显示由 aetuner 设定的说明，实际值与设定值不同时不再标红 |
+
+`/api/effective` 读的是设备上的值，所以慢快门手动时 `exp_min_us` 等于手动快门时间，`slow_gain_threshold` 等于系统增益上限。星空预设不需要再加 `slow_gain_threshold` 或 `exp_min_us`。
+
+### 8.4 为什么不用 §5 的 `bManualExpValue`
+
+两者都只有反汇编依据，但 `exp_min` 已经在设备上验证过（§8.2）。它用的是已有的配置字段，不加新字段、不写新寄存器、状态文件格式不变，恢复路径也是现成的。`bManualExpValue` 如果在 aetuner 被 kill -9 后留在 1，自动曝光会被固定的 E 锁住；`exp_min` 留下的值则会在下次启动时按状态文件纠正并写回。
+
+§5 能顺带让 manual 下仍为 auto 的增益分量不再按冻结的 E 分配。1.6.1 没有处理这一点：`me_dgain`、`me_ispdgain` 为 `auto` 时，它们仍按切换时的 E 分配（§2）。星空预设把它们设成 1024，不受影响。
+
+### 8.5 待现场确认
+
+- 1.6.1 在设备上的完整流程：直接设星空预设（不手动改 `exp_min_us`）、明亮画面下切到手动、不离开手动改时长、切回 auto 后 `exp_min_us` 回到 30。
+- robcat 的 SetDayParam（`ExpTimeRange.Max=10000`）在 `exp_min` 很大时会被 MPI 拒绝。这只是让 robcat 那次 Set 不生效，和 aetuner 本来就会把它改回来的效果相同，但还没有在设备上观察到这条路径。
