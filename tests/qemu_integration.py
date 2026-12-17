@@ -341,6 +341,25 @@ check(st is not None and st["fps"] < 1.0, "slow shutter frame extended (%.2f fps
 time.sleep(2.5)    # robcat revert (SetDayParam) in between: manual fields untouched by robcat, route re-applied
 st = http("GET", "/api/status")[1]
 check(st["op_type"] == "manual" and st["manual"]["exp_us"] == 1500000, "manual still active after a robcat revert")
+# 1.6.1 (SLOW_SHUTTER.md): the mock froze E at the switch; E / slow_gain_threshold 32768 alone is far
+# below one frame, so the 1.5 s above needed the exp_min override.  Change the time without leaving manual:
+e = http("GET", "/api/effective")[1]["effective"]
+check(e["exp_min_us"] == 1500000 and e["slow_gain_threshold"] == st["target"]["sysgain_max"],
+      "slow manual override live: exp_min_us %s, threshold %s" % (e["exp_min_us"], e["slow_gain_threshold"]))
+s_, r_ = http("POST", "/api/config", "me_exp_us=500000&persist=0")[:2]
+st = wait_for(lambda: (lambda d: d if d.get("manual_ok") == 1 and abs(d["exp_time_us"] - 500000) < 100 else None)(http("GET", "/api/status")[1]), 10)
+check(st is not None and 1.9 < st["fps"] < 2.1, "me_exp_us 1.5 s -> 0.5 s while manual: shutter follows (%s us, %.2f fps)"
+      % (st and st["exp_time_us"], st["fps"] if st else 0))
+s_, r_ = http("POST", "/api/config", "me_exp_us=20000&persist=0")[:2]
+st = wait_for(lambda: (lambda d: d if d.get("manual_ok") == 1 and abs(d["exp_time_us"] - 20000) < 100 else None)(http("GET", "/api/status")[1]), 10)
+check(st is not None and st["fps"] == 25.0, "20 ms manual in slow shutter: 25 fps, the frame is not stretched (%.2f fps)" % (st["fps"] if st else 0))
+s_, r_ = http("POST", "/api/config", "exp_op=auto&me_exp_us=keep&me_again=keep&persist=0")[:2]
+e = http("GET", "/api/effective")[1]["effective"]
+check(s_ == 200 and r_["applied"] and e["exp_op"] == "auto" and e["exp_min_us"] == 30 and e["slow_gain_threshold"] == 32768,
+      "exp_op=auto: exp_min back to robcat's 30 us, threshold back to slow_gain_threshold (%s, %s)" % (e["exp_min_us"], e["slow_gain_threshold"]))
+s_, r_ = http("POST", "/api/config", "exp_op=manual&me_exp_us=1500000&me_again=31744&persist=0")[:2]
+st = wait_for(lambda: (lambda d: d if d.get("manual_ok") == 1 and abs(d["exp_time_us"] - 1500000) < 100 else None)(http("GET", "/api/status")[1]), 10)
+check(st is not None, "back to manual 1.5 s: reached again")
 s_, r_ = http("POST", "/api/config", "ae_mode=fixfps&me_exp_us=100000&persist=0")[:2]
 check(s_ == 200 and "fixfps: the sensor cannot expose longer than one frame" in r_["target"]["note"], "fixfps + 100 ms manual: note")
 st = wait_for(lambda: (lambda d: d if d.get("manual_ok") == 0 else None)(http("GET", "/api/status")[1]), 10)
@@ -395,11 +414,13 @@ check(rc == 1 and "RESULT: PARTIAL" in out and "yuv_sharpen not applied" in out 
 
 print("== 7. 1.3.0: sensor HCG (IMX385 0x3009 bit 4, emulated I2C register in the mock)")
 import struct
-# the mock's shared state file ends with: 0x3009 (u32), GPIO7 DATA (u32), VPSS group 0 VPSS_GRP_ATTR_S (96 bytes)
+# the mock's shared state file ends with: 0x3009 (u32), GPIO7 DATA (u32), VPSS group 0 VPSS_GRP_ATTR_S (96 bytes),
+# 1.6.1: the AE's E frozen at auto -> manual (double)
 MOCK_TAIL = 4 + 4 + 96
+MOCK_TAIL_AFTER = 8
 def mock_tail(path):
     with open(path, "rb") as f:
-        return f.read()[-MOCK_TAIL:]
+        return f.read()[-(MOCK_TAIL + MOCK_TAIL_AFTER):-MOCK_TAIL_AFTER]
 def sns_reg(path):
     return struct.unpack("<I", mock_tail(path)[0:4])[0]
 def gpio7(path):
@@ -519,8 +540,10 @@ check(s == 200 and r["applied"], "POST slow shutter + manual exposure + NR/sharp
 e2 = http("GET", "/api/effective")[1]
 e = e2["effective"]
 check(e["ae_mode"] == "slowshutter" and e["exp_max_us"] is None and e["slow_exp_max_us"] == r["target"]["exp_max_us"]
-      and e["slow_gain_threshold"] == 32768 and e["antiflicker_en"] == 0,
+      and e["antiflicker_en"] == 0,
       "slowshutter: limit reported under slow_exp_max_us (%s), exp_max_us null" % e["slow_exp_max_us"])
+check(e["slow_gain_threshold"] == r["target"]["gain_threshold"] == r["target"]["sysgain_max"] and e["exp_min_us"] == 100000,
+      "slow shutter manual 100 ms: live threshold = SysGain max %s, exp_min_us = me_exp_us (%s)" % (e["slow_gain_threshold"], e["exp_min_us"]))
 check(e["exp_op"] == "manual" and e["me_exp_us"] == 100000 and e["me_again"] == "auto", "manual exposure read back (100000 us, again auto)")
 check(e["nr_thresh"] == 8 and e["sharpen_texture"] == 0 and e["sharpen_edge"] == 0, "ISP modules read back (nr_thresh 8, sharpen 0/0)")
 check(e["hcg"] == 1 and e2["source"]["hcg"] == "ok", "hcg=1: fresh 0x3009 read, HCG on")

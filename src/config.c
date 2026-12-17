@@ -32,14 +32,14 @@ static const kenum_t E_ROUTE[]  = { { "auto", RM_AUTO }, { "sdk", RM_SDK }, { "c
 
 static const kdesc_t K[] = {
     I(enable,              0, 1,          0, 0, NULL,     "0 = stop enforcing and restore robcat snapshot"),
-    I(exp_min_us,          1, AE_EXP_US_MAX, 1, 0, NULL,  "stAuto.stExpTimeRange.u32Min (us)"),
+    I(exp_min_us,          1, AE_EXP_US_MAX, 1, 0, NULL,  "stAuto.stExpTimeRange.u32Min (us); slowshutter + manual shutter: set to me_exp_us by aetuner"),
     I(exp_max_us,          1, AE_EXP_US_MAX, 1, 0, NULL,  "stAuto.stExpTimeRange.u32Max (us)"),
     I(again_max,           1024, 0x3FFFFF, 1, 0, NULL,    "stAuto.stAGainRange.u32Max (1024 = 1x)"),
     I(dgain_max,           1024, 0x3FFFFF, 1, 0, NULL,    "stAuto.stDGainRange.u32Max"),
     I(ispdgain_max,        1024, 0x40000, 1, 0, NULL,     "stAuto.stISPDGainRange.u32Max"),
     I(sysgain_max,         1024, 0x7FFFFFFF, 1, 1, NULL,  "stAuto.stSysGainRange.u32Max (auto = product)"),
     I(ae_mode,             0, 1,          1, 0, E_AEMODE, "fixfps | slowshutter"),
-    I(slow_gain_threshold, 1024, 0x7FFFFFFF, 0, 0, NULL,  "u32GainThreshold used in slowshutter mode"),
+    I(slow_gain_threshold, 1024, 0x7FFFFFFF, 0, 0, NULL,  "u32GainThreshold used in slowshutter mode (frame ~ E / threshold); manual shutter: SysGain max"),
     I(slow_exp_max_us,     1, AE_EXP_US_MAX, 0, 0, NULL,  "exp_max_us used in slowshutter mode (sensor limit 65533 lines, ~1.94 s)"),
     I(antiflicker_en,      0, 1,          1, 0, NULL,     "stAntiflicker.bEnable"),
     I(antiflicker_freq,    1, 255,        1, 0, NULL,     "stAntiflicker.u8Frequency (Hz)"),

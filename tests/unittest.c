@@ -422,6 +422,43 @@ static void test_v12_exposure(void)
     T(ae_validate_exp(&x, e, sizeof e) == 0, "manual struct passes the MPI checks: %s", e);
     T(ae_exp_diff(&x, &t, NULL, 0) == 0 && ae_exp_diff(&s.exp, &t, e, sizeof e) > 0 && strstr(e, "me_exp_us 16384->1500000"), "manual diff: %s", e);
     T(!strstr(t.note, "fixfps"), "no fixfps note in slow shutter");
+    /* 1.6.1 slow shutter + manual shutter: frame = max(E / threshold, ExpTimeRange.Min) */
+    T((t.mask & TF_EXP_MIN) && t.exp_min == 1500000 && (t.mask & TF_GAIN_TH) && t.gain_th == t.sg_max &&
+      strstr(t.note, "slow shutter manual exposure: exp_min 1500000 us"), "slow manual: exp_min = me_exp, threshold = SysGain max (%u, %u, %s)",
+      t.exp_min, t.gain_th, t.note);
+    T(x.stAuto.stExpTimeRange.u32Min == 1500000 && x.stAuto.u32GainThreshold == t.sg_max, "slow manual override applied");
+    cfg_set(&c, "exp_min_us", "1000", e, sizeof e);
+    T(ae_build_target(&c, &s, 2500, 16890, &t, e, sizeof e) == 0 && t.exp_min == 1500000 && strstr(t.note, "exp_min_us 1000 not used"),
+      "slow manual: a configured exp_min_us is replaced (%s)", t.note);
+    cfg_set(&c, "exp_min_us", "keep", e, sizeof e);
+    cfg_set(&c, "slow_exp_max_us", "1000000", e, sizeof e);
+    T(ae_build_target(&c, &s, 2500, 16890, &t, e, sizeof e) == 0 && t.exp_min == t.exp_max && t.exp_max == 1000000,
+      "slow manual above slow_exp_max_us: exp_min = exp_max (%u..%u)", t.exp_min, t.exp_max);
+    x = s.exp;
+    ae_apply_exp(&x, &t);
+    T(ae_validate_exp(&x, e, sizeof e) == 0, "ExpTimeRange Min == Max passes the MPI checks: %s", e);
+    cfg_set(&c, "slow_exp_max_us", "2000000", e, sizeof e);
+    cfg_set(&c, "me_exp_us", "auto", e, sizeof e);
+    T(ae_build_target(&c, &s, 2500, 16890, &t, e, sizeof e) == 0 && !(t.mask & TF_EXP_MIN) && t.gain_th == 32768,
+      "manual with the AE's shutter: no override");
+    /* leaving manual: what the override wrote goes back to robcat's values (touched) */
+    cfg_set(&c, "exp_op", "auto", e, sizeof e);
+    cfg_set(&c, "me_exp_us", "keep", e, sizeof e);
+    cfg_set(&c, "me_again", "keep", e, sizeof e);
+    cfg_set(&c, "me_dgain", "keep", e, sizeof e);
+    T(ae_build_target(&c, &s, 2500, 16890, &t, e, sizeof e) == 0 && !(t.mask & TF_EXP_MIN), "auto, nothing touched: exp_min stays keep");
+    T(ae_build_target_ex(&c, &s, 2500, 16890, TF_EXP_MIN | TF_GAIN_TH, &t, e, sizeof e) == 0 && (t.mask & TF_EXP_MIN) &&
+      t.exp_min == s.exp.stAuto.stExpTimeRange.u32Min && t.gain_th == 32768, "auto after the override: exp_min back to robcat's %u",
+      t.exp_min);
+    cfg_set(&c, "ae_mode", "keep", e, sizeof e);
+    T(ae_build_target_ex(&c, &s, 2500, 16890, TF_EXP_MIN | TF_GAIN_TH, &t, e, sizeof e) == 0 && (t.mask & TF_GAIN_TH) &&
+      t.gain_th == s.exp.stAuto.u32GainThreshold && t.exp_min == s.exp.stAuto.stExpTimeRange.u32Min,
+      "ae_mode=keep after the override: threshold back to robcat's %u", t.gain_th);
+    cfg_set(&c, "ae_mode", "slowshutter", e, sizeof e);
+    cfg_set(&c, "exp_op", "manual", e, sizeof e);
+    cfg_set(&c, "me_exp_us", "1500000", e, sizeof e);
+    cfg_set(&c, "me_again", "31744", e, sizeof e);
+    cfg_set(&c, "me_dgain", "auto", e, sizeof e);
     /* fixfps: one frame */
     cfg_set(&c, "ae_mode", "fixfps", e, sizeof e);
     cfg_set(&c, "me_exp_us", "100000", e, sizeof e);

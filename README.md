@@ -14,7 +14,23 @@ aetuner 是一个常驻进程。它通过设备上的海思 MPI 库，从 robcat
 
 1.6.0 新增机内 3D 降噪（VPSS 3DNR）的手动开关：经 `/dev/vpss` 改 VPSS 组 0 的 `bNrEn`，写后回读确认，网页多了“3D 降噪”一栏（见第 0e 节和 [VPSS_3DNR.md](VPSS_3DNR.md)）。
 
+1.6.1 修复慢快门下手动长曝光达不到设定值的问题（1.6.0 现场设 1.94 s 只有 132 ms）：aetuner 自动把 `exp_min_us` 设成手动快门时间，帧长就不再取决于切换到手动那一刻的画面亮度（见第 0g 节和 [SLOW_SHUTTER.md](SLOW_SHUTTER.md)）。
+
 **交付内容**：`bin/` 下 4 个 ARM uClibc 二进制（含单帧抓取工具 `aegrab`）、现场测试包 `onsite/`、离线 ABI 校验 `ABI_CHECK.md`、robcat 分析 `ROBCAT_ANALYSIS.md`、源码、测试和工具链脚本。
+
+## 0g. 1.6.1 相对 1.6.0 的改动（慢快门手动曝光）
+
+慢快门下，AE 把帧长定为 clamp(E ÷ `u32GainThreshold`, `ExpTimeRange.Min`, `ExpTimeRange.Max`) + 2 行，手动快门不能超过一帧。手动模式下 E 冻结在从 auto 切到 manual 那一刻的值，所以 1.6.0 里同一组手动参数能到多长，取决于切换时画面多亮、阈值多大（SLOW_SHUTTER.md §1–§3）。`ExpTimeRange.Min` 是帧长的下限，2026-12-17 现场只改配置就拿到了 1.9 s（§8.2）。
+
+| 项目 | 1.6.1 |
+|---|---|
+| 自动设定 | 慢快门 + `exp_op=manual` + `me_exp_us` 为数字时，目标里 `exp_min` = min(`me_exp_us`, 慢快门上限)，`gain_threshold` = 系统增益上限。帧长 = 手动快门 + 2 行：长快门能达到，短快门（一帧以内）保持 25 fps。配置里的 `exp_min_us`、`slow_gain_threshold` 此时不用，`target.note` 里说明 |
+| 写回 | 离开手动（`exp_op=auto`、`me_exp_us=auto`、改回固定帧率等）后，如果配置是 `keep`，这两项写回 robcat 的值（本机 `exp_min` 为 30 µs）。kill -9 后重启，设备上残留的值按状态文件纠正并写回 |
+| 配置 | 没有新键，1.6.0 的配置直接可用。星空预设不需要加 `slow_gain_threshold` 或 `exp_min_us` |
+| API | `/api/effective` 读设备上的值：慢快门手动时 `exp_min_us` 等于手动快门时间，`slow_gain_threshold` 等于系统增益上限。`manual_msg` 在慢快门下达不到时提示 `frame = max(E / gain_threshold, exp_min)` |
+| 网页 | 这两项在慢快门手动时显示由 aetuner 设定的说明，不再把与设定值不同的实际值标红 |
+| mock | 按 lib_hiae 模拟冻结的 E 和帧长（SLOW_SHUTTER.md §8.3）。旧代码配新 mock，1.5 s 手动用例会失败 |
+| 不变的地方 | 手动模式下仍为 `auto` 的增益分量，照旧按冻结的 E 分配（SLOW_SHUTTER.md §2、§8.4）；星空预设把它们设成 1024 |
 
 ## 0f. 单帧抓取工具 aegrab（独立程序，1.2.0）
 
@@ -30,7 +46,7 @@ aetuner 是一个常驻进程。它通过设备上的海思 MPI 库，从 robcat
 
 只取请求之后的新帧（按 pts 丢掉队列里的旧帧），raw 默认再丢 1 帧。yuv 不改任何配置。raw 期间临时打开 VI dump，借用公共池 0 的一块缓冲，结束、出错或收到信号时都会恢复；原值先写进 `/mnt/ram/aegrab.state`，kill -9 后下次运行或 `--restore` 时恢复。帧结构体在设备上是 184 字节，比 SDK 头文件少 8 字节，所以不直接用头文件，而是带保护区读取，读到的字段不合理就停止（GRAB.md 第 5 节）。
 
-aegrab 没有改 aetuner、aeprobe、aetuner-mock 的源码（只把 `util.c` 的日志前缀改成编译期宏，展开结果不变），`bin/` 下这三个文件与 1.6.0 逐字节相同。1.1.0 的 HTTP 服务是 aegrab 自己的（`src/grab_srv.c`），没有动 aetuner 的 `http.c`，这三个文件仍与 1.6.0 逐字节相同。1.2.0 的 DNG 写入在新文件 `src/grab_dng.c` 里，只编进 aegrab，这三个文件仍与 1.6.0 逐字节相同。
+aegrab 没有改 aetuner、aeprobe、aetuner-mock 的源码（只把 `util.c` 的日志前缀改成编译期宏，展开结果不变），`bin/` 下这三个文件与 1.6.0 逐字节相同（1.6.1 起这三个文件随 aetuner 更新，`bin/aegrab` 不变）。1.1.0 的 HTTP 服务是 aegrab 自己的（`src/grab_srv.c`），没有动 aetuner 的 `http.c`，这三个文件仍与 1.6.0 逐字节相同。1.2.0 的 DNG 写入在新文件 `src/grab_dng.c` 里，只编进 aegrab，这三个文件仍与 1.6.0 逐字节相同。
 
 ## 0e. 1.6.0 相对 1.5.0 的改动（VPSS 3DNR 开关）
 
@@ -130,6 +146,8 @@ sharpen_texture=0
 sharpen_edge=0
 nr3d=off                 # 1.6.0：关掉 VPSS 3D 降噪（空域滤波会抹掉单像素的暗星）
 ```
+
+1.6.1 起不需要再设 `slow_gain_threshold` 或 `exp_min_us`：慢快门手动快门时 aetuner 会自动设定（第 0g 节）。
 
 ## 0. 1.1.0 相对 1.0.0 的改动（对应 `TEST_REPORT_1.0.0.md`）
 
@@ -247,7 +265,7 @@ curl -X POST http://192.168.1.138:8899/api/restore
 |---|---|---|
 | `mpi`（默认） | 只调用 7 个允许的函数（`src/be_mpi.c`）。离线证明了它们在别的进程里可用，调用闭包里没有任何 Init/Exit（ABI_CHECK §3、§4） | 主方案 |
 | `vreg` | 用和 libisp 相同的 `ioctl(VREG_DRV_GETADDR)` 查 VirtReg 物理地址，并与 `/proc/media-mem` 中的 `VirtReg0/1` **交叉核对，必须一致**；然后 mmap `/dev/mem`（`O_SYNC`、`MAP_SHARED`）。**只写值有变化的受控字段**，编码方式和写入顺序与 MPI 相同（路线：清更新标志 → 写入 → 置标志）。不碰 ISP 硬件寄存器（权重表） | MPI 不可用时的备选。aeprobe 的只读模式也用它交叉校验 MPI |
-| `mock` | 内存模拟，初始值取自设备快照。`tick()` 模拟 robcat：每 `mock_revert_s` 秒执行一次 SetDayParam；每 3 秒改一次 comp 和 EVBias，模拟 ISO 线程；`mock_race=N` 时模拟 N 次 stale-struct Set。Query 按设备的取整规则（L500=16890，先取整行再取整半周期，fixfps 最多 VMAX−2 行）模拟 AE 结果，能复现 1.0.0 现场的 19982µs。环境变量 `AETUNER_MOCK_STATE=<文件>` 可让多个进程共享同一个模拟 ISP（仅测试用）。1.2.0：Query 按手动值给出结果（固定帧率限一帧，慢快门可到 65533 行并降帧）；模拟 4 个 ISP 模块，SetDayParam 会把锐化和动态坏点改回；`AETUNER_MOCK_ISP_ABI=<模块>` 模拟结构体比头文件大，`AETUNER_MOCK_ISP_NOSYS=<模块>` 模拟缺符号。1.3.0：模拟传感器寄存器 0x3009（存进共享状态文件），`AETUNER_MOCK_SNS_REG` 初始值、`AETUNER_MOCK_SNS_FAIL=read|write|all` I2C 出错、`AETUNER_MOCK_SNS_STUCK=1` 写入无效、`AETUNER_MOCK_SNS_REINIT_S=n` 每 n 秒模拟传感器重新初始化。1.5.0：模拟 GPIO7（IR-CUT，存进共享状态文件），`AETUNER_MOCK_IRCUT_DIR`、`AETUNER_MOCK_IRCUT_FAIL=1` 见第 0d 节。1.6.0：模拟 `/dev/vpss` 的组 0 属性（存进共享状态文件），故障注入见第 0e 节 | qemu 测试和现场演练 |
+| `mock` | 内存模拟，初始值取自设备快照。`tick()` 模拟 robcat：每 `mock_revert_s` 秒执行一次 SetDayParam；每 3 秒改一次 comp 和 EVBias，模拟 ISO 线程；`mock_race=N` 时模拟 N 次 stale-struct Set。Query 按设备的取整规则（L500=16890，先取整行再取整半周期，fixfps 最多 VMAX−2 行）模拟 AE 结果，能复现 1.0.0 现场的 19982µs。环境变量 `AETUNER_MOCK_STATE=<文件>` 可让多个进程共享同一个模拟 ISP（仅测试用）。1.2.0：Query 按手动值给出结果（固定帧率限一帧，慢快门可到 65533 行并降帧）；模拟 4 个 ISP 模块，SetDayParam 会把锐化和动态坏点改回；`AETUNER_MOCK_ISP_ABI=<模块>` 模拟结构体比头文件大，`AETUNER_MOCK_ISP_NOSYS=<模块>` 模拟缺符号。1.3.0：模拟传感器寄存器 0x3009（存进共享状态文件），`AETUNER_MOCK_SNS_REG` 初始值、`AETUNER_MOCK_SNS_FAIL=read|write|all` I2C 出错、`AETUNER_MOCK_SNS_STUCK=1` 写入无效、`AETUNER_MOCK_SNS_REINIT_S=n` 每 n 秒模拟传感器重新初始化。1.5.0：模拟 GPIO7（IR-CUT，存进共享状态文件），`AETUNER_MOCK_IRCUT_DIR`、`AETUNER_MOCK_IRCUT_FAIL=1` 见第 0d 节。1.6.0：模拟 `/dev/vpss` 的组 0 属性（存进共享状态文件），故障注入见第 0e 节。1.6.1：慢快门手动时按 lib_hiae 模拟帧长（auto → manual 时冻结 E，帧长 = clamp(E ÷ 阈值, min, max) + 2），模拟的 SetDayParam 被 MPI 校验拒绝时整个不生效（SLOW_SHUTTER.md §8.3） | qemu 测试和现场演练 |
 
 ## 6. 已知事实与限制（务必阅读）
 
@@ -291,6 +309,17 @@ sh tests/onsite_flow.sh . devroot 3  # 02/03 现场脚本的离线全流程（�
 编译和测试用到的设备文件（uClibc 运行库、7 个海思库、`app_start.sh`）已放在 `devroot/`，清单和 md5 见 `devroot/README.md`。用一份新的设备导出时，先用 `toolchain/prep_rootfs.sh` 解包。zip 包会把 `libc.so.0` 等符号链接变成空文件，这个脚本会把它们还原。
 
 工具链：Ubuntu 的 `gcc-arm-linux-gnueabi`（gcc 13），`-mcpu=cortex-a7 -mfloat-abi=softfp`。头文件取自 uClibc 0.9.33.2 源码，`bits/uClibc_config.h` 和启动代码 `crt1.S` 是手写的。链接时只用设备上的原件（uClibc、海思 MPI/ISP/AE 库），不碰宿主机的 glibc；libgcc 静态链入。设备的 `ld-uClibc` 不认 RUNPATH，所以链接用的海思库副本把 SONAME 改成了 `/app/lib/` 下的绝对路径（`patchelf`）。用这套脚本重新编译 1.1.0 的源码，结果与 1.1.0 发布包的 `bin/` 逐字节相同。
+
+## 8f. 离线测试结果（1.6.1）
+
+| 测试 | 结果 |
+|---|---|
+| `ae_unittest` | **355/355 通过**（新增 9 项：慢快门手动时 `exp_min` = 手动快门、阈值 = 系统增益上限并写进结构体；配置的 `exp_min_us` 被替换；手动快门高于慢快门上限时 Min = Max 且通过 MPI 校验；手动快门为 auto 时不覆盖；回到 auto 或 `ae_mode=keep` 时，写过的两项回到 robcat 的值，没写过则保持 keep） |
+| `tests/qemu_integration.py`（qemu） | **278/278 通过**（`--native` 为 231/231）。第 6 节新增 5 项：1.5 s 手动时 `exp_min` / 阈值的实际值；不离开手动改成 0.5 s（2 fps）；20 ms 时 25 fps；`exp_op=auto` 后 `exp_min` 回到 30、阈值回到 32768；再切回 1.5 s。第 8 节改为检查慢快门手动时 `/api/effective` 的阈值和 `exp_min_us`。旧的 `ae_logic.c` / `aetuner.c` 配新 mock：6 项失败（1.5 s 达不到） |
+| 网页 | headless Chromium 对 mock 守护进程（慢快门手动 1.5 s）：`exp_min_us`、`slow_gain_threshold` 显示由 aetuner 设定的说明，实际值不标红，无控制台错误 |
+| `onsite_selftest.sh` / `onsite_flow.sh` | 0 失败 |
+| 编译 | 无警告，重复编译结果逐字节相同；同一环境先重编 1.6.0 的源码，四个文件与 1.6.0 的 md5 逐字节相同。`bin/aegrab` 不变，其余三个的 md5 见 `MD5SUMS.device` |
+| 未做 | `make abicheck`（结构体和偏移没有改动）；设备上的 1.6.1 验证（SLOW_SHUTTER.md §8.5） |
 
 ## 8e. 离线测试结果（1.6.0）
 

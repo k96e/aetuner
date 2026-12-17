@@ -62,6 +62,11 @@ typedef struct {
  * (both from Query in fixfps mode; 0 = unknown -> 2500 / AE_DEFAULT_LINES500). */
 int  ae_build_target(const ae_cfg_t *cfg, const ae_snapshot_t *orig, HI_U32 fps_x100, HI_U32 lines500,
                      ae_target_t *t, char *err, size_t n);
+/* Same, with `touched` = the TF_* fields aetuner has written since start-up or the last
+ * restore: TF_EXP_MIN / TF_GAIN_TH among them that the config leaves to keep are set back
+ * to the snapshot values (the slow shutter manual override writes both). */
+int  ae_build_target_ex(const ae_cfg_t *cfg, const ae_snapshot_t *orig, HI_U32 fps_x100, HI_U32 lines500,
+                        unsigned touched, ae_target_t *t, char *err, size_t n);
 /* Target that puts `mask` fields (and the route if route_ctl, and the ISP fields in isp_mask
  * that the snapshot knows) back to the snapshot values. */
 void ae_target_restore(const ae_snapshot_t *orig, unsigned mask, int route_ctl, unsigned isp_mask, ae_target_t *t);
