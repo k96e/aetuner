@@ -32,7 +32,7 @@ aetuner 是一个常驻进程。它通过设备上的海思 MPI 库，从 robcat
 | mock | 按 lib_hiae 模拟冻结的 E 和帧长（SLOW_SHUTTER.md §8.3）。旧代码配新 mock，1.5 s 手动用例会失败 |
 | 不变的地方 | 手动模式下仍为 `auto` 的增益分量，照旧按冻结的 E 分配（SLOW_SHUTTER.md §2、§8.4）；星空预设把它们设成 1024 |
 
-## 0f. 单帧抓取工具 aegrab（独立程序，1.2.0）
+## 0f. 单帧抓取工具 aegrab（独立程序，1.3.0）
 
 `bin/aegrab` 从 robcat 正在运行的视频通路里取一帧写成文件，与 aetuner 分开运行，不碰曝光。详细说明见 [GRAB.md](GRAB.md)。raw 和 yuv 都已上机实测通过：dump 帧在 VI 通道 19（SDK 头文件的宏算出的是 18，与这个固件不符），RGGB、12 bit 拼包、NV21 都已用实拍数据核对（GRAB.md 第 0 节）。
 
@@ -41,12 +41,13 @@ aetuner 是一个常驻进程。它通过设备上的海思 MPI 库，从 robcat
 | `aegrab raw -o /mnt/usb/f.raw` | VI Bayer dump（ISP 之前），VI 通道 19 | 1920×1080 uint16 小端，12 bit 值，RGGB，没有减黑电平（实测约 240） |
 | `aegrab yuv -o /mnt/usb/f.nv21` | VPSS 组 0 通道 3（ISP 之后，与视频相同） | 1920×1080 NV21 |
 | `aegrab dng -o /mnt/usb/f.dng [--compress]` | 同 raw | 1.2.0：通用 DNG（Lightroom、darktable、RawTherapee、LibRaw 都能打开），带黑电平 / 白电平、RGGB、ISP 当时的白平衡和 CCM、ISO、曝光时间；`--compress` 为无损 JPEG（实测 4.15 MB → 2.70 MB，像素逐位相同）。`--from f.raw` 可把已有的 raw 文件离线转成 DNG（GRAB.md 第 9 节） |
+| `aegrab jpeg -o /mnt/usb/f.jpg [--quality 80] [--scale 2]` | 同 yuv | 1.3.0：JPEG（基线、4:2:0、JFIF），libjpeg-turbo 静态链接（Neon），NV21 直接作为 YCbCr 送进编码器，不经 RGB。`--scale 2` 输出 960×540，`--range limited` 把视频电平展开到 0～255，`--from f.nv21` 离线转换（GRAB.md 第 10 节） |
 | `aegrab --restore` | — | 撤销被 kill -9 的 raw 抓取留下的 VI dump 状态 |
-| `aegrab serve -p 8898` | 常驻，HTTP 接口：`GET /api/raw`、`GET /api/yuv`、`GET /api/dng?compress=1` 每次抓一帧 | 帧数据直接在响应体里，宽高 / pts 在 `X-Frame-*` 响应头里（GRAB.md 第 8 节） |
+| `aegrab serve -p 8898` | 常驻，HTTP 接口：`GET /api/raw`、`GET /api/yuv`、`GET /api/dng?compress=1`、`GET /api/jpeg?scale=2&max_age_ms=500` 每次抓一帧 | 帧数据直接在响应体里，宽高 / pts 在 `X-Frame-*` 响应头里（GRAB.md 第 8 节）。`/api/jpeg` 返回 `image/jpeg`，可以直接放进 `<img>`，适合串行轮询做预览（GRAB.md 第 10.4 节） |
 
 只取请求之后的新帧（按 pts 丢掉队列里的旧帧），raw 默认再丢 1 帧。yuv 不改任何配置。raw 期间临时打开 VI dump，借用公共池 0 的一块缓冲，结束、出错或收到信号时都会恢复；原值先写进 `/mnt/ram/aegrab.state`，kill -9 后下次运行或 `--restore` 时恢复。帧结构体在设备上是 184 字节，比 SDK 头文件少 8 字节，所以不直接用头文件，而是带保护区读取，读到的字段不合理就停止（GRAB.md 第 5 节）。
 
-aegrab 没有改 aetuner、aeprobe、aetuner-mock 的源码（只把 `util.c` 的日志前缀改成编译期宏，展开结果不变），`bin/` 下这三个文件与 1.6.0 逐字节相同（1.6.1 起这三个文件随 aetuner 更新，`bin/aegrab` 不变）。1.1.0 的 HTTP 服务是 aegrab 自己的（`src/grab_srv.c`），没有动 aetuner 的 `http.c`，这三个文件仍与 1.6.0 逐字节相同。1.2.0 的 DNG 写入在新文件 `src/grab_dng.c` 里，只编进 aegrab，这三个文件仍与 1.6.0 逐字节相同。
+aegrab 没有改 aetuner、aeprobe、aetuner-mock 的源码（只把 `util.c` 的日志前缀改成编译期宏，展开结果不变），`bin/` 下这三个文件与 1.6.0 逐字节相同（1.6.1 起这三个文件随 aetuner 更新，`bin/aegrab` 不变）。1.1.0 的 HTTP 服务是 aegrab 自己的（`src/grab_srv.c`），没有动 aetuner 的 `http.c`，这三个文件仍与 1.6.0 逐字节相同。1.2.0 的 DNG 写入在新文件 `src/grab_dng.c` 里，只编进 aegrab，这三个文件仍与 1.6.0 逐字节相同。1.3.0 的 JPEG 在新文件 `src/grab_jpeg.c` 里，libjpeg-turbo 只静态链接进 aegrab（设备上不需要新增任何库），aetuner、aeprobe、aetuner-mock 与 1.6.1 逐字节相同。libjpeg-turbo 的许可证（IJG + BSD）见 `licenses/libjpeg-turbo/`：bin/aegrab 部分基于 Independent JPEG Group 的工作。
 
 ## 0e. 1.6.0 相对 1.5.0 的改动（VPSS 3DNR 开关）
 
@@ -296,8 +297,8 @@ curl -X POST http://192.168.1.138:8899/api/restore
 完整步骤、工具链组成、实测结果和常见问题见 **[BUILD.md](BUILD.md)**。简要流程（Ubuntu 24.04）：
 
 ```sh
-sudo apt install gcc-arm-linux-gnueabi qemu-user unifdef patchelf busybox git python3
-sh toolchain/bootstrap.sh --hiview   # 拉 uClibc v0.9.33.2 头文件（和 HIVIEW），生成 toolchain/sysroot
+sudo apt install gcc-arm-linux-gnueabi qemu-user unifdef patchelf busybox git python3 cmake
+sh toolchain/bootstrap.sh --hiview   # 拉 uClibc v0.9.33.2 头文件、libjpeg-turbo 3.1.0（和 HIVIEW），生成 toolchain/sysroot 和 ext/jpeg-arm
 make                                 # → build/ 和 bin/（已 strip）
 make test                            # qemu-arm -L devroot：单元测试 + 集成测试
 make abicheck SDK_INC=$PWD/ext/HIVIEW/mod/mpp/3519/inc/hisisdk
@@ -390,12 +391,14 @@ ARM 二进制按 BUILD.md 编译，在 qemu-arm 里用 `devroot` 中设备自己
 ## 9. 目录
 
 ```
-bin/        aetuner aeprobe aetuner-mock（ARM，uClibc，已 strip）
+bin/        aetuner aeprobe aetuner-mock aegrab（ARM，uClibc，已 strip）
 conf/       aetuner.conf
 onsite/     ONSITE_TEST.md fetch.sh common.sh 01_probe.sh 02_once.sh 03_daemon.sh 04_install.sh 99_rollback.sh collect.sh
 src/        ae_abi.h abi_expect.h isp_abi.h isp_abi_expect.h isp_mod.[ch] sns.[ch] ircut.[ch] vpss.[ch] aetuner.c aeprobe.c ae_logic.[ch] be_mpi.c be_vreg.c be_mock.c vreg_map.[ch] config.[ch] http.[ch] isp_proc.[ch] util.[ch] webui.html webui.h（由 webui.html 生成） backends.c backend.h
+            aegrab.c grab.[ch] grab_srv.[ch] grab_dng.[ch] grab_jpeg.[ch]（aegrab，见 GRAB.md）
 tests/      unittest.c qemu_integration.py onsite_selftest.sh onsite_flow.sh abi_sdkcheck.c proc_umap_isp.txt
-toolchain/  bootstrap.sh prep_rootfs.sh mksysroot.sh armuc-gcc crt1.S uClibc_config.h（见 BUILD.md）
+toolchain/  bootstrap.sh prep_rootfs.sh mksysroot.sh mkjpeg.sh armuc-gcc crt1.S uClibc_config.h（见 BUILD.md）
+licenses/   libjpeg-turbo 的许可证（静态链接进 aegrab）
 devroot/    编译和 qemu 测试用的设备文件：uClibc 运行库、7 个海思库、app_start.sh（清单见 devroot/README.md）
 API.md      HTTP API 参考
 BUILD.md    编译指南

@@ -1,6 +1,7 @@
 # aetuner - build for Hi3516AV200/Hi3519V101 (ARM Cortex-A7/A17, uClibc 0.9.33.2, softfp)
 #
-#   sh toolchain/bootstrap.sh  -> one-time: fetch uClibc headers, build toolchain/sysroot (BUILD.md)
+#   sh toolchain/bootstrap.sh  -> one-time: fetch uClibc headers + libjpeg-turbo, build toolchain/sysroot and
+#                                 ext/jpeg-arm (static libjpeg for aegrab's JPEG output) (BUILD.md)
 #   make            -> build/aetuner build/aeprobe build/aetuner-mock build/aegrab (+ stripped copies in bin/)
 #   make test       -> unit tests + qemu integration tests (needs qemu-arm, curl, python3)
 #   make native-test -> the same with the host gcc (no ARM toolchain / rootfs / qemu)
@@ -26,12 +27,17 @@ LDFLAGS += -Wl,--gc-sections -Wl,-rpath,/app/lib -Wl,--enable-new-dtags
 # libmpi needs the audio libs, libm and libpthread.  None of them has DT_NEEDED for
 # the others, so the executable must carry all of them (no --as-needed).
 MPILIBS  = -L$(CURDIR)/toolchain/sysroot/linkabs -Wl,--no-as-needed -l_hiae -lisp -lmpi -l_hidefog -lVoiceEngine -lupvqe -ldnvqe -lm -lpthread -ldl
-# aegrab only calls libmpi (VI / VPSS / SYS): no ISP / AE library
-GRABLIBS = -L$(CURDIR)/toolchain/sysroot/linkabs -Wl,--no-as-needed -lmpi -lVoiceEngine -lupvqe -ldnvqe -lm -lpthread -ldl
+# aegrab only calls libmpi (VI / VPSS / SYS): no ISP / AE library.  libjpeg-turbo (JPEG output) is linked
+# statically from ext/jpeg-arm (toolchain/mkjpeg.sh); nothing new is needed on the device.
+JPEG_DIR ?= $(CURDIR)/ext/jpeg-arm
+JPEG_INC  = -I$(JPEG_DIR)/include
+JPEG_LIB  = $(JPEG_DIR)/lib/libjpeg.a
+GRABLIBS = $(JPEG_LIB) -L$(CURDIR)/toolchain/sysroot/linkabs -Wl,--no-as-needed -lmpi -lVoiceEngine -lupvqe -ldnvqe -lm -lpthread -ldl
 
 COMMON   = src/util.c src/config.c src/ae_logic.c src/isp_proc.c src/isp_mod.c
 TUNER    = src/aetuner.c src/http.c src/backends.c src/be_mock.c src/sns.c src/ircut.c src/vpss.c $(COMMON)
-GRAB     = src/aegrab.c src/grab.c src/grab_srv.c src/grab_dng.c src/util.c
+GRAB     = src/aegrab.c src/grab.c src/grab_srv.c src/grab_dng.c src/grab_jpeg.c src/util.c
+GRABT    = src/grab.c src/grab_srv.c src/grab_dng.c src/grab_jpeg.c
 HDRS     = $(wildcard src/*.h)
 
 all: build/aetuner build/aeprobe build/aetuner-mock build/aegrab bin
@@ -48,11 +54,14 @@ build/aeprobe: src/aeprobe.c src/be_mpi.c src/vreg_map.c $(COMMON) $(HDRS) | bui
 build/aetuner-mock: $(TUNER) $(HDRS) | build
 	$(CC) $(CFLAGS) -DAE_NO_MPI -DAE_NO_VREG -o $@ $(TUNER) $(LDFLAGS)
 
-build/aegrab: $(GRAB) $(HDRS) | build
-	$(CC) $(CFLAGS) -DAE_LOG_NAME='"aegrab"' -o $@ $(GRAB) $(LDFLAGS) $(GRABLIBS)
+build/aegrab: $(GRAB) $(HDRS) $(JPEG_LIB) | build
+	$(CC) $(CFLAGS) $(JPEG_INC) -DAE_LOG_NAME='"aegrab"' -o $@ $(GRAB) $(LDFLAGS) $(GRABLIBS)
 
-build/ae_unittest: tests/unittest.c src/vpss.c src/grab.c src/grab_srv.c src/grab_dng.c $(COMMON) $(HDRS) | build
-	$(CC) $(CFLAGS) -DAE_NO_MPI -DAE_NO_VREG -o $@ tests/unittest.c src/vpss.c src/grab.c src/grab_srv.c src/grab_dng.c $(COMMON) $(LDFLAGS) -lm
+build/ae_unittest: tests/unittest.c src/vpss.c $(GRABT) $(COMMON) $(HDRS) $(JPEG_LIB) | build
+	$(CC) $(CFLAGS) $(JPEG_INC) -DAE_NO_MPI -DAE_NO_VREG -o $@ tests/unittest.c src/vpss.c $(GRABT) $(COMMON) $(LDFLAGS) $(JPEG_LIB) -lm
+
+$(JPEG_LIB):
+	@echo "missing $(JPEG_LIB): run sh toolchain/bootstrap.sh (or toolchain/mkjpeg.sh)"; exit 1
 
 bin: build/aetuner build/aeprobe build/aetuner-mock build/aegrab
 	mkdir -p bin
@@ -70,13 +79,16 @@ test: all build/ae_unittest webui-check
 	python3 -I tests/qemu_integration.py --rootfs $(ROOTFS) --bin bin
 
 # host build (gcc of the build machine, no rootfs / qemu needed): unit tests + mock daemon
-# + the integration tests that do not need the ARM binaries
+# + the integration tests that do not need the ARM binaries.  libjpeg: the host's
+# (Ubuntu: apt install libjpeg-turbo8-dev), HOST_JPEG_CFLAGS / HOST_JPEG_LIBS to override
 HOSTCC     ?= gcc
 HOSTCFLAGS  = -O2 -std=gnu99 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
               -fno-strict-aliasing -fno-short-enums -Isrc -DAE_NO_MPI -DAE_NO_VREG
+HOST_JPEG_CFLAGS ?=
+HOST_JPEG_LIBS   ?= -ljpeg
 native-test: webui-check
 	mkdir -p build/host/bin
-	$(HOSTCC) $(HOSTCFLAGS) -o build/host/ae_unittest tests/unittest.c src/vpss.c src/grab.c src/grab_srv.c src/grab_dng.c $(COMMON) -lm
+	$(HOSTCC) $(HOSTCFLAGS) $(HOST_JPEG_CFLAGS) -o build/host/ae_unittest tests/unittest.c src/vpss.c $(GRABT) $(COMMON) $(HOST_JPEG_LIBS) -lm
 	$(HOSTCC) $(HOSTCFLAGS) -o build/host/bin/aetuner-mock $(TUNER)
 	build/host/ae_unittest tests/proc_umap_isp.txt
 	python3 -I tests/qemu_integration.py --native --bin build/host/bin

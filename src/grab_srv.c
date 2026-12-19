@@ -40,6 +40,9 @@ void grab_srv_init(grab_srv_t *s, const grab_ops_t *ops, const grab_opts_t *def,
     s->dng.compression = DNG_COMP_NONE;
     s->dng.black = -1;
     s->dng.isp_path = NULL;
+    s->jpeg.quality = JPEG_QUALITY_DEFAULT;
+    s->jpeg.scale = 1;
+    s->jpeg.range = JPEG_RANGE_FULL;
 }
 
 int grab_srv_listen(const char *bind_addr, int port)
@@ -123,7 +126,7 @@ static const char CORS[] = "Access-Control-Allow-Origin: *\r\nAccess-Control-All
 
 static void respond(int fd, int st, const char *ctype, const char *xhdr, const void *body, size_t len)
 {
-    char hdr[1024];
+    char hdr[2560];
     int n = snprintf(hdr, sizeof hdr, "HTTP/1.0 %d %s\r\n%s%s%s%sContent-Length: %lu\r\n%s"
                      "Cache-Control: no-store\r\nConnection: close\r\n\r\n",
                      st, reason(st), ctype ? "Content-Type: " : "", ctype ? ctype : "", ctype ? "\r\n" : "",
@@ -186,7 +189,7 @@ static int parse_params(req_t *r, char *s)
     char *save = NULL;
     for (char *kv = strtok_r(s, "&", &save); kv; kv = strtok_r(NULL, "&", &save)) {
         char *eq = strchr(kv, '=');
-        char *v = (char *)"";
+        char *v = kv + strlen(kv);   /* no '=': empty value inside the buffer (urldecode writes to it) */
         if (eq) { *eq = 0; v = eq + 1; }
         urldecode(kv);
         urldecode(v);
@@ -286,22 +289,34 @@ static int int_param(const req_t *r, const char *k, long lo, long hi, int *out, 
     return 0;
 }
 
-static const char *srv_kind_name(int kind) { return kind == GRAB_SRV_DNG ? "dng" : grab_kind_name(kind); }
+static const char *srv_kind_name(int kind)
+{
+    return kind == GRAB_SRV_DNG ? "dng" : kind == GRAB_SRV_JPEG ? "jpeg" : grab_kind_name(kind);
+}
 
-/* kind: GRAB_RAW, GRAB_YUV or GRAB_SRV_DNG (a raw grab answered as DNG) */
+static int known_param(const char *k, int kind, int dng, int jpeg)
+{
+    static const char *const common[] = { "token", "skip", "timeout_ms" };
+    for (unsigned i = 0; i < sizeof common / sizeof common[0]; i++) if (!strcmp(k, common[i])) return 1;
+    if (kind == GRAB_RAW) return !strcmp(k, "raw_chn") || (dng && (!strcmp(k, "compress") || !strcmp(k, "black")));
+    return !strcmp(k, "vpss") || !strcmp(k, "max_age_ms") ||
+           (jpeg && (!strcmp(k, "quality") || !strcmp(k, "scale") || !strcmp(k, "range")));
+}
+
+/* kind: GRAB_RAW, GRAB_YUV, GRAB_SRV_DNG (a raw grab answered as DNG) or GRAB_SRV_JPEG (a yuv grab answered as JPEG) */
 static void do_grab(grab_srv_t *s, int fd, const req_t *r, int rkind)
 {
     char err[512];
-    int dng = rkind == GRAB_SRV_DNG, kind = dng ? GRAB_RAW : rkind;
+    int dng = rkind == GRAB_SRV_DNG, jpeg = rkind == GRAB_SRV_JPEG;
+    int kind = dng ? GRAB_RAW : jpeg ? GRAB_YUV : rkind;
     grab_opts_t opt = s->def;
     grab_dng_opts_t dopt = s->dng;
+    grab_jpeg_opts_t jopt = s->jpeg;
     opt.kind = kind;
     /* only known parameters: a typo must not silently fall back to a default */
     for (int i = 0; i < r->np; i++) {
-        const char *k = r->k[i];
-        if (strcmp(k, "token") && strcmp(k, "skip") && strcmp(k, "timeout_ms") &&
-            strcmp(k, kind == GRAB_RAW ? "raw_chn" : "vpss") && (!dng || (strcmp(k, "compress") && strcmp(k, "black")))) {
-            snprintf(err, sizeof err, "unknown parameter '%s' for /api/%s", k, srv_kind_name(rkind));
+        if (!known_param(r->k[i], kind, dng, jpeg)) {
+            snprintf(err, sizeof err, "unknown parameter '%s' for /api/%s", r->k[i], srv_kind_name(rkind));
             respond_err(fd, 400, "bad_param", err);
             return;
         }
@@ -309,9 +324,17 @@ static void do_grab(grab_srv_t *s, int fd, const req_t *r, int rkind)
     if (int_param(r, "skip", 0, 100, &opt.skip, err, sizeof err) ||
         int_param(r, "timeout_ms", 100, GRAB_SRV_TIMEOUT_MAX, &opt.timeout_ms, err, sizeof err) ||
         (kind == GRAB_RAW && int_param(r, "raw_chn", GRAB_VI_RAW_CHN_MIN, GRAB_VI_RAW_CHN_MAX, &opt.raw_chn, err, sizeof err)) ||
+        (kind == GRAB_YUV && int_param(r, "max_age_ms", 0, GRAB_SRV_TIMEOUT_MAX, &opt.max_age_ms, err, sizeof err)) ||
         (dng && int_param(r, "compress", 0, 1, &dopt.compression, err, sizeof err)) ||
-        (dng && int_param(r, "black", 0, DNG_WHITE_12BIT - 1, &dopt.black, err, sizeof err))) {
+        (dng && int_param(r, "black", 0, DNG_WHITE_12BIT - 1, &dopt.black, err, sizeof err)) ||
+        (jpeg && int_param(r, "quality", 1, 100, &jopt.quality, err, sizeof err)) ||
+        (jpeg && int_param(r, "scale", 1, 2, &jopt.scale, err, sizeof err))) {
         respond_err(fd, 400, "bad_param", err);
+        return;
+    }
+    const char *rg = jpeg ? param(r, "range") : NULL;
+    if (rg && (jopt.range = grab_jpeg_range_of(rg)) < 0) {
+        respond_err(fd, 400, "bad_param", "range must be full or limited");
         return;
     }
     const char *vp = kind == GRAB_YUV ? param(r, "vpss") : NULL;
@@ -330,13 +353,16 @@ static void do_grab(grab_srv_t *s, int fd, const req_t *r, int rkind)
     grab_img_t img;
     long long t = now_ms();
     int rc = kind == GRAB_RAW ? grab_raw(s->ops, &opt, &img, err, sizeof err) : grab_yuv(s->ops, &opt, &img, err, sizeof err);
-    long long wait = now_ms() - t;
+    long long wait = now_ms() - t, enc_ms = -1;
     char meta[256] = "";
-    if (!rc && dng) {
-        /* replace the frame by its DNG (ISP state read right after the grab) */
+    if (!rc && (dng || jpeg)) {
+        /* replace the frame by its DNG (ISP state read right after the grab) / JPEG */
         unsigned char *d = NULL;
         size_t dl = 0;
-        rc = grab_dng_encode(&img, &dopt, &d, &dl, meta, sizeof meta, err, sizeof err);
+        long long te = now_ms();
+        if (dng) rc = grab_dng_encode(&img, &dopt, &d, &dl, meta, sizeof meta, err, sizeof err);
+        else rc = grab_jpeg_encode(&img, &jopt, &d, &dl, &img.width, &img.height, meta, sizeof meta, err, sizeof err);
+        enc_ms = now_ms() - te;
         free(img.data);
         img.data = d;
         img.len = dl;
@@ -363,20 +389,28 @@ static void do_grab(grab_srv_t *s, int fd, const req_t *r, int rkind)
     s->last_pts = img.pts;
     s->last_w = img.width;
     s->last_h = img.height;
-    const char *fmt = dng ? (dopt.compression ? "dng-lj92" : "dng") : kind == GRAB_RAW ? "uint16le-12bit" : "nv21";
-    char x[768];
+    const char *fmt = dng ? (dopt.compression ? "dng-lj92" : "dng") : jpeg ? "jpeg" : kind == GRAB_RAW ? "uint16le-12bit" : "nv21";
+    const char *ext = dng ? "dng" : jpeg ? "jpg" : kind == GRAB_RAW ? "raw" : "nv21";
+    char enc[48] = "";
+    if (enc_ms >= 0) snprintf(enc, sizeof enc, "X-Frame-Encode-Ms: %lld\r\n", enc_ms);
+    char x[1536];
     snprintf(x, sizeof x,
-             "Content-Disposition: attachment; filename=\"aegrab-%llu.%s\"\r\n"
+             "Content-Disposition: %s; filename=\"aegrab-%llu.%s\"\r\n"
              "X-Frame-Type: %s\r\nX-Frame-Format: %s\r\nX-Frame-Width: %u\r\nX-Frame-Height: %u\r\n"
-             "X-Frame-Pts: %llu\r\nX-Frame-Skipped: %d\r\nX-Frame-Wait-Ms: %lld\r\n%s%s%s"
+             "X-Frame-Pts: %llu\r\nX-Frame-Skipped: %d\r\nX-Frame-Queued: %d\r\nX-Frame-Wait-Ms: %lld\r\n"
+             "X-Frame-Copy-Ms: %ld\r\n%s%s%s%s"
              "Access-Control-Expose-Headers: X-Frame-Type, X-Frame-Format, X-Frame-Width, X-Frame-Height, "
-             "X-Frame-Pts, X-Frame-Skipped, X-Frame-Wait-Ms, X-Dng-Meta, Content-Disposition\r\n",
-             (unsigned long long)img.pts, dng ? "dng" : kind == GRAB_RAW ? "raw" : "nv21", srv_kind_name(rkind), fmt,
-             img.width, img.height, (unsigned long long)img.pts, img.skipped, wait,
-             dng ? "X-Dng-Meta: " : "", dng ? meta : "", dng ? "\r\n" : "");
-    LOGI("%s %s from %s: %ux%u pts=%llu wait_ms=%lld skipped=%d bytes=%lu%s%s", r->method, r->path, r->peer, img.width, img.height,
-         (unsigned long long)img.pts, wait, img.skipped, (unsigned long)img.len, dng ? " " : "", meta);
-    respond(fd, 200, dng ? "image/x-adobe-dng" : "application/octet-stream", x, img.data, img.len);
+             "X-Frame-Pts, X-Frame-Skipped, X-Frame-Queued, X-Frame-Wait-Ms, X-Frame-Copy-Ms, X-Frame-Encode-Ms, "
+             "X-Dng-Meta, X-Jpeg-Meta, Content-Disposition\r\n",
+             jpeg ? "inline" : "attachment", (unsigned long long)img.pts, ext, srv_kind_name(rkind), fmt,
+             img.width, img.height, (unsigned long long)img.pts, img.skipped, img.queued, wait, img.copy_ms, enc,
+             dng ? "X-Dng-Meta: " : jpeg ? "X-Jpeg-Meta: " : "", meta, (dng || jpeg) ? "\r\n" : "");
+    char encl[32] = "";
+    if (enc_ms >= 0) snprintf(encl, sizeof encl, " enc_ms=%lld", enc_ms);
+    LOGI("%s %s from %s: %ux%u pts=%llu wait_ms=%lld copy_ms=%ld%s skipped=%d%s bytes=%lu%s%s", r->method, r->path, r->peer,
+         img.width, img.height, (unsigned long long)img.pts, wait, img.copy_ms, encl, img.skipped, img.queued ? " queued" : "",
+         (unsigned long)img.len, meta[0] ? " " : "", meta);
+    respond(fd, 200, dng ? "image/x-adobe-dng" : jpeg ? "image/jpeg" : "application/octet-stream", x, img.data, img.len);
     grab_img_free(&img);
 }
 
@@ -391,9 +425,10 @@ static void do_status(grab_srv_t *s, int fd)
     json_str(&b, d->state_path);
     sb_printf(&b, ",\"state_pending\":%s,", file_exists(d->state_path) ? "true" : "false");
     sb_printf(&b, "\"defaults\":{\"skip_raw\":%d,\"skip_yuv\":%d,\"timeout_ms\":%d,\"raw_chn\":%d,\"vpss\":\"%d:%d\","
-              "\"dng_compress\":%d,\"dng_black\":%d},",
+              "\"max_age_ms\":%d,\"dng_compress\":%d,\"dng_black\":%d,\"jpeg_quality\":%d,\"jpeg_scale\":%d,\"jpeg_range\":\"%s\"},",
               d->skip >= 0 ? d->skip : 1, d->skip >= 0 ? d->skip : 0, d->timeout_ms, d->raw_chn ? d->raw_chn : GRAB_VI_RAW_CHN,
-              d->vpss_grp, d->vpss_chn, s->dng.compression, s->dng.black >= 0 ? s->dng.black : DNG_BLACK_DEFAULT);
+              d->vpss_grp, d->vpss_chn, d->max_age_ms, s->dng.compression, s->dng.black >= 0 ? s->dng.black : DNG_BLACK_DEFAULT,
+              s->jpeg.quality, s->jpeg.scale, grab_jpeg_range_name(s->jpeg.range));
     if (s->last_kind < 0) sb_puts(&b, "\"last\":null}\n");
     else {
         sb_printf(&b, "\"last\":{\"type\":\"%s\",\"ok\":%s,\"code\":\"%s\",\"wall\":%ld,\"wait_ms\":%lld,", srv_kind_name(s->last_kind),
@@ -428,8 +463,9 @@ static void do_index(int fd)
     static const char m[] =
         "{\"ok\":true,\"name\":\"aegrab\",\"version\":\"" GRAB_VERSION "\",\"endpoints\":{"
         "\"GET|POST /api/raw\":\"Bayer frame before the ISP: width*height uint16 LE, 12 bit values, RGGB (params: skip, timeout_ms, raw_chn)\","
-        "\"GET|POST /api/yuv\":\"frame after the ISP: NV21 (params: skip, timeout_ms, vpss=G:C)\","
+        "\"GET|POST /api/yuv\":\"frame after the ISP: NV21 (params: skip, timeout_ms, vpss=G:C, max_age_ms)\","
         "\"GET|POST /api/dng\":\"the raw frame as a DNG file (params: skip, timeout_ms, raw_chn, compress=0|1 lossless JPEG, black)\","
+        "\"GET|POST /api/jpeg\":\"the yuv frame as a JPEG file (params: skip, timeout_ms, vpss=G:C, max_age_ms, quality=1..100, scale=1|2, range=full|limited)\","
         "\"GET /api/status\":\"counters and last result\","
         "\"POST /api/restore\":\"undo a VI dump state left behind by a killed raw grab\"}}\n";
     respond(fd, 200, "application/json", NULL, m, sizeof m - 1);
@@ -460,7 +496,7 @@ void grab_srv_handle(grab_srv_t *s, int fd)
         if (!t || strcmp(t, s->token)) { respond_err(fd, 401, "unauthorized", "token required (X-Token header or token=)"); goto done; }
     }
     int kind = !strcmp(r.path, "/api/raw") ? GRAB_RAW : !strcmp(r.path, "/api/yuv") ? GRAB_YUV :
-               !strcmp(r.path, "/api/dng") ? GRAB_SRV_DNG : -1;
+               !strcmp(r.path, "/api/dng") ? GRAB_SRV_DNG : !strcmp(r.path, "/api/jpeg") ? GRAB_SRV_JPEG : -1;
     if (kind >= 0) {
         if (!get && !post) respond_err(fd, 405, "method", "use GET or POST");
         else do_grab(s, fd, &r, kind);
