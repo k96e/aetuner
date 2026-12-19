@@ -14,15 +14,18 @@
 | 启动代码 | 手写的 `crt1.S`，调用 `__uClibc_main` | `toolchain/crt1.S` |
 | 链接用的库 | **只用设备上的原件**：uClibc 运行库、7 个海思 MPI/ISP/AE 库；不链接宿主机的 glibc，libgcc 静态链入 | `devroot/`（已在仓库里） |
 | 海思库的 SONAME | 设备的 `ld-uClibc` 不认 RUNPATH，所以链接时用的副本把 SONAME 改成 `/app/lib/<名字>.so`（`patchelf`），二进制里的 NEEDED 就是绝对路径。设备上的库本身不动 | `toolchain/sysroot/linkabs` |
+| libjpeg-turbo | **3.1.0**（commit `20ade4de…`），只给 aegrab 的 JPEG 输出用。`toolchain/mkjpeg.sh` 用上面的包装脚本和 cmake 交叉编译成静态库（Neon intrinsics，不带 TurboJPEG API、算术编码和工具），aegrab 静态链接，设备上不需要新增任何库。许可证见 `licenses/libjpeg-turbo/` | `ext/libjpeg-turbo`（bootstrap 拉取，按 commit 固定）→ `ext/jpeg-arm` |
 | 海思 SDK 头文件 | 不参与编译。`src/ae_abi.h`、`src/isp_abi.h` 只摘录用到的类型，偏移按设备库的反汇编确定；HIVIEW（openhisilicon）的 V1.0.5.0 头文件只用于 `make abicheck` 交叉核对 | `ext/HIVIEW`（可选） |
 
-组装工作由三个脚本完成：`toolchain/bootstrap.sh`（拉源码、检查工具）→ `toolchain/mksysroot.sh`（生成 `toolchain/sysroot` 和 `crt1.o`）→ 编译时的包装脚本 `toolchain/armuc-gcc`。
+组装工作由这几个脚本完成：`toolchain/bootstrap.sh`（拉源码、检查工具）→ `toolchain/mksysroot.sh`（生成 `toolchain/sysroot` 和 `crt1.o`）→ `toolchain/mkjpeg.sh`（生成 `ext/jpeg-arm/lib/libjpeg.a`）→ 编译时的包装脚本 `toolchain/armuc-gcc`。
 
 ## 2. 步骤
 
 ```bash
-sudo apt install gcc-arm-linux-gnueabi qemu-user unifdef patchelf busybox git python3
+sudo apt install gcc-arm-linux-gnueabi qemu-user unifdef patchelf busybox git python3 cmake libjpeg-turbo8-dev
 ```
+
+`cmake` 用来编译 libjpeg-turbo；`libjpeg-turbo8-dev` 只有 `make native-test`（宿主机 gcc）需要。
 
 ```bash
 git clone https://github.com/k96e/aetuner && cd aetuner
@@ -32,7 +35,7 @@ git clone https://github.com/k96e/aetuner && cd aetuner
 sh toolchain/bootstrap.sh --hiview
 ```
 
-`bootstrap.sh` 会检查宿主机工具，把 uClibc v0.9.33.2 拉到 `ext/uClibc` 并核对 commit（`e12ceeed5a1a…`）。带 `--hiview` 时还会稀疏拉取 HIVIEW 的 `mod/mpp/3519/inc/hisisdk`（只有 `make abicheck` 需要），最后运行 `mksysroot.sh`。需要访问 github.com，约 1 分钟。`ext/`、`toolchain/sysroot/`、`toolchain/crt1.o`、`build/` 都在 `.gitignore` 里。
+`bootstrap.sh` 会检查宿主机工具，把 uClibc v0.9.33.2 拉到 `ext/uClibc` 并核对 commit（`e12ceeed5a1a…`），把 libjpeg-turbo 3.1.0 拉到 `ext/libjpeg-turbo` 并核对 commit（`20ade4dea958…`）。带 `--hiview` 时还会稀疏拉取 HIVIEW 的 `mod/mpp/3519/inc/hisisdk`（只有 `make abicheck` 需要），最后运行 `mksysroot.sh` 和 `mkjpeg.sh`。已经 bootstrap 过的目录，再运行一次 `bootstrap.sh`（或只运行 `sh toolchain/mkjpeg.sh`）就能补上 libjpeg-turbo。需要访问 github.com，约 1 分钟。`ext/`、`toolchain/sysroot/`、`toolchain/crt1.o`、`build/` 都在 `.gitignore` 里。
 
 ```bash
 make
@@ -75,6 +78,8 @@ sh tests/onsite_flow.sh . devroot 1
 | aegrab 1.0.3 编译 | 无警告，`make clean && make` 两次结果逐字节相同（1.0.0 `913752d7…`，1.0.1 `6682829a…`，1.0.2 `c82ed64e11e9197e3a4cd303615718ee`）。合并 1.6.0 后，aetuner、aeprobe、aetuner-mock 与上一行（1.6.0）的 md5 逐字节相同（`util.c` 的日志前缀改为编译期宏，aetuner 的展开结果不变）。md5：aegrab `64ac56ae6312013d198431760253c05c`（也写在 `MD5SUMS.device` 里） |
 | aegrab 1.1.0 编译 | 无警告，`make clean && make` 两次结果逐字节相同。aetuner、aeprobe、aetuner-mock 与 1.6.0 的 md5 逐字节相同（HTTP 服务在新文件 `src/grab_srv.c` 里，不动 `http.c`）。md5：aegrab `8ab11f550c84444dd3e166a829473423`（也写在 `MD5SUMS.device` 里） |
 | aegrab 1.2.0 编译 | 无警告，`make clean && make` 两次结果逐字节相同。同一环境先重编 1.1.0 的源码，`bin/` 四个文件与提交的 1.1.0 逐字节相同；1.2.0 的 aetuner、aeprobe、aetuner-mock 仍与 1.6.0 逐字节相同（DNG 在新文件 `src/grab_dng.c` 里，只进 aegrab）。md5：aegrab `a36b36d2a2ca0c416218f660416ac2a3`（也写在 `MD5SUMS.device` 里） |
+| aegrab 1.3.0 编译 | 无警告，`make clean && make` 两次结果逐字节相同；libjpeg-turbo 放在不同路径下编出来的 `libjpeg.a`（md5 `e4ff62c6923996c23916c810377923bc`）和 aegrab 也逐字节相同。同一环境先重编 1.6.1 + aegrab 1.2.0 的源码，`bin/` 四个文件与提交的版本逐字节相同；1.3.0 的 aetuner、aeprobe、aetuner-mock 仍与 1.6.1 逐字节相同。aegrab 从 58 KB 变为 300 KB（strip 后），增加的几乎都是 libjpeg-turbo。md5：aegrab `aeaa971a3ce37636e613589868bcb555`（也写在 `MD5SUMS.device` 里） |
+| `make test`（aegrab 1.3.0） | 单元测试 415/415，qemu 集成测试 296/296（新增第 5d 节）；`make native-test` 为 415/415、231/231 |
 | `make test` | 单元测试 346/346，qemu 集成测试 272/272（含第 5、5b、5c 节；aegrab 1.1.0 时为 302/302、257/257；aegrab 1.0.3 时为 264/264、246/246，1.6.0 时为 233/233、232/232，1.5.0 时为 212/212、199/199，1.4.0 时为 202/202、173/173，1.3.0 时为 159/159，1.2.0 时为 187/187、130/130） |
 | `make abicheck` | 通过：HIVIEW 头文件与设备库反汇编得到的 65 项 AE 偏移、44 项 ISP 偏移全部一致；1.6.0 起另有 VPSS 组属性的大小、13 个字段偏移和 2 个 ioctl 大小（ABI_CHECK §12） |
 | `onsite_selftest.sh` / `onsite_flow.sh` | 0 失败 |

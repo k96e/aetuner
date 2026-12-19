@@ -18,7 +18,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GRAB_VERSION "1.2.0"
+#define GRAB_VERSION "1.3.0"
 
 /* ---- device ABI (libmpi of Hi3519V101 V1.0.4.0, see GRAB.md section 4) ---- */
 #define GRAB_VI_DEV          0
@@ -92,6 +92,8 @@ typedef struct {
     int      vpss_grp, vpss_chn;
     const char *state_path; /* raw: tmpfs record of the original VI dump state */
     int      raw_chn;       /* raw: VI channel the dump frames are read from, 18..22; 0 = GRAB_VI_RAW_CHN (19) */
+    int      max_age_ms;    /* yuv, 1.3.0: > 0 (and skip 0) = take the newest frame already queued if its pts is at most
+                             * this much older than the request (no wait); otherwise wait for a new one as before */
 } grab_opts_t;
 
 typedef struct {
@@ -99,6 +101,8 @@ typedef struct {
     uint32_t  width, height, stride0, stride1, pixfmt;
     uint64_t  pts, t0;      /* frame pts / pts when the grab started (us) */
     int       skipped;      /* frames discarded (older than t0 + the requested skip) */
+    int       queued;       /* 1.3.0: the frame was already queued at t0 (max_age_ms), pts < t0 */
+    long      copy_ms;      /* 1.3.0: time spent copying the planes out of MMZ (uncached mapping) */
     unsigned char *data;    /* raw: width*height uint16 LE; yuv: NV21 width*height*3/2 */
     size_t    len;
 } grab_img_t;

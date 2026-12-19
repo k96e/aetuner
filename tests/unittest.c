@@ -9,6 +9,7 @@
 #include "grab.h"
 #include "grab_srv.h"
 #include "grab_dng.h"
+#include "grab_jpeg.h"
 #include "vpss.h"
 #include <stdio.h>
 #include <string.h>
@@ -20,6 +21,8 @@
 #include <sys/wait.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#include <setjmp.h>
+#include <jpeglib.h>
 
 static int g_n, g_f;
 #define T(cond, ...) do { g_n++; if (!(cond)) { g_f++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -683,6 +686,7 @@ static struct {
     uint32_t dep[GRAB_VI_RAW_CHN_MAX + 1], vdepth;
     int deliver;   /* VI channel the emulated driver queues the dump frames to */
     int enabled, gets, rels, old_frames, fail_get, bad_pixfmt, overflow, fail_restore_depth, empty, stop_after;
+    int queue_model, old_seq;   /* 1.3.0: a non-blocking get (ms 0) finds the queue empty once the old frames are gone */
     int set_attr_calls, saw_raw_attr, saw_depth1, diags;
     uint64_t now;
     unsigned char raw[MH][100], y[MH][80], c[MH / 2][80];
@@ -717,11 +721,12 @@ static void mk_fill(grab_frame_t *f, int yuv)
     l->phy[0] = yuv ? 0x91000000u : 0x90000000u; l->phy[1] = yuv ? 0x92000000u : 0;
     l->stride[0] = yuv ? 80 : 100; l->stride[1] = yuv ? 80 : 0;
     M.now += 40000;
-    l->pts = M.old_frames > 0 ? (M.old_frames--, 1000) : M.now - 1000;
+    l->pts = M.old_frames > 0 ? (M.old_frames--, 1000 + 1000 * (uint64_t)++M.old_seq) : M.now - 1000;   /* old frames: increasing pts < t0 */
     if (M.overflow) f->b[GRAB_FRAME_SIZE + 3] = 0;
 }
-static int mk_any_get(void *fr, int yuv, int chn)
+static int mk_any_get(void *fr, int yuv, int chn, int ms)
 {
+    if (yuv && M.queue_model && ms == 0 && M.old_frames == 0) return (int)0xa007800eu;
     if (M.stop_after && M.gets >= M.stop_after) return (int)0xa010800eu;
     if (M.empty) return yuv ? (int)0xa007800eu : (int)0xa010800eu;
     if (M.fail_get) return (int)0xa0108010u;
@@ -730,10 +735,10 @@ static int mk_any_get(void *fr, int yuv, int chn)
     mk_fill(fr, yuv);
     return 0;
 }
-static int mk_vi_get(int chn, void *f, int ms) { return chn >= GRAB_VI_RAW_CHN_MIN && chn <= GRAB_VI_RAW_CHN_MAX ? mk_any_get(f, 0, chn) : (int)0xa0108002u; }
+static int mk_vi_get(int chn, void *f, int ms) { return chn >= GRAB_VI_RAW_CHN_MIN && chn <= GRAB_VI_RAW_CHN_MAX ? mk_any_get(f, 0, chn, ms) : (int)0xa0108002u; }
 static int mk_vi_rel(int chn, const void *f) { M.rels++; return 0; }
 static int mk_vp_depth(int g, int c, uint32_t *d) { *d = (g == 0 && c == 3) ? M.vdepth : 0; return 0; }
-static int mk_vp_get(int g, int c, void *f, int ms) { return mk_any_get(f, 1, 0); }
+static int mk_vp_get(int g, int c, void *f, int ms) { return mk_any_get(f, 1, 0, ms); }
 static int mk_vp_rel(int g, int c, const void *f) { M.rels++; return 0; }
 static void *mk_mmap(uint32_t phy, uint32_t len)
 {
@@ -925,6 +930,55 @@ static void test_grab(void)
     o.vpss_chn = 1;
     r = grab_yuv(&mk_ops, &o, &img, err, sizeof err);
     T(r == GRAB_E_FORMAT, "yuv: channel without a user queue refused");
+    o.vpss_chn = 3;
+
+    /* 1.3.0 max_age_ms: the newest queued frame is taken without waiting when it is recent enough */
+    mk_reset();
+    M.queue_model = 1;
+    M.old_frames = 3;                    /* pts 2000, 3000, 4000; t0 = 5 s */
+    o.max_age_ms = 10000;
+    r = grab_yuv(&mk_ops, &o, &img, err, sizeof err);
+    T(r == 0 && img.queued == 1 && img.pts == 4000 && img.skipped == 2 && M.gets == 3 && M.gets == M.rels && img.copy_ms >= 0,
+      "yuv max_age_ms: newest of 3 queued frames used, no wait (pts %llu, skipped %d, gets %d)", (unsigned long long)img.pts, img.skipped, M.gets);
+    oky = img.data && img.len == MW * MH * 3 / 2 && img.data[MW + 1] == (unsigned char)(16 + 1);
+    T(oky, "yuv max_age_ms: planes copied");
+    grab_img_free(&img);
+    mk_reset();
+    M.queue_model = 1;
+    M.old_frames = 3;
+    o.max_age_ms = 1000;                 /* newest queued frame is ~5 s old: wait for a new one */
+    r = grab_yuv(&mk_ops, &o, &img, err, sizeof err);
+    T(r == 0 && img.queued == 0 && img.pts >= img.t0 && img.skipped == 3 && M.gets == 4 && M.gets == M.rels,
+      "yuv max_age_ms: queued frame too old -> released, new frame waited for (skipped %d, gets %d)", img.skipped, M.gets);
+    grab_img_free(&img);
+    mk_reset();
+    M.queue_model = 1;
+    o.max_age_ms = 10000;                /* empty queue: wait as before */
+    r = grab_yuv(&mk_ops, &o, &img, err, sizeof err);
+    T(r == 0 && img.queued == 0 && img.pts >= img.t0 && img.skipped == 0 && M.gets == 1 && M.gets == M.rels,
+      "yuv max_age_ms: empty queue -> next new frame");
+    grab_img_free(&img);
+    mk_reset();
+    M.queue_model = 1;
+    M.old_frames = 2;
+    o.skip = 1;                          /* skip > 0 turns max_age_ms off */
+    r = grab_yuv(&mk_ops, &o, &img, err, sizeof err);
+    T(r == 0 && img.queued == 0 && img.skipped == 3 && img.pts >= img.t0 && M.gets == M.rels, "yuv max_age_ms with skip 1: old behaviour");
+    grab_img_free(&img);
+    o.skip = 0;
+    mk_reset();
+    M.queue_model = 1;
+    M.old_frames = 2;
+    M.bad_pixfmt = 1;
+    r = grab_yuv(&mk_ops, &o, &img, err, sizeof err);
+    T(r == GRAB_E_FORMAT && !img.data && M.gets == M.rels, "yuv max_age_ms: bad queued frame -> FORMAT, released");
+    mk_reset();
+    M.queue_model = 1;
+    M.old_frames = 2;
+    M.fail_get = 1;
+    r = grab_yuv(&mk_ops, &o, &img, err, sizeof err);
+    T(r == GRAB_E_MPI && !img.data && M.gets == M.rels, "yuv max_age_ms: GetChnFrame error -> MPI");
+    o.max_age_ms = 0;
     unlink(st);
 }
 
@@ -1031,7 +1085,7 @@ static void test_grab_srv(void)
     free(r.body);
 
     /* bad parameters: 400 before anything is touched */
-    static const char *const bad[] = { "/api/raw?skip=abc", "/api/raw?skip=101", "/api/raw?foo=1", "/api/yuv?raw_chn=19",
+    static const char *const bad[] = { "/api/raw?skip=abc", "/api/raw?skip=101", "/api/raw?foo=1", "/api/raw?foo", "/api/yuv?raw_chn=19",
                                        "/api/raw?vpss=0:3", "/api/yuv?vpss=0:12", "/api/raw?raw_chn=23", "/api/raw?timeout_ms=50" };
     for (unsigned i = 0; i < ARRAY_SIZE(bad); i++) {
         mk_reset();
@@ -1162,6 +1216,277 @@ static void test_grab_srv(void)
         while (waitpid(pid, &ws, WNOHANG) == 0 && now_ms() - t1 < 5000) usleep(20000);
         T(WIFEXITED(ws) && WEXITSTATUS(ws) == 0 && now_ms() - t1 < 3000, "serve: SIGTERM ends the loop (exit %d)", WIFEXITED(ws) ? WEXITSTATUS(ws) : -1);
     }
+    unlink(st);
+}
+
+/* ---------------- 1.3.0: aegrab jpeg (grab_jpeg.c) ---------------- */
+typedef struct { struct jpeg_error_mgr pub; jmp_buf jb; } tj_err_t;
+static void tj_error(j_common_ptr c) { longjmp(((tj_err_t *)c->err)->jb, 1); }
+
+/* decode to full size YCbCr (the library upsamples the chroma); 0 = ok.  samp: h/v factors of component 0..2 */
+static int tj_decode(const unsigned char *f, size_t fl, unsigned char **ycc, uint32_t *w, uint32_t *h, int samp[6])
+{
+    struct jpeg_decompress_struct d;
+    tj_err_t e;
+    unsigned char *volatile out = NULL;
+    d.err = jpeg_std_error(&e.pub);
+    e.pub.error_exit = tj_error;
+    if (setjmp(e.jb)) { jpeg_destroy_decompress(&d); free(out); return -1; }
+    jpeg_create_decompress(&d);
+    jpeg_mem_src(&d, (unsigned char *)f, (unsigned long)fl);
+    if (jpeg_read_header(&d, TRUE) != JPEG_HEADER_OK || d.num_components != 3 || d.jpeg_color_space != JCS_YCbCr) { jpeg_destroy_decompress(&d); return -1; }
+    for (int i = 0; i < 3; i++) { samp[2 * i] = d.comp_info[i].h_samp_factor; samp[2 * i + 1] = d.comp_info[i].v_samp_factor; }
+    d.out_color_space = JCS_YCbCr;
+    jpeg_start_decompress(&d);
+    out = malloc((size_t)d.output_width * d.output_height * 3);
+    while (d.output_scanline < d.output_height) {
+        JSAMPROW row = out + (size_t)d.output_scanline * d.output_width * 3;
+        jpeg_read_scanlines(&d, &row, 1);
+    }
+    *w = d.output_width;
+    *h = d.output_height;
+    jpeg_finish_decompress(&d);
+    jpeg_destroy_decompress(&d);
+    *ycc = out;
+    return 0;
+}
+
+/* smooth NV21 test picture: Y = gradient, V/U = slow ramps */
+static unsigned char *tj_frame(uint32_t w, uint32_t h, grab_img_t *img)
+{
+    unsigned char *p = malloc((size_t)w * h * 3 / 2);
+    for (uint32_t y = 0; y < h; y++) for (uint32_t x = 0; x < w; x++) p[(size_t)y * w + x] = (unsigned char)(30 + (x * 180) / w + (y * 20) / h);
+    for (uint32_t y = 0; y < h / 2; y++)
+        for (uint32_t x = 0; x < w / 2; x++) {
+            p[(size_t)w * h + (size_t)y * w + 2 * x] = (unsigned char)(90 + (x * 80) / (w / 2));       /* V = Cr */
+            p[(size_t)w * h + (size_t)y * w + 2 * x + 1] = (unsigned char)(170 - (y * 60) / (h / 2)); /* U = Cb */
+        }
+    memset(img, 0, sizeof *img);
+    img->kind = GRAB_YUV;
+    img->width = w;
+    img->height = h;
+    img->data = p;
+    img->len = (size_t)w * h * 3 / 2;
+    return p;
+}
+
+static double tj_psnr_plane(const unsigned char *ycc, uint32_t w, uint32_t h, int comp, const grab_img_t *src, int scale, int range)
+{
+    double se = 0;
+    uint32_t sw = src->width;
+    const unsigned char *Y = src->data, *C = src->data + (size_t)src->width * src->height;
+    for (uint32_t y = 0; y < h; y++)
+        for (uint32_t x = 0; x < w; x++) {
+            double ref;
+            if (comp == 0) {
+                ref = scale == 1 ? Y[(size_t)y * sw + x]
+                                 : (Y[(size_t)(2 * y) * sw + 2 * x] + Y[(size_t)(2 * y) * sw + 2 * x + 1] +
+                                    Y[(size_t)(2 * y + 1) * sw + 2 * x] + Y[(size_t)(2 * y + 1) * sw + 2 * x + 1]) / 4.0;
+                if (range == JPEG_RANGE_LIMITED) ref = (ref - 16) * 255.0 / 219.0;
+            } else {
+                /* chroma sample covering this output pixel (nearest; the decoder interpolates) */
+                uint32_t cx = scale == 1 ? x / 2 : x, cy = scale == 1 ? y / 2 : y;
+                int off = comp == 2 ? 0 : 1;   /* NV21: V first; Cb = U (comp 1), Cr = V (comp 2) */
+                ref = C[(size_t)cy * sw + 2 * cx + off];
+                if (range == JPEG_RANGE_LIMITED) ref = (ref - 128) * 255.0 / 224.0 + 128;
+            }
+            if (ref < 0) ref = 0;
+            if (ref > 255) ref = 255;
+            double d = ycc[((size_t)y * w + x) * 3 + comp] - ref;
+            se += d * d;
+        }
+    double mse = se / ((double)w * h);
+    return mse <= 0 ? 99.0 : 10.0 * log10(255.0 * 255.0 / mse);
+}
+
+static void test_jpeg(void)
+{
+    char err[256], meta[128];
+    grab_img_t img;
+    unsigned char *f = NULL, *ycc = NULL;
+    size_t fl = 0;
+    uint32_t ow = 0, oh = 0, dw = 0, dh = 0;
+    int samp[6];
+
+    T(grab_jpeg_range_of("full") == JPEG_RANGE_FULL && grab_jpeg_range_of("limited") == JPEG_RANGE_LIMITED && grab_jpeg_range_of("tv") < 0 &&
+      grab_jpeg_range_of(NULL) < 0 && !strcmp(grab_jpeg_range_name(JPEG_RANGE_LIMITED), "limited"), "jpeg: range names");
+
+    /* sizes: 1080p-like multiple of 8 (luma used in place), widths/heights that are not multiples of 8 / 16 */
+    static const uint32_t sz[][2] = { { 96, 64 }, { 64, 40 }, { 70, 38 }, { 18, 16 }, { 200, 120 } };
+    for (unsigned i = 0; i < ARRAY_SIZE(sz); i++) {
+        unsigned char *p = tj_frame(sz[i][0], sz[i][1], &img);
+        grab_jpeg_opts_t o = { 95, 1, JPEG_RANGE_FULL };
+        int r = grab_jpeg_encode(&img, &o, &f, &fl, &ow, &oh, meta, sizeof meta, err, sizeof err);
+        int d = r ? -1 : tj_decode(f, fl, &ycc, &dw, &dh, samp);
+        T(r == 0 && f && fl > 100 && f[0] == 0xff && f[1] == 0xd8 && f[fl - 2] == 0xff && f[fl - 1] == 0xd9 && ow == sz[i][0] && oh == sz[i][1],
+          "jpeg %ux%u: encoded (%s, %lu bytes)", sz[i][0], sz[i][1], r ? err : meta, (unsigned long)fl);
+        T(d == 0 && dw == sz[i][0] && dh == sz[i][1] && samp[0] == 2 && samp[1] == 2 && samp[2] == 1 && samp[3] == 1 && samp[4] == 1 && samp[5] == 1,
+          "jpeg %ux%u: decodes as %ux%u YCbCr 4:2:0", sz[i][0], sz[i][1], dw, dh);
+        if (!d) {
+            double py = tj_psnr_plane(ycc, dw, dh, 0, &img, 1, JPEG_RANGE_FULL), pb = tj_psnr_plane(ycc, dw, dh, 1, &img, 1, JPEG_RANGE_FULL),
+                   pr = tj_psnr_plane(ycc, dw, dh, 2, &img, 1, JPEG_RANGE_FULL);
+            T(py > 38 && pb > 30 && pr > 30, "jpeg %ux%u: Y/Cb/Cr match the frame (PSNR %.1f / %.1f / %.1f dB; Cb = U, Cr = V)",
+              sz[i][0], sz[i][1], py, pb, pr);
+        }
+        free(f); f = NULL; free(ycc); ycc = NULL;
+        free(p);
+    }
+
+    /* meta: quality, luma range; JFIF APP0 present */
+    unsigned char *p = tj_frame(64, 48, &img);
+    grab_jpeg_opts_t o = { 0, 0, JPEG_RANGE_FULL };   /* defaults */
+    int r = grab_jpeg_encode(&img, &o, &f, &fl, &ow, &oh, meta, sizeof meta, err, sizeof err);
+    char want[64];
+    unsigned ymin = 255, ymax = 0;
+    for (int i = 0; i < 64 * 48; i++) { if (p[i] < ymin) ymin = p[i]; if (p[i] > ymax) ymax = p[i]; }
+    snprintf(want, sizeof want, "q=%d scale=1 range=full y=%u..%u", JPEG_QUALITY_DEFAULT, ymin, ymax);
+    T(r == 0 && !strcmp(meta, want) && fl > 20 && !memcmp(f + 6, "JFIF", 4), "jpeg: defaults, meta '%s' (want '%s'), JFIF header", meta, want);
+    size_t l80 = fl;
+    free(f); f = NULL;
+    o.quality = 20;
+    r = grab_jpeg_encode(&img, &o, &f, &fl, &ow, &oh, meta, sizeof meta, err, sizeof err);
+    T(r == 0 && fl < l80 && strstr(meta, "q=20"), "jpeg: quality 20 is smaller (%lu < %lu bytes)", (unsigned long)fl, (unsigned long)l80);
+    free(f); f = NULL;
+
+    /* half size: 2x2 average of luma and chroma */
+    o.quality = 95;
+    o.scale = 2;
+    r = grab_jpeg_encode(&img, &o, &f, &fl, &ow, &oh, meta, sizeof meta, err, sizeof err);
+    int d = r ? -1 : tj_decode(f, fl, &ycc, &dw, &dh, samp);
+    T(r == 0 && ow == 32 && oh == 24 && d == 0 && dw == 32 && dh == 24 && strstr(meta, "scale=2"), "jpeg scale 2: 64x48 -> %ux%u", ow, oh);
+    if (!d) {
+        double py = tj_psnr_plane(ycc, dw, dh, 0, &img, 2, JPEG_RANGE_FULL), pc = tj_psnr_plane(ycc, dw, dh, 2, &img, 2, JPEG_RANGE_FULL);
+        T(py > 36 && pc > 28, "jpeg scale 2: luma / Cr are the 2x2 averages (PSNR %.1f / %.1f dB)", py, pc);
+    }
+    free(f); f = NULL; free(ycc); ycc = NULL;
+
+    /* range limited: 16 -> 0, 235 -> 255, chroma 128 stays */
+    o.scale = 1;
+    o.range = JPEG_RANGE_LIMITED;
+    r = grab_jpeg_encode(&img, &o, &f, &fl, &ow, &oh, meta, sizeof meta, err, sizeof err);
+    d = r ? -1 : tj_decode(f, fl, &ycc, &dw, &dh, samp);
+    if (!d) {
+        double py = tj_psnr_plane(ycc, dw, dh, 0, &img, 1, JPEG_RANGE_LIMITED), pr = tj_psnr_plane(ycc, dw, dh, 2, &img, 1, JPEG_RANGE_LIMITED);
+        T(py > 36 && pr > 28 && strstr(meta, "range=limited"), "jpeg range limited: expanded to 0..255 (PSNR %.1f / %.1f dB)", py, pr);
+    } else T(0, "jpeg range limited: encode/decode failed (%s)", err);
+    free(f); f = NULL; free(ycc); ycc = NULL;
+    memset(p, 16, 64 * 24);                  /* top half black, bottom half white (video levels), neutral chroma */
+    memset(p + 64 * 24, 235, 64 * 24);
+    memset(p + 64 * 48, 128, 64 * 24);
+    r = grab_jpeg_encode(&img, &o, &f, &fl, &ow, &oh, meta, sizeof meta, err, sizeof err);
+    d = r ? -1 : tj_decode(f, fl, &ycc, &dw, &dh, samp);
+    T(d == 0 && ycc[(5 * 64 + 5) * 3] <= 2 && ycc[(40 * 64 + 5) * 3] >= 253 && abs(ycc[(5 * 64 + 5) * 3 + 1] - 128) <= 1 && strstr(meta, "y=16..235"),
+      "jpeg range limited: Y 16 -> %d, 235 -> %d, Cb 128 -> %d (%s)", d ? -1 : ycc[(5 * 64 + 5) * 3], d ? -1 : ycc[(40 * 64 + 5) * 3],
+      d ? -1 : ycc[(5 * 64 + 5) * 3 + 1], meta);
+    free(f); f = NULL; free(ycc); ycc = NULL;
+
+    /* refused: nothing allocated */
+    o.range = JPEG_RANGE_FULL;
+    static const struct { int q, s, rg; uint32_t w, h; size_t len; int kind; const char *what; } bad[] = {
+        { 101, 1, 0, 64, 48, 64 * 48 * 3 / 2, GRAB_YUV, "quality 101" },
+        { 80, 3, 0, 64, 48, 64 * 48 * 3 / 2, GRAB_YUV, "scale 3" },
+        { 80, 1, 7, 64, 48, 64 * 48 * 3 / 2, GRAB_YUV, "range 7" },
+        { 80, 1, 0, 64, 48, 64 * 48 * 2, GRAB_YUV, "length mismatch" },
+        { 80, 1, 0, 64, 48, 64 * 48 * 3 / 2, GRAB_RAW, "raw frame" },
+        { 80, 1, 0, 63, 48, 63 * 48 * 3 / 2, GRAB_YUV, "odd width" },
+        { 80, 1, 0, 8, 8, 8 * 8 * 3 / 2, GRAB_YUV, "8x8 (too small)" },
+        { 80, 2, 0, 66, 48, 66 * 48 * 3 / 2, GRAB_YUV, "scale 2 with width 66" },
+    };
+    for (unsigned i = 0; i < ARRAY_SIZE(bad); i++) {
+        grab_img_t b = img;
+        b.width = bad[i].w; b.height = bad[i].h; b.len = bad[i].len; b.kind = bad[i].kind;
+        grab_jpeg_opts_t bo = { bad[i].q, bad[i].s, bad[i].rg };
+        f = (unsigned char *)1;
+        r = grab_jpeg_encode(&b, &bo, &f, &fl, &ow, &oh, meta, sizeof meta, err, sizeof err);
+        T(r == GRAB_E_FORMAT && !f && fl == 0 && err[0], "jpeg: %s refused (%s)", bad[i].what, err);
+    }
+    f = NULL;
+    free(p);
+
+    /* grab_yuv + grab_jpeg_encode, then GET /api/jpeg through the server */
+    char st[] = "/tmp/aegrab_ut_jpeg.state";
+    grab_opts_t go = { GRAB_YUV, 0, 2000, 0, 3, st, GRAB_VI_RAW_CHN };
+    mk_reset();
+    r = grab_yuv(&mk_ops, &go, &img, err, sizeof err);
+    grab_jpeg_opts_t jo = { 90, 1, JPEG_RANGE_FULL };
+    unsigned char *nv = r ? NULL : img.data;
+    grab_img_t keep = img;
+    int r2 = r ? -1 : grab_jpeg_encode(&img, &jo, &f, &fl, &ow, &oh, meta, sizeof meta, err, sizeof err);
+    d = r2 ? -1 : tj_decode(f, fl, &ycc, &dw, &dh, samp);
+    T(d == 0 && dw == MW && dh == MH && tj_psnr_plane(ycc, dw, dh, 0, &keep, 1, JPEG_RANGE_FULL) > 30, "jpeg: grab_yuv + grab_jpeg_encode (%s)", meta);
+    free(f); f = NULL; free(ycc); ycc = NULL;
+
+    grab_srv_t s;
+    srv_resp_t rp;
+    grab_srv_init(&s, &mk_ops, &go, NULL);
+    T(s.jpeg.quality == JPEG_QUALITY_DEFAULT && s.jpeg.scale == 1 && s.jpeg.range == JPEG_RANGE_FULL, "serve: jpeg defaults after init");
+    mk_reset();
+    M.old_frames = 2;
+    srv_get(&s, "GET", "/api/jpeg", NULL, &rp);
+    d = rp.status == 200 && rp.body ? tj_decode((unsigned char *)rp.body, rp.blen, &ycc, &dw, &dh, samp) : -1;
+    T(rp.status == 200 && strstr(rp.head, "Content-Type: image/jpeg") && strstr(rp.head, "X-Frame-Type: jpeg") &&
+      strstr(rp.head, "X-Frame-Format: jpeg\r\n") && strstr(rp.head, "Content-Disposition: inline; filename=\"aegrab-") &&
+      strstr(rp.head, ".jpg\"") &&strstr(rp.head, "X-Jpeg-Meta: q=80 scale=1 range=full y=") && hdr_long(&rp, "X-Frame-Width") == MW &&
+      hdr_long(&rp, "X-Frame-Height") == MH && hdr_long(&rp, "X-Frame-Skipped") == 2 && hdr_long(&rp, "X-Frame-Queued") == 0 &&
+      hdr_long(&rp, "X-Frame-Encode-Ms") >= 0 && hdr_long(&rp, "X-Frame-Copy-Ms") >= 0 && hdr_long(&rp, "Content-Length") == (long)rp.blen &&
+      strstr(rp.head, "Cache-Control: no-store") && d == 0 && dw == MW && dh == MH && M.gets == M.rels && M.set_attr_calls == 0,
+      "serve: GET /api/jpeg -> image/jpeg %ux%u (status %d)", dw, dh, rp.status);
+    if (!d) T(tj_psnr_plane(ycc, dw, dh, 0, &keep, 1, JPEG_RANGE_FULL) > 30, "serve: /api/jpeg picture = the yuv frame");
+    free(rp.body); free(ycc); ycc = NULL;
+    free(nv);
+    mk_reset();
+    srv_do(&s, "POST /api/jpeg HTTP/1.1\r\nContent-Length: 34\r\n\r\nquality=50&scale=2&range=limited&x", 0, &rp);
+    T(rp.status == 400 && rp.body && strstr(rp.body, "unknown parameter 'x'") && M.gets == 0, "serve: POST /api/jpeg with an unknown parameter -> 400");
+    free(rp.body);
+    mk_reset();
+    srv_do(&s, "POST /api/jpeg HTTP/1.1\r\nContent-Length: 32\r\n\r\nquality=50&scale=2&range=limited", 0, &rp);
+    T(rp.status == 200 && hdr_long(&rp, "X-Frame-Width") == MW / 2 && hdr_long(&rp, "X-Frame-Height") == MH / 2 &&
+      strstr(rp.head, "X-Jpeg-Meta: q=50 scale=2 range=limited") && rp.body && (unsigned char)rp.body[0] == 0xff,
+      "serve: POST /api/jpeg quality=50&scale=2&range=limited -> %ldx%ld (status %d)", hdr_long(&rp, "X-Frame-Width"), hdr_long(&rp, "X-Frame-Height"), rp.status);
+    free(rp.body);
+    mk_reset();
+    M.queue_model = 1;
+    M.old_frames = 3;
+    srv_get(&s, "GET", "/api/jpeg?max_age_ms=60000", NULL, &rp);
+    T(rp.status == 200 && hdr_long(&rp, "X-Frame-Queued") == 1 && hdr_long(&rp, "X-Frame-Pts") == 4000 && hdr_long(&rp, "X-Frame-Skipped") == 2 &&
+      M.gets == 3 && M.gets == M.rels, "serve: /api/jpeg?max_age_ms -> newest queued frame, no wait");
+    free(rp.body);
+    mk_reset();
+    M.queue_model = 1;
+    M.old_frames = 1;
+    srv_get(&s, "GET", "/api/yuv?max_age_ms=60000", NULL, &rp);
+    T(rp.status == 200 && hdr_long(&rp, "X-Frame-Queued") == 1 && rp.blen == MW * MH * 3 / 2 && !strstr(rp.head, "X-Frame-Encode-Ms:"),
+      "serve: /api/yuv?max_age_ms -> queued frame as NV21");
+    free(rp.body);
+    static const char *const badj[] = { "/api/jpeg?quality=0", "/api/jpeg?quality=101", "/api/jpeg?scale=3", "/api/jpeg?range=tv",
+                                        "/api/jpeg?compress=1", "/api/jpeg?raw_chn=19", "/api/jpeg?max_age_ms=-1", "/api/yuv?quality=80",
+                                        "/api/raw?max_age_ms=10", "/api/dng?scale=2" };
+    for (unsigned i = 0; i < ARRAY_SIZE(badj); i++) {
+        mk_reset();
+        srv_get(&s, "GET", badj[i], NULL, &rp);
+        T(rp.status == 400 && rp.body && strstr(rp.body, "bad_param") && M.gets == 0 && M.set_attr_calls == 0, "serve: %s -> 400 (status %d)", badj[i], rp.status);
+        free(rp.body);
+    }
+    mk_reset();
+    M.empty = 1;
+    srv_get(&s, "GET", "/api/jpeg?timeout_ms=300", NULL, &rp);
+    T(rp.status == 504 && rp.body && strstr(rp.body, "\"timeout\""), "serve: /api/jpeg without a frame -> 504");
+    free(rp.body);
+    s.jpeg.quality = 60; s.jpeg.scale = 2; s.jpeg.range = JPEG_RANGE_LIMITED; s.def.max_age_ms = 500;
+    mk_reset();
+    srv_get(&s, "GET", "/api/jpeg", NULL, &rp);
+    T(rp.status == 200 && strstr(rp.head, "X-Jpeg-Meta: q=60 scale=2 range=limited") && hdr_long(&rp, "X-Frame-Queued") == 0 &&
+      hdr_long(&rp, "X-Frame-Skipped") == 0 && M.gets == 1 && M.gets == M.rels,
+      "serve: --quality/--scale/--range/--max-age-ms are the /api/jpeg defaults (a frame newer than the request ends the drain)");
+    free(rp.body);
+    srv_get(&s, "GET", "/api/status", NULL, &rp);
+    T(rp.status == 200 && rp.body && strstr(rp.body, "\"type\":\"jpeg\"") && strstr(rp.body, "\"jpeg_quality\":60") &&
+      strstr(rp.body, "\"jpeg_scale\":2") && strstr(rp.body, "\"jpeg_range\":\"limited\"") && strstr(rp.body, "\"max_age_ms\":500") &&
+      strstr(rp.body, "\"width\":32"), "serve: /api/status names the jpeg request and defaults (%s)", rp.body ? rp.body : "");
+    free(rp.body);
+    srv_get(&s, "GET", "/", NULL, &rp);
+    T(rp.status == 200 && rp.body && strstr(rp.body, "/api/jpeg") && strstr(rp.body, "max_age_ms"), "serve: GET / lists /api/jpeg");
+    free(rp.body);
     unlink(st);
 }
 
@@ -1558,6 +1883,7 @@ int main(int argc, char **argv)
     test_grab();
     test_grab_srv();
     test_dng(argc > 1 ? argv[1] : "tests/proc_umap_isp.txt");
+    test_jpeg();
     test_v16_nr3d();
     printf("unittest: %d checks, %d failed\n", g_n, g_f);
     return g_f ? 1 : 0;

@@ -4,14 +4,17 @@
  *   aegrab yuv -o /mnt/usb/f.nv21    1920x1080 NV21, as the video (VPSS group 0 channel 3)
  *   aegrab dng -o /mnt/usb/f.dng     the raw frame as a DNG (black/white level, colour, ISO, exposure; --compress = lossless JPEG)
  *   aegrab dng --from f.raw -o f.dng convert a raw file of `aegrab raw` (no device access)
+ *   aegrab jpeg -o /mnt/usb/f.jpg    the yuv frame as a JPEG (libjpeg-turbo; --quality, --scale 2, --range limited)
+ *   aegrab jpeg --from f.nv21 -o f.jpg  convert an NV21 file of `aegrab yuv` (no device access)
  *   aegrab --restore                 undo the VI dump state left by a killed raw grab
- *   aegrab serve -p 8898             HTTP API: GET /api/raw or /api/yuv grabs a frame and returns its bytes
+ *   aegrab serve -p 8898             HTTP API: GET /api/raw, /api/yuv, /api/dng or /api/jpeg grabs a frame and returns it
  *
  * Separate from aetuner on purpose: it never touches the exposure, and a slow USB disk or a
  * failure here cannot stall or kill the exposure daemon.  See GRAB.md. */
 #include "grab.h"
 #include "grab_srv.h"
 #include "grab_dng.h"
+#include "grab_jpeg.h"
 #include "util.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -87,17 +90,21 @@ static const grab_ops_t mpi_ops = {
 static int usage(int rc)
 {
     printf("aegrab %s - grab one frame of the running video pipeline\n"
-           "usage: aegrab raw|yuv|dng -o FILE [options]\n"
+           "usage: aegrab raw|yuv|dng|jpeg -o FILE [options]\n"
            "       aegrab dng --from RAWFILE -o FILE [--size WxH] [dng options]\n"
+           "       aegrab jpeg --from NV21FILE -o FILE [--size WxH] [jpeg options]\n"
            "       aegrab --restore [--state FILE]\n"
            "       aegrab serve [-p PORT] [--bind ADDR] [--token T] [--log FILE] [options]\n"
            "  raw            VI Bayer dump (before the ISP): width x height uint16 little endian, 12 bit values\n"
            "  yuv            VPSS channel frame (after the ISP): NV21 (Y plane, then V/U interleaved), no padding\n"
            "  dng            the raw frame wrapped as a DNG file (CFA, black/white level, ISP white balance + colour matrix)\n"
+           "  jpeg           the yuv frame as a JPEG file (baseline 4:2:0, libjpeg-turbo)\n"
            "  -o FILE        output (written as FILE.tmp, then renamed)\n"
            "  --skip N       discard N more new frames first (default: raw 1, yuv 0)\n"
            "  --timeout-ms MS  give up after MS (default 15000; slow shutter = up to 2 s per frame)\n"
-           "  --vpss G:C     VPSS group:channel for yuv (default 0:3, must already have Depth > 0)\n"
+           "  --vpss G:C     VPSS group:channel for yuv / jpeg (default 0:3, must already have Depth > 0)\n"
+           "  --max-age-ms MS  yuv / jpeg: use the newest frame already queued if at most MS older than the request\n"
+           "                 (no wait; for polling); default 0 = wait for a frame newer than the request\n"
            "  --raw-chn N    VI channel the raw dump is read from, 18..22 (default 19)\n"
            "  --state FILE   raw: record of the original VI dump state (default " STATE_DEFAULT ")\n"
            "  --restore      only undo a VI dump state left by a killed raw grab\n"
@@ -108,14 +115,20 @@ static int usage(int rc)
            "  --isp FILE     ISP state for white balance / colour / ISO / exposure (default /proc/umap/isp; none = built-in)\n"
            "  --from FILE    convert a raw file of `aegrab raw` instead of grabbing (no device needed; --isp default none)\n"
            "  --size WxH     size of the --from file (default 1920x1080)\n"
+           "jpeg options:\n"
+           "  --quality Q    1..100 (default %d)\n"
+           "  --scale 1|2    2 = half width and height (2x2 average), default 1\n"
+           "  --range full|limited  limited = the frame is video range (Y 16..235): expand to 0..255; default full (as is)\n"
+           "  --from FILE    convert an NV21 file of `aegrab yuv` instead of grabbing (no device needed)\n"
            "serve: HTTP API, one grab per request (no web page); --skip/--timeout-ms/--vpss/--raw-chn/--state are the defaults\n"
            "  GET|POST /api/raw?skip=&timeout_ms=&raw_chn=   GET|POST /api/yuv?skip=&timeout_ms=&vpss=G:C\n"
            "  GET|POST /api/dng?skip=&timeout_ms=&raw_chn=&compress=0|1&black=N   (--compress/--black/--isp are the defaults)\n"
+           "  GET|POST /api/jpeg?skip=&timeout_ms=&vpss=&max_age_ms=&quality=&scale=1|2&range=full|limited  (image/jpeg)\n"
            "  GET /api/status   POST /api/restore   (frame bytes in the body, size/pts in X-Frame-* headers)\n"
            "  -p, --port N   TCP port (default %d)      --bind ADDR  listen address (default 0.0.0.0)\n"
            "  --token T      require X-Token: T or token=T     --log FILE  log file (256 KB, rotated to FILE.1)\n"
            "exit: 0 ok, 1 failed (nothing left changed), 2 usage / device not usable, 3 VI dump state not restored\n",
-           GRAB_VERSION, DNG_BLACK_DEFAULT, GRAB_SRV_PORT);
+           GRAB_VERSION, DNG_BLACK_DEFAULT, JPEG_QUALITY_DEFAULT, GRAB_SRV_PORT);
     return rc;
 }
 
@@ -175,8 +188,43 @@ static int convert_raw(const char *from, const char *out, uint32_t w, uint32_t h
     return rc;
 }
 
+/* `aegrab jpeg --from f.nv21 -o f.jpg`: no device access */
+static int convert_nv21(const char *from, const char *out, uint32_t w, uint32_t h, const grab_jpeg_opts_t *j)
+{
+    size_t len = 0;
+    grab_img_t img;
+    memset(&img, 0, sizeof img);
+    img.data = slurp(from, &len);
+    if (!img.data) { fprintf(stderr, "aegrab: cannot read %s: %s\n", from, strerror(errno)); return 1; }
+    if (len != (size_t)w * h * 3 / 2) {
+        fprintf(stderr, "aegrab: %s has %lu bytes, %ux%u NV21 needs %lu (use --size WxH)\n", from, (unsigned long)len, w, h,
+                (unsigned long)w * h * 3 / 2);
+        free(img.data);
+        return 1;
+    }
+    img.kind = GRAB_YUV;
+    img.width = w;
+    img.height = h;
+    img.len = len;
+    unsigned char *jpg = NULL;
+    size_t jl = 0;
+    uint32_t ow = 0, oh = 0;
+    char meta[256], err[256];
+    long long t = now_ms();
+    int r = grab_jpeg_encode(&img, j, &jpg, &jl, &ow, &oh, meta, sizeof meta, err, sizeof err);
+    long long enc = now_ms() - t;
+    grab_img_free(&img);
+    if (r) { fprintf(stderr, "aegrab: %s\n", err); return 1; }
+    int rc = 0;
+    if (write_file_atomic(out, (const char *)jpg, jl)) { fprintf(stderr, "aegrab: cannot write %s: %s\n", out, strerror(errno)); rc = 1; }
+    else printf("OK jpeg %ux%u %s enc_ms=%lld bytes=%lu file=%s\n", ow, oh, meta, enc, (unsigned long)jl, out);
+    free(jpg);
+    return rc;
+}
+
 /* `aegrab serve`: stays in the foreground; SIGINT / SIGTERM end it (a raw grab in progress is restored first) */
-static int run_server(const grab_opts_t *def, const grab_dng_opts_t *dng, const char *bind_addr, int port, const char *token)
+static int run_server(const grab_opts_t *def, const grab_dng_opts_t *dng, const grab_jpeg_opts_t *jpeg, const char *bind_addr,
+                      int port, const char *token)
 {
     char msg[256];
     int r = grab_restore_stale(&mpi_ops, def->state_path, msg, sizeof msg);
@@ -186,6 +234,7 @@ static int run_server(const grab_opts_t *def, const grab_dng_opts_t *dng, const 
     grab_srv_t s;
     grab_srv_init(&s, &mpi_ops, def, token);
     s.dng = *dng;
+    s.jpeg = *jpeg;
     LOGI("serve %s: listening on %s:%d%s (raw channel %d, vpss %d:%d, state %s)", GRAB_VERSION, bind_addr, port,
          token ? ", token required" : "", def->raw_chn, def->vpss_grp, def->vpss_chn, def->state_path);
     grab_srv_run(&s, lfd);
@@ -198,8 +247,9 @@ int main(int argc, char **argv)
 {
     grab_opts_t opt = { GRAB_RAW, -1, 15000, 0, 3, STATE_DEFAULT, GRAB_VI_RAW_CHN };
     grab_dng_opts_t dopt = { DNG_COMP_NONE, -1, NULL };
+    grab_jpeg_opts_t jopt = { JPEG_QUALITY_DEFAULT, 1, JPEG_RANGE_FULL };
     const char *out = NULL, *bind_addr = "0.0.0.0", *token = NULL, *logf = NULL, *from = NULL;
-    int kind = -1, restore_only = 0, verbose = 0, serve = 0, port = GRAB_SRV_PORT, dng = 0, isp_set = 0;
+    int kind = -1, restore_only = 0, verbose = 0, serve = 0, port = GRAB_SRV_PORT, dng = 0, isp_set = 0, jpg = 0, jpg_set = 0;
     uint32_t fw = 1920, fh = 1080;
     long v;
     for (int i = 1; i < argc; i++) {
@@ -207,6 +257,11 @@ int main(int argc, char **argv)
         if (!strcmp(a, "raw")) kind = GRAB_RAW;
         else if (!strcmp(a, "yuv")) kind = GRAB_YUV;
         else if (!strcmp(a, "dng")) { kind = GRAB_RAW; dng = 1; }
+        else if (!strcmp(a, "jpeg")) { kind = GRAB_YUV; jpg = 1; }
+        else if (!strcmp(a, "--quality") && i + 1 < argc && !parse_int_arg(argv[++i], 1, 100, &v)) { jopt.quality = (int)v; jpg_set = 1; }
+        else if (!strcmp(a, "--scale") && i + 1 < argc && !parse_int_arg(argv[++i], 1, 2, &v)) { jopt.scale = (int)v; jpg_set = 1; }
+        else if (!strcmp(a, "--range") && i + 1 < argc && grab_jpeg_range_of(argv[i + 1]) >= 0) { jopt.range = grab_jpeg_range_of(argv[++i]); jpg_set = 1; }
+        else if (!strcmp(a, "--max-age-ms") && i + 1 < argc && !parse_int_arg(argv[++i], 0, 600000, &v)) opt.max_age_ms = (int)v;
         else if (!strcmp(a, "--compress")) dopt.compression = DNG_COMP_LJ92;
         else if (!strcmp(a, "--black") && i + 1 < argc && !parse_int_arg(argv[++i], 0, DNG_WHITE_12BIT - 1, &v)) dopt.black = (int)v;
         else if (!strcmp(a, "--isp") && i + 1 < argc) { i++; dopt.isp_path = !strcmp(argv[i], "none") ? "" : argv[i]; isp_set = 1; }
@@ -217,7 +272,8 @@ int main(int argc, char **argv)
             if (sscanf(argv[++i], "%ux%u%c", &ww, &hh, &extra) != 2 || ww < 16 || hh < 16 || ww > 8192 || hh > 8192 || (ww & 1) || (hh & 1))
                 return usage(2);
             fw = ww; fh = hh;
-        }        else if (!strcmp(a, "-o") && i + 1 < argc) out = argv[++i];
+        }
+        else if (!strcmp(a, "-o") && i + 1 < argc) out = argv[++i];
         else if (!strcmp(a, "--skip") && i + 1 < argc && !parse_int_arg(argv[++i], 0, 100, &v)) opt.skip = (int)v;
         else if (!strcmp(a, "--timeout-ms") && i + 1 < argc && !parse_int_arg(argv[++i], 100, 600000, &v)) opt.timeout_ms = (int)v;
         else if (!strcmp(a, "--vpss") && i + 1 < argc) {
@@ -240,7 +296,9 @@ int main(int argc, char **argv)
         else { fprintf(stderr, "aegrab: bad argument '%s'\n", a); return usage(2); }
     }
     if (serve ? restore_only || kind >= 0 || out || from : !restore_only && (kind < 0 || !out)) return usage(2);
-    if (from && (!dng || restore_only)) { fprintf(stderr, "aegrab: --from only with dng\n"); return 2; }
+    if (from && (!(dng || jpg) || restore_only)) { fprintf(stderr, "aegrab: --from only with dng or jpeg\n"); return 2; }
+    if (!jpg && !serve && jpg_set) { fprintf(stderr, "aegrab: --quality / --scale / --range only with jpeg or serve\n"); return 2; }
+    if (opt.max_age_ms && !serve && kind != GRAB_YUV) { fprintf(stderr, "aegrab: --max-age-ms only with yuv, jpeg or serve\n"); return 2; }
     if (!dng && !serve && (dopt.compression || dopt.black >= 0 || isp_set)) {
         fprintf(stderr, "aegrab: --compress / --black / --isp only with dng or serve\n");
         return 2;
@@ -248,6 +306,7 @@ int main(int argc, char **argv)
     if (out && strlen(out) > 250) { fprintf(stderr, "aegrab: output path too long\n"); return 2; }
     if (from) {
         log_init(NULL, verbose, 0);
+        if (jpg) return convert_nv21(from, out, fw, fh, &jopt);
         if (!isp_set) dopt.isp_path = "";   /* the ISP state of now says nothing about an old file */
         return convert_raw(from, out, fw, fh, &dopt);
     }
@@ -273,16 +332,33 @@ int main(int argc, char **argv)
         return r == GRAB_E_RESTORE ? 3 : r ? 1 : 0;
     }
 
-    if (serve) return run_server(&opt, &dopt, bind_addr, port, token);
+    if (serve) return run_server(&opt, &dopt, &jopt, bind_addr, port, token);
 
     opt.kind = kind;
     if (opt.skip < 0) opt.skip = kind == GRAB_RAW ? 1 : 0;
     grab_img_t img;
     long long t = now_ms();
     int r = kind == GRAB_RAW ? grab_raw(&mpi_ops, &opt, &img, err, sizeof err) : grab_yuv(&mpi_ops, &opt, &img, err, sizeof err);
-    long long tg = now_ms() - t;
+    long long tg = now_ms() - t, enc_ms = 0;
     int rc = 0;
     char meta[256] = "";
+    if (img.data && jpg) {
+        /* the frame is replaced by its JPEG */
+        unsigned char *d = NULL;
+        size_t dl = 0;
+        char jerr[256];
+        long long te = now_ms();
+        if (grab_jpeg_encode(&img, &jopt, &d, &dl, &img.width, &img.height, meta, sizeof meta, jerr, sizeof jerr)) {
+            fprintf(stderr, "aegrab: %s\n", jerr);
+            grab_img_free(&img);
+            rc = 1;
+        } else {
+            enc_ms = now_ms() - te;
+            free(img.data);
+            img.data = d;
+            img.len = dl;
+        }
+    }
     if (img.data && dng) {
         /* the frame is replaced by its DNG; the ISP state is read right after the grab */
         unsigned char *d = NULL;
@@ -302,6 +378,10 @@ int main(int argc, char **argv)
         if (write_file_atomic(out, (const char *)img.data, img.len) != 0) {
             fprintf(stderr, "aegrab: cannot write %s: %s\n", out, strerror(errno));
             rc = 1;
+        } else if (jpg) {
+            printf("OK jpeg %ux%u %s pts=%llu wait_ms=%lld copy_ms=%ld enc_ms=%lld skipped=%d%s bytes=%lu file=%s\n", img.width, img.height,
+                   meta, (unsigned long long)img.pts, tg, img.copy_ms, enc_ms, img.skipped, img.queued ? " queued=1" : "",
+                   (unsigned long)img.len, out);
         } else {
             printf("OK %s %ux%u %s pts=%llu wait_ms=%lld skipped=%d bytes=%lu file=%s\n", dng ? "dng" : grab_kind_name(kind),
                    img.width, img.height, dng ? meta : kind == GRAB_RAW ? "uint16le-12bit" : "nv21", (unsigned long long)img.pts, tg,

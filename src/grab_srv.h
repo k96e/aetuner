@@ -14,6 +14,7 @@
 
 #include "grab.h"
 #include "grab_dng.h"
+#include "grab_jpeg.h"
 
 #define GRAB_SRV_PORT         8898
 #define GRAB_SRV_RQMAX        8192     /* request head + body */
@@ -21,16 +22,18 @@
 #define GRAB_SRV_SEND_MS      60000    /* the whole response must be sent within this */
 #define GRAB_SRV_TIMEOUT_MAX  120000   /* largest timeout_ms a request may ask for */
 #define GRAB_SRV_DNG          2        /* "kind" of /api/dng (a raw grab, answered as DNG) */
+#define GRAB_SRV_JPEG         3        /* "kind" of /api/jpeg (a yuv grab, answered as JPEG; 1.3.0) */
 
 typedef struct {
     const grab_ops_t *ops;
     const char *token;          /* NULL / "" = no token; else X-Token header or token= parameter */
     grab_opts_t def;            /* defaults: skip (-1 = per kind), timeout_ms, vpss, raw_chn, state_path */
     grab_dng_opts_t dng;        /* defaults of /api/dng (init: uncompressed, black DNG_BLACK_DEFAULT, /proc/umap/isp) */
+    grab_jpeg_opts_t jpeg;      /* defaults of /api/jpeg (init: quality JPEG_QUALITY_DEFAULT, scale 1, full range) */
     /* counters / last result (for /api/status) */
     long long start_ms;
     long requests, grabs_ok, grabs_failed;
-    int  last_kind, last_rc;    /* last_kind -1 = no grab yet; GRAB_SRV_DNG = a dng request */
+    int  last_kind, last_rc;    /* last_kind -1 = no grab yet; GRAB_SRV_DNG / GRAB_SRV_JPEG = a dng / jpeg request */
     long last_wall;
     long long last_wait_ms;
     uint64_t last_pts;

@@ -413,7 +413,7 @@ check(rc == 1 and "RESULT: PARTIAL" in out and "yuv_sharpen not applied" in out 
       "guarded Get: oversized struct and missing MPI disable only their module (exit 1, PARTIAL)")
 
 print("== 7. 1.3.0: sensor HCG (IMX385 0x3009 bit 4, emulated I2C register in the mock)")
-import struct
+import math, struct
 # the mock's shared state file ends with: 0x3009 (u32), GPIO7 DATA (u32), VPSS group 0 VPSS_GRP_ATTR_S (96 bytes),
 # 1.6.1: the AE's E frozen at auto -> manual (double)
 MOCK_TAIL = 4 + 4 + 96
@@ -850,6 +850,78 @@ else:
   check(rc == 2 and "/dev/vi not accessible" in out and not os.path.exists(gst), "aegrab dng (grab) without /dev/vi -> exit 2, no state file")
   rc, out = run([G, "--help"])
   check(rc == 0 and "/api/dng" in out and "--compress" in out, "aegrab --help documents dng")
+
+  print("== 5d. aegrab 1.3.0: jpeg --from (no device; libjpeg-turbo with Neon, static), JPEG markers and pixels")
+
+  def jpeg_info(b):
+      """SOI .. EOI, JFIF APP0, SOF0 -> (width, height, [(id, hv, tq)]) or None"""
+      if len(b) < 4 or b[:2] != b"\xff\xd8" or b[-2:] != b"\xff\xd9":
+          return None
+      i, jfif, sof = 2, False, None
+      while i + 4 <= len(b) and b[i] == 0xff:
+          m, ln = b[i + 1], struct.unpack_from(">H", b, i + 2)[0]
+          if m == 0xe0 and b[i + 4:i + 9] == b"JFIF\0":
+              jfif = True
+          if m == 0xc0:
+              h, w, nc = struct.unpack_from(">HHB", b, i + 5)
+              sof = (w, h, [tuple(b[i + 10 + 3 * k:i + 13 + 3 * k]) for k in range(nc)])
+          if m == 0xda:
+              break
+          i += 2 + ln
+      return sof if jfif else None
+
+  jw, jh = 320, 240
+  nv = bytearray(jw * jh * 3 // 2)
+  for y in range(jh):
+      for x in range(jw):
+          nv[y * jw + x] = 30 + x * 180 // jw + y * 20 // jh
+  for y in range(jh // 2):
+      for x in range(jw // 2):
+          nv[jw * jh + y * jw + 2 * x] = 90 + x * 80 // (jw // 2)        # V
+          nv[jw * jh + y * jw + 2 * x + 1] = 170 - y * 60 // (jh // 2)   # U
+  nvf, jpf, jps = os.path.join(W, "in.nv21"), os.path.join(W, "o.jpg"), os.path.join(W, "os.jpg")
+  with open(nvf, "wb") as f:
+      f.write(nv)
+  rc, out = run([G, "jpeg", "--from", nvf, "--size", "%dx%d" % (jw, jh), "-o", jpf], timeout=60)
+  ymin, ymax = min(nv[:jw * jh]), max(nv[:jw * jh])
+  check(rc == 0 and out.startswith("OK jpeg %dx%d q=80 scale=1 range=full y=%d..%d enc_ms=" % (jw, jh, ymin, ymax)),
+        "aegrab jpeg --from: OK line (%s)" % out.strip()[:120])
+  b = open(jpf, "rb").read() if os.path.exists(jpf) else b""
+  ji = jpeg_info(b)
+  check(ji is not None and ji[0] == jw and ji[1] == jh and [c[1] for c in ji[2]] == [0x22, 0x11, 0x11],
+        "jpeg: baseline JFIF, SOF0 %dx%d, YCbCr 4:2:0 (ARM build)" % (jw, jh))
+  try:
+      from PIL import Image
+      import io
+      im = Image.open(io.BytesIO(b))
+      im.draft("YCbCr", im.size)
+      ycc = im.convert("YCbCr").tobytes() if b else b""
+      se = sum((ycc[3 * k] - nv[k]) ** 2 for k in range(0, jw * jh, 7)) / len(range(0, jw * jh, 7))
+      psnr = 10 * math.log10(255 * 255 / se) if se > 0 else 99
+      ccr = sum(ycc[3 * (y * jw + x) + 2] - nv[jw * jh + (y // 2) * jw + 2 * (x // 2)] for y in range(0, jh, 9) for x in range(0, jw, 9))
+      check(psnr > 35 and abs(ccr) / ((jh // 9 + 1) * (jw // 9 + 1)) < 3, "jpeg: decoded luma / Cr match the NV21 input (PSNR %.1f dB)" % psnr)
+  except ImportError:
+      print("  note: no PIL - pixel comparison skipped")
+  rc, out = run([G, "jpeg", "--from", nvf, "--size", "%dx%d" % (jw, jh), "-o", jps, "--scale", "2", "--quality", "50", "--range", "limited"], timeout=60)
+  bs = open(jps, "rb").read() if os.path.exists(jps) else b""
+  js = jpeg_info(bs)
+  check(rc == 0 and "OK jpeg %dx%d q=50 scale=2 range=limited" % (jw // 2, jh // 2) in out and js is not None and js[:2] == (jw // 2, jh // 2)
+        and len(bs) < len(b), "jpeg --scale 2 --quality 50 --range limited: %dx%d, smaller (%d < %d bytes)" % (jw // 2, jh // 2, len(bs), len(b)))
+  rc, out = run([G, "jpeg", "--from", nvf, "-o", jpf], timeout=30)
+  check(rc == 1 and "NV21 needs" in out, "jpeg --from with the wrong size -> exit 1")
+  rc, out = run([G, "jpeg", "--from", os.path.join(W, "nope.nv21"), "-o", jpf], timeout=30)
+  check(rc == 1 and "cannot read" in out, "jpeg --from a missing file -> exit 1")
+  rc, out = run([G, "jpeg", "--from", nvf, "--size", "322x240", "-o", jps, "--scale", "2"], timeout=30)
+  check(rc == 1, "jpeg --scale 2 of a width not divisible by 4 -> exit 1")
+  for bad in (["jpeg", "-o", "x", "--quality", "0"], ["jpeg", "-o", "x", "--quality", "101"], ["jpeg", "-o", "x", "--scale", "3"],
+              ["jpeg", "-o", "x", "--range", "tv"], ["yuv", "-o", "x", "--quality", "80"], ["dng", "-o", "x", "--scale", "2"],
+              ["raw", "-o", "x", "--max-age-ms", "100"], ["yuv", "--from", nvf, "-o", "x"], ["jpeg", "-o", "x", "--max-age-ms", "-1"]):
+      rc, out = run([G] + bad)
+      check(rc == 2, "aegrab %s -> exit 2" % " ".join(bad[:4]))
+  rc, out = run([G, "jpeg", "-o", os.path.join(W, "g.jpg"), "--max-age-ms", "200"], timeout=30)
+  check(rc == 2 and "/dev/vpss not accessible" in out and not os.path.exists(os.path.join(W, "g.jpg")), "aegrab jpeg (grab) without /dev/vpss -> exit 2, no output")
+  rc, out = run([G, "--help"])
+  check(rc == 0 and "/api/jpeg" in out and "--quality" in out and "--max-age-ms" in out, "aegrab --help documents jpeg")
 
 
 print("\nintegration: %d passed, %d failed  (work dir %s)" % (PASS, FAIL, W))

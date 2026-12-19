@@ -190,6 +190,55 @@ static void release(const src_t *s, const grab_frame_t *fr)
     if (r) LOGW("Release%sFrame: %#x", s->opt->kind == GRAB_RAW ? "" : "Chn", (unsigned)r);
 }
 
+/* layout / format / pts checks of a frame just fetched; on failure it is released */
+static int fetched_ok(const src_t *s, grab_frame_t *fr, uint64_t t0, char *err, size_t n)
+{
+    int c = grab_check_frame(fr, s->opt->kind, err, n);
+    if (c) { release(s, fr); return c; }
+    uint64_t now = 0;
+    if (s->o->cur_pts(&now) == 0 && (fr->f.pts > now + 5000000ull || fr->f.pts + 600000000ull < t0)) {
+        char d[200];
+        lead_desc(&fr->f, d, sizeof d);
+        snprintf(err, n, "implausible pts (now %llu, start %llu): %s", (unsigned long long)now, (unsigned long long)t0, d);
+        release(s, fr);
+        return GRAB_E_FORMAT;
+    }
+    return 0;
+}
+
+/* 1.3.0 (yuv, max_age_ms): empty the queue without waiting (timeout 0) and keep only the newest
+ * frame (stopping early at a frame newer than t0); it is used if its pts is at most max_age_ms
+ * before t0.  *got = 1: fr is held.  Every other frame taken out is released and counted in *skipped. */
+static int latest_frame(const src_t *s, grab_frame_t *fr, uint64_t t0, int *skipped, int *got, char *err, size_t n)
+{
+    const grab_ops_t *o = s->o;
+    grab_frame_t tmp;
+    *got = 0;
+    for (int i = 0; i < 64; i++) {   /* the queue holds a few frames (depth 8); bounded anyway */
+        if (o->stop_requested && o->stop_requested()) break;   /* next_frame reports it */
+        grab_frame_init(&tmp);
+        int r = s->get(s->opt, o, &tmp, 0);
+        if (r) {
+            if (ERR_CODE(r) == EN_ERR_BUF_EMPTY || r == -1) break;   /* queue empty */
+            snprintf(err, n, "Get%sFrame failed: %#x", s->opt->kind == GRAB_RAW ? "" : "Chn", (unsigned)r);
+            if (*got) { release(s, fr); *got = 0; }
+            return GRAB_E_MPI;
+        }
+        int c = fetched_ok(s, &tmp, t0, err, n);
+        if (c) { if (*got) { release(s, fr); *got = 0; } return c; }
+        if (*got) { release(s, fr); (*skipped)++; }
+        memcpy(fr, &tmp, sizeof tmp);
+        *got = 1;
+        if (fr->f.pts >= t0) break;   /* already newer than the request: as good as waiting */
+    }
+    if (*got && fr->f.pts + (uint64_t)s->opt->max_age_ms * 1000u < t0) {   /* too old: wait for a new one */
+        release(s, fr);
+        (*skipped)++;
+        *got = 0;
+    }
+    return 0;
+}
+
 /* Wait for the first frame with pts >= t0, then skip opt->skip more.  On 0 the frame is held. */
 static int next_frame(const src_t *s, grab_frame_t *fr, uint64_t t0, long long deadline, int *skipped, char *err, size_t n)
 {
@@ -214,16 +263,8 @@ static int next_frame(const src_t *s, grab_frame_t *fr, uint64_t t0, long long d
             snprintf(err, n, "Get%sFrame failed: %#x", s->opt->kind == GRAB_RAW ? "" : "Chn", (unsigned)r);
             return GRAB_E_MPI;
         }
-        int c = grab_check_frame(fr, s->opt->kind, err, n);
-        if (c) { release(s, fr); return c; }
-        uint64_t now = 0;
-        if (o->cur_pts(&now) == 0 && (fr->f.pts > now + 5000000ull || fr->f.pts + 600000000ull < t0)) {
-            char d[200];
-            lead_desc(&fr->f, d, sizeof d);
-            snprintf(err, n, "implausible pts (now %llu, start %llu): %s", (unsigned long long)now, (unsigned long long)t0, d);
-            release(s, fr);
-            return GRAB_E_FORMAT;
-        }
+        int c = fetched_ok(s, fr, t0, err, n);
+        if (c) return c;
         if (fr->f.pts < t0) { release(s, fr); (*skipped)++; continue; }   /* queued before we asked */
         if (skip > 0) { release(s, fr); skip--; (*skipped)++; continue; }
         return 0;
@@ -313,7 +354,9 @@ int grab_raw(const grab_ops_t *o, const grab_opts_t *opt, grab_img_t *img, char 
     img->len = (size_t)f->width * f->height * 2;
     img->data = malloc(img->len);
     if (!packed || !img->data) { snprintf(err, n, "out of memory"); rc = GRAB_E_NOMEM; goto out; }
+    long long tc = now_ms();
     if ((rc = copy_plane(o, f->phy[0], f->stride[0], f->stride[0], f->height, packed, err, n))) goto out;
+    img->copy_ms = (long)(now_ms() - tc);
     release(&s, &fr);   /* give the VB block back before the (slower) unpacking */
     held = 0;
     grab_unpack12(packed, img->stride0, img->width, img->height, (uint16_t *)img->data);
@@ -350,18 +393,29 @@ int grab_yuv(const grab_ops_t *o, const grab_opts_t *opt, grab_img_t *img, char 
     if ((r = o->cur_pts(&t0))) { snprintf(err, n, "HI_MPI_SYS_GetCurPts: %#x", (unsigned)r); return GRAB_E_MPI; }
     grab_frame_t fr;
     src_t s = { o, opt, vp_get, vp_rel };
-    int rc = next_frame(&s, &fr, t0, now_ms() + deadline_of(opt), &img->skipped, err, n);
-    if (rc) return rc;
+    int rc = 0, got = 0;
+    if (opt->max_age_ms > 0 && opt->skip <= 0 && (rc = latest_frame(&s, &fr, t0, &img->skipped, &got, err, n))) return rc;
+    if (!got) {
+        int sk = 0;
+        rc = next_frame(&s, &fr, t0, now_ms() + deadline_of(opt), &sk, err, n);
+        img->skipped += sk;
+        if (rc) return rc;
+    }
+    img->queued = got && fr.f.pts < t0;
     const grab_frame_lead_t *f = &fr.f;
     img->width = f->width; img->height = f->height; img->stride0 = f->stride[0]; img->stride1 = f->stride[1];
     img->pixfmt = f->pixfmt; img->pts = f->pts; img->t0 = t0;
     size_t ylen = (size_t)f->width * f->height;
     img->len = ylen * 3 / 2;
     img->data = malloc(img->len);
+    long long tc = now_ms();
     if (!img->data) { snprintf(err, n, "out of memory"); rc = GRAB_E_NOMEM; }
     else if (!(rc = copy_plane(o, f->phy[0], f->stride[0], f->width, f->height, img->data, err, n)))
         rc = copy_plane(o, f->phy[1], f->stride[1], f->width, f->height / 2, img->data + ylen, err, n);
+    img->copy_ms = (long)(now_ms() - tc);
     release(&s, &fr);
+    LOGD("yuv: %ux%u pts %llu%s, %d discarded, copy %ld ms", f->width, f->height, (unsigned long long)f->pts,
+         got ? " (already queued)" : "", img->skipped, img->copy_ms);
     if (rc) grab_img_free(img);
     return rc;
 }
