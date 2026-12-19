@@ -11,7 +11,7 @@
 | 1.0.2 | yuv 颜色经实物确认为 NV21（蓝色窗帘）。**raw 在通道 19 成功**：`--raw-chn 19` 输出 `OK raw 1920x1080 ... wait_ms=384 skipped=1`；18 和 20 仍然超时。打开 dump 后通道 18～22 的帧深度只有被设置的那个为 1，没有别的通道被驱动改动。图像检查：值在 98～4095 之间，Gr 和 Gb 两个绿色平面均值几乎相同（782.4 / 783.1，中位数都是 598），说明 RGGB 排列和 12 bit 拼包顺序都对；最暗处 R/B 约 230、G 约 248，即黑电平约 240；去马赛克后画面正常，没有错位或条纹 | 新增 `--raw-chn N`（18～22，默认 18）：从哪个 VI 通道取 dump 帧。SDK 头文件注释说 dev 0 有 3 个 raw 通道（18、19、20），18 是 `VIU_GET_RAW_CHN` 宏算的，V1.0.4.0 可能不同。打开 dump 后打印 18～22 各通道的帧深度。状态文件多记一项 `chn=`（旧文件没有这一项时按 18 处理） |
 | 1.0.3 | — | `--raw-chn` 默认值改为 19。旧版本留下的状态文件没有 `chn=`，仍按 18 恢复（那几版只用过 18） |
 | 1.1.0 | 未上机（取帧流程与 1.0.3 相同，只是加了 HTTP 入口） | 新增 `aegrab serve`：常驻进程，监听 TCP 端口，每个请求抓一帧并在响应体里直接返回（第 8 节）。没有网页，只有接口。命令行的 raw / yuv / `--restore` 不变 |
-| 1.3.0 | 未上机。JPEG 编码在 qemu 里用设备的 ld-uClibc 跑通（包括 libjpeg-turbo 的 TLS 段），输出用 libjpeg 和 Pillow 解码核对。设备上的耗时还没测，见 10.5 节 | 新增 `aegrab jpeg`（`--quality`、`--scale 2`、`--range limited`、`--from f.nv21`）和 `/api/jpeg`；yuv / jpeg 新增 `--max-age-ms` / `max_age_ms`（取队列里已有的最新帧，不等新帧，第 10.3 节）。所有响应多了 `X-Frame-Copy-Ms`、`X-Frame-Queued`，dng / jpeg 多了 `X-Frame-Encode-Ms`。修复：HTTP 参数不带 `=`（如 `?foo`）时 serve 进程崩溃。raw / yuv / dng 的取帧和输出不变 |
+| 1.3.0 | **jpeg 成功**（2026-12-19，`aegrab serve`，1080p q=80，7 次请求）：`copy_ms` 41～44，`enc_ms` 74～82（细节和噪点多的一帧 105 ms、790 KB），一般画面 157～188 KB；`wait_ms` 57～93（含复制），单次请求合计约 130～170 ms。`skipped` 每次 8～9，通道 3 的队列每次都是满的，说明没有别的程序在取这个通道。`y=` 出现过 0、6、13 和 255，**VPSS 输出是全范围**，默认 `range=full` 正确。每秒一次连续轮询正常。`max_age_ms`、`scale=2` 还没在设备上试 | 新增 `aegrab jpeg`（`--quality`、`--scale 2`、`--range limited`、`--from f.nv21`）和 `/api/jpeg`；yuv / jpeg 新增 `--max-age-ms` / `max_age_ms`（取队列里已有的最新帧，不等新帧，第 10.3 节）。所有响应多了 `X-Frame-Copy-Ms`、`X-Frame-Queued`，dng / jpeg 多了 `X-Frame-Encode-Ms`。修复：HTTP 参数不带 `=`（如 `?foo`）时 serve 进程崩溃。raw / yuv / dng 的取帧和输出不变 |
 | 1.2.0 | 未上机（取帧流程不变）。DNG 写入已用一帧实拍 raw（ISO 4786）离线验证：LibRaw（rawpy）和 imagecodecs 读出的像素与原 raw 逐位相同，压缩与不压缩都是；`exiftool -validate` 为 OK；LibRaw 算出的 camera→sRGB 矩阵就是 ISP 的 CCM，白平衡与视频一致 | 新增 `aegrab dng`、`--compress`（无损 JPEG）、`--black`、`--isp`，`aegrab dng --from f.raw` 离线转换已有的 raw 文件；HTTP 新增 `/api/dng`（第 9 节）。raw / yuv 的行为不变 |
 
 做成独立程序的原因：写 U 盘可能卡住几秒，帧结构体的 ABI 也有风险（第 4 节）。放在 aetuner 里，这两种情况都会拖住或打断曝光接管。
@@ -87,7 +87,7 @@ OK jpeg 1920x1080 q=80 scale=1 range=full y=4..251 pts=123456789 wait_ms=60 copy
 | raw | 每像素一个 uint16（小端），值为 0～4095（12 bit），按行排列，没有行填充，没有文件头。Bayer 排列为 RGGB（与 `/proc/umap/isp` 的 `Bayer` 一致，已用实拍数据核对）。**没有减黑电平**，实测黑电平约 240 | 1920×1080×2 = 4,147,200 字节 |
 | dng | 1.2.0：DNG 文件，里面是与 raw 相同的像素（16 bit 容器，12 bit 值，RGGB，没有减黑电平），另带黑电平、白电平、白平衡、颜色矩阵、ISO、曝光时间。可选无损压缩。见第 9 节 | 不压缩 4,147,840 字节；压缩后视画面而定（实拍帧 2,697,486 字节） |
 | yuv | NV21：先是 Y 平面（宽×高），再是 V/U 交错的色度平面（宽×高/2）。没有行填充，没有文件头。已用实拍颜色核对 | 1920×1080×1.5 = 3,110,400 字节 |
-| jpeg | 1.3.0：基线 JPEG（JFIF，YCbCr 4:2:0，标准 Huffman 表），由 yuv 帧直接编码，见第 10 节 | 视画面和质量而定，1080p q=80 约 0.2～0.5 MB |
+| jpeg | 1.3.0：基线 JPEG（JFIF，YCbCr 4:2:0，标准 Huffman 表），由 yuv 帧直接编码，见第 10 节 | 视画面和质量而定，1080p q=80 实测一般 160～190 KB，噪点多时约 0.8 MB |
 
 在电脑上查看：
 
@@ -422,7 +422,7 @@ curl -o f.jpg "http://192.168.1.138:8898/api/jpeg?quality=85"
 
 ### 10.2 电平范围（`--range` / `range=`）
 
-JFIF 规定 YCbCr 是全范围（0～255）。VPSS 输出的是全范围还是视频电平（Y 16～235、C 16～240），取决于 robcat 设的 CSC（robcat 里有 `HI_MPI_VI_SetCSCAttr`，但没有读出它设的值），**这台机器上还没有核对**。
+JFIF 规定 YCbCr 是全范围（0～255）。VPSS 输出的是全范围还是视频电平（Y 16～235、C 16～240），取决于 robcat 设的 CSC（robcat 里有 `HI_MPI_VI_SetCSCAttr`）。**2026-12-19 设备实测是全范围**：几帧的 `y=` 分别为 0..240、6..255、13..255、23..255，低于 16、高于 235 的值都有。所以用默认的 `full` 即可，`limited` 只在 robcat 改了 CSC 时才需要。
 
 - 默认 `full`：样本原样写进 JPEG，一个字节都不改。
 - `limited`：先按 `Y' = (Y − 16) × 255 / 219`、`C' = (C − 128) × 255 / 224 + 128` 展开（查表，超出范围的截断），再编码。
@@ -472,21 +472,31 @@ while true; do curl -s -o latest.jpg "http://192.168.1.138:8898/api/jpeg?scale=2
 | 部分 | 说明 |
 |---|---|
 | 等帧 | 0～40 ms（25 fps）；用了 `max_age_ms` 且队列里有帧时为 0。只占时间，不占 CPU |
-| 复制 | 从 MMZ 读 3.1 MB。`HI_MPI_SYS_Mmap` 的映射不经缓存（第 5 节），这是取帧里最占 CPU 的一步，估计 30～60 ms。实际值看 `copy_ms` / `X-Frame-Copy-Ms`。`scale=2` 也要读完整的一帧 |
-| 编码 | 占 CPU。`scale=2` 只有约 1/4 的像素。实际值看 `enc_ms` / `X-Frame-Encode-Ms` |
-| 发送 | 1080p q=80 约 0.2～0.5 MB，`scale=2` 约其 1/4 |
+| 复制 | 从 MMZ 读 3.1 MB。`HI_MPI_SYS_Mmap` 的映射不经缓存（第 5 节），**实测 41～44 ms**，占 CPU。`scale=2` 也要读完整的一帧 |
+| 编码 | 占 CPU，1080p q=80 **实测 74～82 ms**，细节和噪点多时约 105 ms。`scale=2` 只有约 1/4 的像素 |
+| 发送 | 1080p q=80 实测一般 160～190 KB，噪点多的画面可到约 0.8 MB；`scale=2` 约其 1/4 |
 | 抢帧 | 每次请求都会把通道 3 队列里的旧帧取走丢掉（第 4 节）。如果 robcat 也从这个通道取帧（例如人脸检测），轮询期间它会少拿到这些帧。1.0.0 实测队列是满的（8 帧），说明当时没有别的程序在取，但轮询时仍建议确认人脸检测、抓拍功能正常 |
 | 与 raw / dng | 请求按顺序处理：轮询期间的 raw 请求最多多等一次 jpeg 请求；正在抓 raw（慢快门下 4～6 s）时，jpeg 请求排在后面 |
 
-建议：完整 1080p 每秒 1～2 张，`scale=2` 可以更快；有余量时再加。编码会和 robcat、aetuner 抢 CPU，可以把 aegrab 的优先级调低：
+按实测，一次 1080p 请求约占 120 ms CPU（复制 + 编码），墙钟时间约 130～170 ms。每秒 1 张约占一个核的 12%，每秒 2 张约 25%。建议：完整 1080p 每秒 1～2 张；要更快就用 `scale=2`，再加 `max_age_ms=200` 省掉等帧。编码会和 robcat、aetuner 抢 CPU，可以把 aegrab 的优先级调低：
 
 ```bash
 nice -n 10 ./aegrab serve -p 8898 --log /mnt/ram/aegrab.log &
 ```
 
-### 10.5 性能（待上机）
+### 10.5 性能（1080p 已上机，`scale=2` / `max_age_ms` 待测）
 
-还没有设备上的数据。qemu（x86 上模拟 ARM）里 1080p q=80 编码约 95 ms、`scale=2` 约 36 ms，这只说明能跑，和真机速度无关。估计设备上 1080p 编码在几十毫秒的量级，`scale=2` 约为其 1/4；复制估计 30～60 ms。上机时请记下：
+2026-12-19 设备实测（`aegrab serve`，`/api/jpeg` 默认参数，7 次请求）：
+
+| 项目 | 实测 |
+|---|---|
+| `copy_ms` | 41～44 |
+| `enc_ms` | 74～82；细节和噪点多的一帧 105 |
+| `wait_ms`（等帧 + 复制） | 57～93；有一次 208（同一帧 790 KB、`y=0..240`，画面突变，可能当时帧间隔变长） |
+| 文件大小 | 157～188 KB；噪点多的一帧 790 KB |
+| `skipped` | 8～9：每次请求时队列都是满的，没有别的程序在取通道 3 |
+
+`scale=2` 和 `max_age_ms` 还没有设备数据。按像素数估计，`scale=2` 编码约 20 ms，复制仍是约 42 ms；加 `max_age_ms=200` 后 `wait_ms` 应只剩复制时间。测量方法：
 
 ```bash
 ./aegrab jpeg -o /mnt/ram/t.jpg
