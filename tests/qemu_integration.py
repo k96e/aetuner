@@ -140,6 +140,14 @@ s, h, _ = http("GET", "/")
 check(s == 200 and "<title>aetuner</title>" in h, "GET / serves web UI")
 s, e, _ = http("GET", "/api/nope")
 check(s == 404, "unknown endpoint 404")
+# 1.6.2: a parameter without '=' crashed the daemon (before the token check)
+for m_, u_, b_, want_ in (("GET", "/api/status?x", None, 200), ("GET", "/api/status?x&y=1&z", None, 200),
+                          ("POST", "/api/config", "persist", 400), ("POST", "/api/config", "exp_max_us", 400)):
+    try:
+        s = http(m_, u_, b_)[0]
+    except OSError as e:
+        s = "no answer: %s" % e
+    check(s == want_ and p.poll() is None, "%s %s%s: parameter without '=' -> %d, daemon alive (%s)" % (m_, u_, " '%s'" % b_ if b_ else "", want_, s))
 
 conf_before = open(conf).read()
 for bad in ("exp_max_us=abc", "again_max=10", "ae_mode=turbo", "nosuchkey=1", "exp_min_us=50000",

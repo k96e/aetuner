@@ -39,19 +39,59 @@ typedef struct {
     uint32_t ystride;
     unsigned char *ybuf, *cb, *cr; /* cb / cr: cstride x ch */
     uint32_t cstride;
-    unsigned char *out;            /* jpeg_mem_dest buffer (malloc'd by libjpeg, kept up to date by it) */
-    unsigned long outlen;
+    unsigned char *out;            /* the JPEG file (malloc'd, grown by out_empty); always the live block */
+    size_t outcap, outlen;
     int quality, nomem;
     char msg[JMSG_LENGTH_MAX + 64];
 } enc_t;
 
+/* Output buffer of the encoder.  Not jpeg_mem_dest: that one stores the buffer address only when it is
+ * created and in jpeg_finish_compress, so after an error in between the caller holds the freed first
+ * block and cannot reach the current one (1.3.0: double free + leak when an enlargement failed). */
+#define OUT_FIRST (64u * 1024)
+
+typedef struct {
+    struct jpeg_destination_mgr pub;   /* first member: ci.dest points to it */
+    enc_t *e;
+} dest_t;
+
+static void out_init(j_compress_ptr c)
+{
+    enc_t *e = ((dest_t *)c->dest)->e;
+    if (!(e->out = malloc(OUT_FIRST))) ERREXIT1(c, JERR_OUT_OF_MEMORY, 10);
+    e->outcap = OUT_FIRST;
+    c->dest->next_output_byte = e->out;
+    c->dest->free_in_buffer = e->outcap;
+}
+
+/* buffer full: double it.  On failure e->out stays valid and grab_jpeg_encode frees it */
+static boolean out_empty(j_compress_ptr c)
+{
+    enc_t *e = ((dest_t *)c->dest)->e;
+    unsigned char *p = realloc(e->out, e->outcap * 2);
+    if (!p) ERREXIT1(c, JERR_OUT_OF_MEMORY, 10);
+    e->out = p;
+    c->dest->next_output_byte = p + e->outcap;
+    c->dest->free_in_buffer = e->outcap;
+    e->outcap *= 2;
+    return TRUE;
+}
+
+static void out_term(j_compress_ptr c)
+{
+    enc_t *e = ((dest_t *)c->dest)->e;
+    e->outlen = e->outcap - c->dest->free_in_buffer;
+}
+
 static uint32_t round8(uint32_t v) { return (v + 7u) & ~7u; }
 
-/* 0 or -1 (e->msg).  The setjmp lives here so that nothing of the caller is clobbered. */
+/* 0 or -1 (e->msg); e->out is the caller's to free either way.
+ * The setjmp lives here so that nothing of the caller is clobbered. */
 static int encode_core(enc_t *e)
 {
     struct jpeg_compress_struct ci;
     jerr_t je;
+    dest_t dst = { { NULL, 0, out_init, out_empty, out_term }, e };
     memset(&ci, 0, sizeof ci);
     ci.err = jpeg_std_error(&je.pub);
     je.pub.error_exit = on_error;
@@ -63,7 +103,7 @@ static int encode_core(enc_t *e)
         return -1;
     }
     jpeg_create_compress(&ci);
-    jpeg_mem_dest(&ci, &e->out, &e->outlen);
+    ci.dest = &dst.pub;
     ci.image_width = e->ow;
     ci.image_height = e->oh;
     ci.input_components = 3;
