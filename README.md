@@ -16,6 +16,8 @@ aetuner 是一个常驻进程。它通过设备上的海思 MPI 库，从 robcat
 
 1.6.1 修复慢快门下手动长曝光达不到设定值的问题（1.6.0 现场设 1.94 s 只有 132 ms）：aetuner 自动把 `exp_min_us` 设成手动快门时间，帧长就不再取决于切换到手动那一刻的画面亮度（见第 0g 节和 [SLOW_SHUTTER.md](SLOW_SHUTTER.md)）。
 
+1.6.2 修复一个崩溃：HTTP 参数不带 `=`（如 `GET /api/status?x`）时 aetuner 段错误退出，发生在 token 检查之前。这样的参数现在按空值处理。其他行为不变，1.6.1 的配置直接可用。同时发布的 aegrab 1.3.1 修复 JPEG 编码中途内存不足时的重复释放和泄漏（GRAB.md 第 0 节）。
+
 **交付内容**：`bin/` 下 4 个 ARM uClibc 二进制（含单帧抓取工具 `aegrab`）、现场测试包 `onsite/`、离线 ABI 校验 `ABI_CHECK.md`、robcat 分析 `ROBCAT_ANALYSIS.md`、源码、测试和工具链脚本。
 
 ## 0g. 1.6.1 相对 1.6.0 的改动（慢快门手动曝光）
@@ -310,6 +312,15 @@ sh tests/onsite_flow.sh . devroot 3  # 02/03 现场脚本的离线全流程（�
 编译和测试用到的设备文件（uClibc 运行库、7 个海思库、`app_start.sh`）已放在 `devroot/`，清单和 md5 见 `devroot/README.md`。用一份新的设备导出时，先用 `toolchain/prep_rootfs.sh` 解包。zip 包会把 `libc.so.0` 等符号链接变成空文件，这个脚本会把它们还原。
 
 工具链：Ubuntu 的 `gcc-arm-linux-gnueabi`（gcc 13），`-mcpu=cortex-a7 -mfloat-abi=softfp`。头文件取自 uClibc 0.9.33.2 源码，`bits/uClibc_config.h` 和启动代码 `crt1.S` 是手写的。链接时只用设备上的原件（uClibc、海思 MPI/ISP/AE 库），不碰宿主机的 glibc；libgcc 静态链入。设备的 `ld-uClibc` 不认 RUNPATH，所以链接用的海思库副本把 SONAME 改成了 `/app/lib/` 下的绝对路径（`patchelf`）。用这套脚本重新编译 1.1.0 的源码，结果与 1.1.0 发布包的 `bin/` 逐字节相同。
+
+## 8g. 离线测试结果（1.6.2 / aegrab 1.3.1）
+
+| 测试 | 结果 |
+|---|---|
+| `ae_unittest`（qemu） | **473/473 通过**（新增 58 项：让 JPEG 编码的每一次内存分配依次失败，检查返回 `NOMEM`、没有剩余内存块、没有重复释放；旧代码在同样的测试下失败） |
+| `tests/qemu_integration.py`（qemu） | **300/300 通过**（新增 4 项：GET / POST 参数不带 `=` 时正常应答，守护进程仍在） |
+| JPEG 输出 | 2 幅图 × 4 组参数，1.3.1 与 1.3.0 的文件逐字节相同 |
+| 未做 | 设备上的 1.6.2 / aegrab 1.3.1 验证 |
 
 ## 8f. 离线测试结果（1.6.1）
 

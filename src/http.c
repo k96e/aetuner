@@ -109,7 +109,7 @@ static void parse_params(http_req_t *r, char *s)
     char *save = NULL;
     for (char *kv = strtok_r(s, "&", &save); kv && r->nparams < HTTP_MAX_PARAMS; kv = strtok_r(NULL, "&", &save)) {
         char *eq = strchr(kv, '=');
-        char *v = "";
+        char *v = kv + strlen(kv);   /* no '=': empty value inside the buffer (urldecode writes to it) */
         if (eq) { *eq = 0; v = eq + 1; }
         urldecode(kv);
         urldecode(v);

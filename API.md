@@ -1,4 +1,4 @@
-# aetuner HTTP API 参考（1.6.1）
+# aetuner HTTP API 参考（1.6.2）
 
 本文档面向调用 aetuner 接口的人：网页、脚本，或在设备上直接操作的人。内容按 `src/aetuner.c`、`src/http.c`、`src/config.c` 的实现整理。下面的返回示例按 mock 后端（`aetuner-mock`）的实际输出整理，`backend`、`io` 等字段换成了真机上的值；数值与真机不同，字段结构相同。
 

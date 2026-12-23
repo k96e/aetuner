@@ -25,6 +25,46 @@
 #include <jpeglib.h>
 
 static int g_n, g_f;
+
+/* Allocation tracing for the out-of-memory tests: the Makefile links the unit tests with
+ * -Wl,--wrap=malloc,--wrap=realloc,--wrap=free.  While g_mt.on, allocation number g_mt.fail_at fails
+ * and every block is recorded: a leak or a second free shows up on any libc, without ASan. */
+void *__real_malloc(size_t n);
+void *__real_realloc(void *p, size_t n);
+void  __real_free(void *p);
+static struct { int on, n, fail_at, live, bad_free; void *p[64]; } g_mt;
+
+static void mt_add(void *p)
+{
+    for (unsigned i = 0; p && i < sizeof g_mt.p / sizeof g_mt.p[0]; i++) if (!g_mt.p[i]) { g_mt.p[i] = p; g_mt.live++; return; }
+}
+static int mt_del(void *p)   /* 1 = p is a live block */
+{
+    for (unsigned i = 0; p && i < sizeof g_mt.p / sizeof g_mt.p[0]; i++) if (g_mt.p[i] == p) { g_mt.p[i] = NULL; g_mt.live--; return 1; }
+    return 0;
+}
+void *__wrap_malloc(size_t n)
+{
+    if (!g_mt.on) return __real_malloc(n);
+    if (++g_mt.n == g_mt.fail_at) return NULL;
+    void *p = __real_malloc(n);
+    mt_add(p);
+    return p;
+}
+void *__wrap_realloc(void *o, size_t n)
+{
+    if (!g_mt.on) return __real_realloc(o, n);
+    if (++g_mt.n == g_mt.fail_at) return NULL;
+    if (o && !mt_del(o)) { g_mt.bad_free++; return NULL; }
+    void *p = __real_realloc(o, n);
+    mt_add(p ? p : o);
+    return p;
+}
+void __wrap_free(void *p)
+{
+    if (g_mt.on && p && !mt_del(p)) { g_mt.bad_free++; return; }   /* not passed on: the test reports it */
+    __real_free(p);
+}
 #define T(cond, ...) do { g_n++; if (!(cond)) { g_f++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
 /* robcat state as read on the device (vreg_single_reads.txt + proc) */
@@ -1490,6 +1530,47 @@ static void test_jpeg(void)
     unlink(st);
 }
 
+/* every allocation of the encoder fails once: no leak, no double free, *out only set on success.
+ * (1.3.0 freed libjpeg's first output buffer twice when a later enlargement failed) */
+static void test_jpeg_oom(void)
+{
+    enum { OW = 640, OH = 480 };
+    char err[256], meta[128];
+    grab_img_t img;
+    memset(&img, 0, sizeof img);
+    img.kind = GRAB_YUV; img.width = OW; img.height = OH; img.len = OW * OH * 3 / 2;
+    img.data = malloc(img.len);
+    if (!img.data) { T(0, "jpeg oom: test image"); return; }
+    uint32_t x = 1;   /* noise: the file outgrows the first output buffer several times */
+    for (size_t i = 0; i < img.len; i++) { x = x * 1103515245u + 12345u; img.data[i] = (unsigned char)(x >> 16); }
+    for (int scale = 1; scale <= 2; scale++) {
+        grab_jpeg_opts_t o = { 95, scale, JPEG_RANGE_FULL };
+        int total = 0, nomem = 0;
+        for (int at = 0; at <= total; at++) {   /* at 0: nothing fails, counts the allocations */
+            unsigned char *f = NULL;
+            size_t fl = 0;
+            uint32_t ow, oh;
+            memset(&g_mt, 0, sizeof g_mt);
+            g_mt.fail_at = at;
+            g_mt.on = 1;
+            int r = grab_jpeg_encode(&img, &o, &f, &fl, &ow, &oh, meta, sizeof meta, err, sizeof err);
+            g_mt.on = 0;
+            if (!at) {
+                total = g_mt.n;
+                T(r == 0 && fl > 65536 && total >= 4, "jpeg oom: scale %d baseline (%d allocations, %lu bytes)", scale, total, (unsigned long)fl);
+            }
+            if (r) nomem++;
+            /* libjpeg retries some pool allocations with a smaller size: success is fine too */
+            T(r == 0 ? f && fl && g_mt.live == 1 : r == GRAB_E_NOMEM && !f && !fl && err[0] && g_mt.live == 0,
+              "jpeg oom: scale %d allocation %d/%d fails -> rc %d, %d blocks left (%s)", scale, at, total, r, g_mt.live, r ? err : "ok");
+            T(g_mt.bad_free == 0, "jpeg oom: scale %d allocation %d/%d fails -> %d frees of a dead block", scale, at, total, g_mt.bad_free);
+            if (!g_mt.bad_free) free(f);
+        }
+        T(nomem >= 4, "jpeg oom: scale %d, %d of %d failures reported as NOMEM", scale, nomem, total);
+    }
+    free(img.data);
+}
+
 /* ---------------- 1.6.0: VPSS 3DNR ---------------- */
 static void test_v16_nr3d(void)
 {
@@ -1884,6 +1965,7 @@ int main(int argc, char **argv)
     test_grab_srv();
     test_dng(argc > 1 ? argv[1] : "tests/proc_umap_isp.txt");
     test_jpeg();
+    test_jpeg_oom();
     test_v16_nr3d();
     printf("unittest: %d checks, %d failed\n", g_n, g_f);
     return g_f ? 1 : 0;

@@ -38,6 +38,8 @@ COMMON   = src/util.c src/config.c src/ae_logic.c src/isp_proc.c src/isp_mod.c
 TUNER    = src/aetuner.c src/http.c src/backends.c src/be_mock.c src/sns.c src/ircut.c src/vpss.c $(COMMON)
 GRAB     = src/aegrab.c src/grab.c src/grab_srv.c src/grab_dng.c src/grab_jpeg.c src/util.c
 GRABT    = src/grab.c src/grab_srv.c src/grab_dng.c src/grab_jpeg.c
+# the unit tests make single allocations fail and look for leaks / double frees (tests/unittest.c)
+UT_WRAP  = -Wl,--wrap=malloc,--wrap=realloc,--wrap=free
 HDRS     = $(wildcard src/*.h)
 
 all: build/aetuner build/aeprobe build/aetuner-mock build/aegrab bin
@@ -58,7 +60,7 @@ build/aegrab: $(GRAB) $(HDRS) $(JPEG_LIB) | build
 	$(CC) $(CFLAGS) $(JPEG_INC) -DAE_LOG_NAME='"aegrab"' -o $@ $(GRAB) $(LDFLAGS) $(GRABLIBS)
 
 build/ae_unittest: tests/unittest.c src/vpss.c $(GRABT) $(COMMON) $(HDRS) $(JPEG_LIB) | build
-	$(CC) $(CFLAGS) $(JPEG_INC) -DAE_NO_MPI -DAE_NO_VREG -o $@ tests/unittest.c src/vpss.c $(GRABT) $(COMMON) $(LDFLAGS) $(JPEG_LIB) -lm
+	$(CC) $(CFLAGS) $(JPEG_INC) -DAE_NO_MPI -DAE_NO_VREG -o $@ tests/unittest.c src/vpss.c $(GRABT) $(COMMON) $(UT_WRAP) $(LDFLAGS) $(JPEG_LIB) -lm
 
 $(JPEG_LIB):
 	@echo "missing $(JPEG_LIB): run sh toolchain/bootstrap.sh (or toolchain/mkjpeg.sh)"; exit 1
@@ -88,7 +90,7 @@ HOST_JPEG_CFLAGS ?=
 HOST_JPEG_LIBS   ?= -ljpeg
 native-test: webui-check
 	mkdir -p build/host/bin
-	$(HOSTCC) $(HOSTCFLAGS) $(HOST_JPEG_CFLAGS) -o build/host/ae_unittest tests/unittest.c src/vpss.c $(GRABT) $(COMMON) $(HOST_JPEG_LIBS) -lm
+	$(HOSTCC) $(HOSTCFLAGS) $(HOST_JPEG_CFLAGS) -o build/host/ae_unittest tests/unittest.c src/vpss.c $(GRABT) $(COMMON) $(UT_WRAP) $(HOST_JPEG_LIBS) -lm
 	$(HOSTCC) $(HOSTCFLAGS) -o build/host/bin/aetuner-mock $(TUNER)
 	build/host/ae_unittest tests/proc_umap_isp.txt
 	python3 -I tests/qemu_integration.py --native --bin build/host/bin
